@@ -1,0 +1,595 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      categories: {
+        Row: {
+          created_at: string | null;
+          id: string;
+          name: string;
+          updated_at: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string | null;
+          id?: string;
+          name: string;
+          updated_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string | null;
+          id?: string;
+          name?: string;
+          updated_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "categories_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      category_followers: {
+        Row: {
+          category_id: string;
+          created_at: string | null;
+          id: string;
+          twitter_avatar_url: string | null;
+          twitter_display_name: string | null;
+          twitter_user_id: string;
+          twitter_username: string;
+        };
+        Insert: {
+          category_id: string;
+          created_at?: string | null;
+          id?: string;
+          twitter_avatar_url?: string | null;
+          twitter_display_name?: string | null;
+          twitter_user_id: string;
+          twitter_username: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string | null;
+          id?: string;
+          twitter_avatar_url?: string | null;
+          twitter_display_name?: string | null;
+          twitter_user_id?: string;
+          twitter_username?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "category_followers_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      category_keywords: {
+        Row: {
+          category_id: string;
+          created_at: string | null;
+          id: string;
+          keyword_id: string;
+        };
+        Insert: {
+          category_id: string;
+          created_at?: string | null;
+          id?: string;
+          keyword_id: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string | null;
+          id?: string;
+          keyword_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "category_keywords_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "category_keywords_keyword_id_fkey";
+            columns: ["keyword_id"];
+            isOneToOne: false;
+            referencedRelation: "keywords";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      generated_posts: {
+        Row: {
+          content: string;
+          created_at: string | null;
+          generation_id: string;
+          id: string;
+          published_at: string | null;
+          status: string;
+          tags: string[] | null;
+          title: string;
+          twitter_post_id: string | null;
+          updated_at: string | null;
+          user_id: string;
+        };
+        Insert: {
+          content: string;
+          created_at?: string | null;
+          generation_id: string;
+          id?: string;
+          published_at?: string | null;
+          status?: string;
+          tags?: string[] | null;
+          title: string;
+          twitter_post_id?: string | null;
+          updated_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          content?: string;
+          created_at?: string | null;
+          generation_id?: string;
+          id?: string;
+          published_at?: string | null;
+          status?: string;
+          tags?: string[] | null;
+          title?: string;
+          twitter_post_id?: string | null;
+          updated_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "generated_posts_generation_id_fkey";
+            columns: ["generation_id"];
+            isOneToOne: false;
+            referencedRelation: "post_generations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "generated_posts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      keywords: {
+        Row: {
+          created_at: string | null;
+          id: string;
+          keyword: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string | null;
+          id?: string;
+          keyword: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string | null;
+          id?: string;
+          keyword?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "keywords_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      post_generations: {
+        Row: {
+          category_id: string;
+          created_at: string | null;
+          generated_count: number;
+          id: string;
+          status: string;
+          total_count: number;
+          updated_at: string | null;
+          user_id: string;
+        };
+        Insert: {
+          category_id: string;
+          created_at?: string | null;
+          generated_count?: number;
+          id?: string;
+          status?: string;
+          total_count?: number;
+          updated_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          category_id?: string;
+          created_at?: string | null;
+          generated_count?: number;
+          id?: string;
+          status?: string;
+          total_count?: number;
+          updated_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "post_generations_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "post_generations_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      post_queue: {
+        Row: {
+          created_at: string | null;
+          email_sent: boolean | null;
+          expires_at: string;
+          fetched_at: string | null;
+          id: string;
+          post_content: string;
+          post_media_urls: string[] | null;
+          reply_suggestions: string[] | null;
+          source_keyword: string | null;
+          source_type: string;
+          status: string;
+          twitter_author_avatar_url: string | null;
+          twitter_author_display_name: string | null;
+          twitter_author_id: string;
+          twitter_author_username: string;
+          twitter_post_id: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string | null;
+          email_sent?: boolean | null;
+          expires_at: string;
+          fetched_at?: string | null;
+          id?: string;
+          post_content: string;
+          post_media_urls?: string[] | null;
+          reply_suggestions?: string[] | null;
+          source_keyword?: string | null;
+          source_type: string;
+          status?: string;
+          twitter_author_avatar_url?: string | null;
+          twitter_author_display_name?: string | null;
+          twitter_author_id: string;
+          twitter_author_username: string;
+          twitter_post_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string | null;
+          email_sent?: boolean | null;
+          expires_at?: string;
+          fetched_at?: string | null;
+          id?: string;
+          post_content?: string;
+          post_media_urls?: string[] | null;
+          reply_suggestions?: string[] | null;
+          source_keyword?: string | null;
+          source_type?: string;
+          status?: string;
+          twitter_author_avatar_url?: string | null;
+          twitter_author_display_name?: string | null;
+          twitter_author_id?: string;
+          twitter_author_username?: string;
+          twitter_post_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "post_queue_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      seen_posts: {
+        Row: {
+          id: string;
+          seen_at: string | null;
+          twitter_post_id: string;
+          user_id: string;
+        };
+        Insert: {
+          id?: string;
+          seen_at?: string | null;
+          twitter_post_id: string;
+          user_id: string;
+        };
+        Update: {
+          id?: string;
+          seen_at?: string | null;
+          twitter_post_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "seen_posts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      streaks: {
+        Row: {
+          created_at: string | null;
+          current_streak: number | null;
+          id: string;
+          last_completed_date: string | null;
+          longest_streak: number | null;
+          updated_at: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string | null;
+          current_streak?: number | null;
+          id?: string;
+          last_completed_date?: string | null;
+          longest_streak?: number | null;
+          updated_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string | null;
+          current_streak?: number | null;
+          id?: string;
+          last_completed_date?: string | null;
+          longest_streak?: number | null;
+          updated_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "streaks_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      user_activities: {
+        Row: {
+          activity_date: string;
+          activity_type: string;
+          created_at: string | null;
+          id: string;
+          reference_id: string | null;
+          tags: string[] | null;
+          user_id: string;
+        };
+        Insert: {
+          activity_date?: string;
+          activity_type: string;
+          created_at?: string | null;
+          id?: string;
+          reference_id?: string | null;
+          tags?: string[] | null;
+          user_id: string;
+        };
+        Update: {
+          activity_date?: string;
+          activity_type?: string;
+          created_at?: string | null;
+          id?: string;
+          reference_id?: string | null;
+          tags?: string[] | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_activities_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      user_settings: {
+        Row: {
+          created_at: string | null;
+          daily_comments_goal: number | null;
+          daily_likes_goal: number | null;
+          daily_posts_goal: number | null;
+          id: string;
+          post_prompt: string | null;
+          reply_prompt: string | null;
+          reply_suggestions_count: number | null;
+          updated_at: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string | null;
+          daily_comments_goal?: number | null;
+          daily_likes_goal?: number | null;
+          daily_posts_goal?: number | null;
+          id?: string;
+          post_prompt?: string | null;
+          reply_prompt?: string | null;
+          reply_suggestions_count?: number | null;
+          updated_at?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string | null;
+          daily_comments_goal?: number | null;
+          daily_likes_goal?: number | null;
+          daily_posts_goal?: number | null;
+          id?: string;
+          post_prompt?: string | null;
+          reply_prompt?: string | null;
+          reply_suggestions_count?: number | null;
+          updated_at?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_settings_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      users: {
+        Row: {
+          avatar_url: string | null;
+          created_at: string | null;
+          email: string;
+          full_name: string | null;
+          id: string;
+          onboarding_completed: boolean | null;
+          timezone: string | null;
+          twitter_api_key: string | null;
+          twitter_username: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          avatar_url?: string | null;
+          created_at?: string | null;
+          email: string;
+          full_name?: string | null;
+          id: string;
+          onboarding_completed?: boolean | null;
+          timezone?: string | null;
+          twitter_api_key?: string | null;
+          twitter_username?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          avatar_url?: string | null;
+          created_at?: string | null;
+          email?: string;
+          full_name?: string | null;
+          id?: string;
+          onboarding_completed?: boolean | null;
+          timezone?: string | null;
+          twitter_api_key?: string | null;
+          twitter_username?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      check_and_update_streak: {
+        Args: { p_user_id: string };
+        Returns: undefined;
+      };
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+export type Tables<
+  PublicTableNameOrOptions extends
+    | keyof (Database["public"]["Tables"] & Database["public"]["Views"])
+    | { schema: keyof Database },
+  TableName extends PublicTableNameOrOptions extends { schema: keyof Database }
+    ? keyof (Database[PublicTableNameOrOptions["schema"]]["Tables"] &
+        Database[PublicTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = PublicTableNameOrOptions extends { schema: keyof Database }
+  ? (Database[PublicTableNameOrOptions["schema"]]["Tables"] &
+      Database[PublicTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : PublicTableNameOrOptions extends keyof (Database["public"]["Tables"] &
+      Database["public"]["Views"])
+  ? (Database["public"]["Tables"] &
+      Database["public"]["Views"])[PublicTableNameOrOptions] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : never;
+
+export type TablesInsert<
+  PublicTableNameOrOptions extends
+    | keyof Database["public"]["Tables"]
+    | { schema: keyof Database },
+  TableName extends PublicTableNameOrOptions extends { schema: keyof Database }
+    ? keyof Database[PublicTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = PublicTableNameOrOptions extends { schema: keyof Database }
+  ? Database[PublicTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : PublicTableNameOrOptions extends keyof Database["public"]["Tables"]
+  ? Database["public"]["Tables"][PublicTableNameOrOptions] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : never;
+
+export type TablesUpdate<
+  PublicTableNameOrOptions extends
+    | keyof Database["public"]["Tables"]
+    | { schema: keyof Database },
+  TableName extends PublicTableNameOrOptions extends { schema: keyof Database }
+    ? keyof Database[PublicTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = PublicTableNameOrOptions extends { schema: keyof Database }
+  ? Database[PublicTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : PublicTableNameOrOptions extends keyof Database["public"]["Tables"]
+  ? Database["public"]["Tables"][PublicTableNameOrOptions] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : never;

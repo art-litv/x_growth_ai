@@ -1,0 +1,155 @@
+const TWITTER_API_BASE = "https://api.twitterapi.io";
+
+interface TwitterUser {
+  id: string;
+  userName: string;
+  name: string;
+  profilePicture: string;
+  description?: string;
+  followersCount: number;
+  followingCount: number;
+}
+
+interface TwitterPost {
+  id: string;
+  text: string;
+  author: TwitterUser;
+  createdAt: string;
+  likeCount: number;
+  retweetCount: number;
+  replyCount: number;
+  media?: { url: string; type: string }[];
+}
+
+interface SearchResponse {
+  tweets: TwitterPost[];
+  cursor?: string;
+}
+
+interface FollowingResponse {
+  users: TwitterUser[];
+  cursor?: string;
+}
+
+export class TwitterClient {
+  private apiKey: string;
+
+  constructor(apiKey: string) {
+    this.apiKey = apiKey;
+  }
+
+  private async request<T>(
+    endpoint: string,
+    params?: Record<string, string>
+  ): Promise<T> {
+    const url = new URL(`${TWITTER_API_BASE}${endpoint}`);
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        url.searchParams.append(key, value);
+      });
+    }
+
+    const response = await fetch(url.toString(), {
+      headers: {
+        "X-API-Key": this.apiKey,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Twitter API error: ${response.status} - ${error}`);
+    }
+
+    return response.json();
+  }
+
+  async searchTweets(query: string, limit = 20): Promise<TwitterPost[]> {
+    const response = await this.request<SearchResponse>(
+      "/twitter/tweet/advanced_search",
+      {
+        query,
+        queryType: "Latest",
+        cursor: "",
+      }
+    );
+    return response.tweets?.slice(0, limit) || [];
+  }
+
+  async getTrendingByKeyword(
+    keyword: string,
+    limit = 10
+  ): Promise<TwitterPost[]> {
+    const response = await this.request<SearchResponse>(
+      "/twitter/tweet/advanced_search",
+      {
+        query: `${keyword} min_faves:100`,
+        queryType: "Top",
+        cursor: "",
+      }
+    );
+    return response.tweets?.slice(0, limit) || [];
+  }
+
+  async getUserTimeline(username: string, limit = 10): Promise<TwitterPost[]> {
+    const response = await this.request<{ tweets: TwitterPost[] }>(
+      "/twitter/user/last_tweets",
+      {
+        userName: username,
+        cursor: "",
+      }
+    );
+    return response.tweets?.slice(0, limit) || [];
+  }
+
+  async getFollowing(username: string): Promise<TwitterUser[]> {
+    const response = await this.request<FollowingResponse>(
+      "/twitter/user/followings",
+      {
+        userName: username,
+        cursor: "",
+      }
+    );
+    return response.users || [];
+  }
+
+  async getUserByUsername(username: string): Promise<TwitterUser> {
+    const response = await this.request<TwitterUser>("/twitter/user/info", {
+      userName: username,
+    });
+    return response;
+  }
+
+  async likeTweet(tweetId: string): Promise<void> {
+    await this.request("/twitter/tweet/like", { tweetId });
+  }
+
+  async unlikeTweet(tweetId: string): Promise<void> {
+    await this.request("/twitter/tweet/unlike", { tweetId });
+  }
+
+  async replyToTweet(tweetId: string, text: string): Promise<{ id: string }> {
+    const response = await this.request<{ id: string }>(
+      "/twitter/tweet/reply",
+      {
+        tweetId,
+        text,
+      }
+    );
+    return response;
+  }
+
+  async postTweet(text: string): Promise<{ id: string }> {
+    const response = await this.request<{ id: string }>(
+      "/twitter/tweet/create",
+      {
+        text,
+      }
+    );
+    return response;
+  }
+}
+
+export function createTwitterClient(apiKey: string) {
+  return new TwitterClient(apiKey);
+}
