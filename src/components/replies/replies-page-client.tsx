@@ -55,6 +55,7 @@ export function RepliesPageClient({
   const [selectedReply, setSelectedReply] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
+  const [isFetchingPosts, setIsFetchingPosts] = useState(false);
 
   const currentPost = queue[currentIndex];
   const isNew =
@@ -160,6 +161,32 @@ export function RepliesPageClient({
     setReplyDialogOpen(true);
   };
 
+  const fetchNewPosts = async () => {
+    setIsFetchingPosts(true);
+    try {
+      const response = await fetch("/api/queue/fetch", {
+        method: "POST",
+      });
+
+      if (!response.ok) throw new Error("Failed to fetch posts");
+
+      const data = await response.json();
+
+      if (data.added > 0) {
+        toast.success(`Added ${data.added} posts to queue`);
+        // Reload the page to get new posts
+        window.location.reload();
+      } else {
+        toast.info("No new posts found");
+      }
+    } catch (error) {
+      toast.error("Failed to fetch new posts");
+      console.error(error);
+    } finally {
+      setIsFetchingPosts(false);
+    }
+  };
+
   if (queue.length === 0) {
     return (
       <div className="p-6">
@@ -172,10 +199,18 @@ export function RepliesPageClient({
           </div>
         </div>
         <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground">
-              No posts in queue. Check back later!
-            </p>
+          <CardContent className="py-12 text-center space-y-4">
+            <p className="text-muted-foreground">No posts in queue.</p>
+            <Button onClick={fetchNewPosts} disabled={isFetchingPosts}>
+              {isFetchingPosts ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Fetching posts...
+                </>
+              ) : (
+                "Fetch New Posts"
+              )}
+            </Button>
           </CardContent>
         </Card>
       </div>

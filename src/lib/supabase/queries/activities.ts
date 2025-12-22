@@ -107,6 +107,17 @@ export async function getStreak(supabase: Client, userId: string) {
     .eq("user_id", userId)
     .single();
 
+  if (error?.code === "PGRST116") {
+    const { data: newStreak, error: insertError } = await supabase
+      .from("streaks")
+      .insert({ user_id: userId, current_streak: 0, longest_streak: 0 })
+      .select()
+      .single();
+
+    if (insertError) throw insertError;
+    return newStreak;
+  }
+
   if (error) throw error;
   return data;
 }

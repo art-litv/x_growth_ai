@@ -50,8 +50,13 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
   const [newCategoryName, setNewCategoryName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [followingList, setFollowingList] = useState<FollowingAccount[]>([]);
+  const [popularAccounts, setPopularAccounts] = useState<FollowingAccount[]>(
+    []
+  );
   const [isLoadingFollowing, setIsLoadingFollowing] = useState(false);
+  const [isLoadingPopular, setIsLoadingPopular] = useState(false);
   const [followingDialogOpen, setFollowingDialogOpen] = useState(false);
+  const [noFollowsFound, setNoFollowsFound] = useState(false);
   const [selectedCategoryForFollowers, setSelectedCategoryForFollowers] =
     useState<Category | null>(null);
   const supabase = createClient();
@@ -143,28 +148,66 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
     await loadData();
   };
 
-  const loadFollowingList = async () => {
-    if (followingList.length > 0) return;
-
+  const loadFollowingList = async (category: Category) => {
     setIsLoadingFollowing(true);
+    setNoFollowsFound(false);
+    setPopularAccounts([]);
+
     try {
       const response = await fetch("/api/twitter/following");
       if (!response.ok) throw new Error("Failed to fetch following");
 
       const data = await response.json();
-      setFollowingList(data.following || []);
+      const following = data.following || [];
+      setFollowingList(following);
+
+      // If no follows found, fetch popular accounts based on category keywords
+      if (following.length === 0 && category.keywords.length > 0) {
+        setNoFollowsFound(true);
+        await loadPopularAccounts(category.keywords.map((k) => k.keyword));
+      }
     } catch (error) {
       toast.error("Failed to load your following list");
       console.error(error);
+      // On error, also try to load popular accounts
+      if (category.keywords.length > 0) {
+        setNoFollowsFound(true);
+        await loadPopularAccounts(category.keywords.map((k) => k.keyword));
+      }
     } finally {
       setIsLoadingFollowing(false);
+    }
+  };
+
+  const loadPopularAccounts = async (keywords: string[]) => {
+    if (keywords.length === 0) return;
+
+    setIsLoadingPopular(true);
+    try {
+      const response = await fetch("/api/twitter/popular-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keywords }),
+      });
+
+      if (!response.ok) throw new Error("Failed to fetch popular accounts");
+
+      const data = await response.json();
+      setPopularAccounts(data.accounts || []);
+    } catch (error) {
+      console.error("Failed to load popular accounts:", error);
+    } finally {
+      setIsLoadingPopular(false);
     }
   };
 
   const openFollowersDialog = (category: Category) => {
     setSelectedCategoryForFollowers(category);
     setFollowingDialogOpen(true);
-    loadFollowingList();
+    setFollowingList([]);
+    setPopularAccounts([]);
+    setNoFollowsFound(false);
+    loadFollowingList(category);
   };
 
   const toggleFollower = async (account: FollowingAccount) => {
@@ -320,22 +363,36 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
                         <DialogHeader>
                           <DialogTitle>Select Accounts to Follow</DialogTitle>
                         </DialogHeader>
-                        {isLoadingFollowing ? (
+                        {isLoadingFollowing || isLoadingPopular ? (
                           <div className="flex items-center justify-center py-8">
                             <Loader2 className="h-6 w-6 animate-spin" />
                             <span className="ml-2">
-                              Loading your following list...
+                              {isLoadingFollowing
+                                ? "Loading your following list..."
+                                : "Finding popular accounts for your keywords..."}
                             </span>
                           </div>
-                        ) : followingList.length === 0 ? (
+                        ) : followingList.length === 0 &&
+                          popularAccounts.length === 0 ? (
                           <div className="py-8 text-center text-muted-foreground">
                             No accounts found. Make sure your Twitter API is
-                            configured.
+                            configured and you have keywords selected for this
+                            category.
                           </div>
                         ) : (
                           <ScrollArea className="h-[300px] pr-4">
                             <div className="space-y-2">
-                              {followingList.map((account) => {
+                              {noFollowsFound && popularAccounts.length > 0 && (
+                                <div className="p-3 mb-3 rounded-lg bg-muted text-sm text-muted-foreground">
+                                  We couldn&apos;t find relevant accounts from
+                                  your following list. Here are popular accounts
+                                  based on your keywords:
+                                </div>
+                              )}
+                              {(followingList.length > 0
+                                ? followingList
+                                : popularAccounts
+                              ).map((account) => {
                                 const isSelected = category.followers.some(
                                   (f) => f.twitter_user_id === account.id
                                 );

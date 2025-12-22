@@ -17,10 +17,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get Twitter API key
+    // Get Twitter API key and login cookies
     const { data: userData } = await supabase
       .from("users")
-      .select("twitter_api_key")
+      .select("twitter_api_key, twitter_login_cookies")
       .eq("id", user.id)
       .single();
 
@@ -31,9 +31,49 @@ export async function POST(request: Request) {
       );
     }
 
+    let loginCookies = userData.twitter_login_cookies;
+
+    // Auto-refresh login cookies if not present
+    if (!loginCookies) {
+      const loginResponse = await fetch(
+        new URL("/api/twitter/login", request.url).toString(),
+        {
+          method: "POST",
+          headers: request.headers,
+        }
+      );
+
+      if (!loginResponse.ok) {
+        const error = await loginResponse.json();
+        return NextResponse.json(
+          { error: error.error || "Failed to authenticate with Twitter" },
+          { status: 400 }
+        );
+      }
+
+      // Re-fetch user data to get new cookies
+      const { data: refreshedUser } = await supabase
+        .from("users")
+        .select("twitter_login_cookies")
+        .eq("id", user.id)
+        .single();
+
+      loginCookies = refreshedUser?.twitter_login_cookies || null;
+    }
+
+    if (!loginCookies) {
+      return NextResponse.json(
+        { error: "Failed to obtain Twitter login cookies" },
+        { status: 400 }
+      );
+    }
+
     // Like on Twitter if reaction is 'like'
     if (reaction === "like") {
-      const twitter = createTwitterClient(userData.twitter_api_key);
+      const twitter = createTwitterClient(
+        userData.twitter_api_key,
+        loginCookies
+      );
       await twitter.likeTweet(twitterPostId);
     }
 

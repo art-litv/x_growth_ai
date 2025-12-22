@@ -33,9 +33,11 @@ interface FollowingResponse {
 
 export class TwitterClient {
   private apiKey: string;
+  private loginCookies?: string;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, loginCookies?: string) {
     this.apiKey = apiKey;
+    this.loginCookies = loginCookies;
   }
 
   private async request<T>(
@@ -54,6 +56,29 @@ export class TwitterClient {
         "X-API-Key": this.apiKey,
         "Content-Type": "application/json",
       },
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Twitter API error: ${response.status} - ${error}`);
+    }
+
+    return response.json();
+  }
+
+  private async postRequest<T>(
+    endpoint: string,
+    body: Record<string, unknown>
+  ): Promise<T> {
+    const url = `${TWITTER_API_BASE}${endpoint}`;
+
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "X-API-Key": this.apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     });
 
     if (!response.ok) {
@@ -120,36 +145,56 @@ export class TwitterClient {
     return response;
   }
 
-  async likeTweet(tweetId: string): Promise<void> {
-    await this.request("/twitter/tweet/like", { tweetId });
+  async likeTweet(tweetId: string): Promise<{ status: string; msg?: string }> {
+    if (!this.loginCookies) {
+      throw new Error("Login cookies required for like action");
+    }
+    return this.postRequest<{ status: string; msg?: string }>(
+      "/twitter/like_tweet_v2",
+      {
+        login_cookies: this.loginCookies,
+        tweet_id: tweetId,
+      }
+    );
   }
 
-  async unlikeTweet(tweetId: string): Promise<void> {
-    await this.request("/twitter/tweet/unlike", { tweetId });
+  async unlikeTweet(
+    tweetId: string
+  ): Promise<{ status: string; msg?: string }> {
+    if (!this.loginCookies) {
+      throw new Error("Login cookies required for unlike action");
+    }
+    return this.postRequest<{ status: string; msg?: string }>(
+      "/twitter/unlike_tweet_v2",
+      {
+        login_cookies: this.loginCookies,
+        tweet_id: tweetId,
+      }
+    );
   }
 
   async replyToTweet(tweetId: string, text: string): Promise<{ id: string }> {
-    const response = await this.request<{ id: string }>(
-      "/twitter/tweet/reply",
-      {
-        tweetId,
-        text,
-      }
-    );
-    return response;
+    if (!this.loginCookies) {
+      throw new Error("Login cookies required for reply action");
+    }
+    return this.postRequest<{ id: string }>("/twitter/reply_tweet_v2", {
+      login_cookies: this.loginCookies,
+      tweet_id: tweetId,
+      text,
+    });
   }
 
   async postTweet(text: string): Promise<{ id: string }> {
-    const response = await this.request<{ id: string }>(
-      "/twitter/tweet/create",
-      {
-        text,
-      }
-    );
-    return response;
+    if (!this.loginCookies) {
+      throw new Error("Login cookies required for post action");
+    }
+    return this.postRequest<{ id: string }>("/twitter/create_tweet_v2", {
+      login_cookies: this.loginCookies,
+      text,
+    });
   }
 }
 
-export function createTwitterClient(apiKey: string) {
-  return new TwitterClient(apiKey);
+export function createTwitterClient(apiKey: string, loginCookies?: string) {
+  return new TwitterClient(apiKey, loginCookies);
 }

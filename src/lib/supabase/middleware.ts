@@ -54,11 +54,19 @@ export async function updateSession(request: NextRequest) {
     !isPublicRoute &&
     !request.nextUrl.pathname.startsWith("/onboarding")
   ) {
-    const { data: userData } = await supabase
+    const { data: userData, error } = await supabase
       .from("users")
       .select("onboarding_completed")
       .eq("id", user.id)
       .single();
+
+    // If user doesn't exist in users table, sign out and redirect to login
+    if (error?.code === "PGRST116" || !userData) {
+      await supabase.auth.signOut();
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
 
     if (userData && !userData.onboarding_completed) {
       const url = request.nextUrl.clone();

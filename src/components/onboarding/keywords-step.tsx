@@ -14,33 +14,13 @@ interface KeywordsStepProps {
   profileDescription: string;
 }
 
-const SUGGESTED_KEYWORDS = [
-  "startup",
-  "saas",
-  "founders",
-  "tech",
-  "ai",
-  "entrepreneurship",
-  "marketing",
-  "growth",
-  "product",
-  "design",
-  "coding",
-  "javascript",
-  "react",
-  "nextjs",
-  "webdev",
-  "devops",
-  "cloud",
-  "data",
-];
-
 export function KeywordsStep({
   onNext,
   onBack,
   profileDescription,
 }: KeywordsStepProps) {
   const [keywords, setKeywords] = useState<string[]>([]);
+  const [suggestedKeywords, setSuggestedKeywords] = useState<string[]>([]);
   const [newKeyword, setNewKeyword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -88,7 +68,7 @@ export function KeywordsStep({
       if (!response.ok) throw new Error("Failed to generate");
 
       const { keywords: generated } = await response.json();
-      setKeywords((prev) => [...new Set([...prev, ...generated])]);
+      setSuggestedKeywords(generated);
       toast.success("Keywords generated from your profile!");
     } catch (error) {
       console.error(error);
@@ -190,24 +170,26 @@ export function KeywordsStep({
         )}
       </div>
 
-      <div>
-        <label className="text-sm font-medium">Suggested keywords</label>
-        <div className="flex flex-wrap gap-2 mt-2">
-          {SUGGESTED_KEYWORDS.filter((k) => !keywords.includes(k)).map(
-            (keyword) => (
-              <Badge
-                key={keyword}
-                variant="outline"
-                className="cursor-pointer hover:bg-accent"
-                onClick={() => addKeyword(keyword)}
-              >
-                <Plus className="h-3 w-3 mr-1" />
-                {keyword}
-              </Badge>
-            )
-          )}
+      {suggestedKeywords.filter((k) => !keywords.includes(k)).length > 0 && (
+        <div>
+          <label className="text-sm font-medium">Suggested keywords</label>
+          <div className="flex flex-wrap gap-2 mt-2">
+            {suggestedKeywords
+              .filter((k) => !keywords.includes(k))
+              .map((keyword) => (
+                <Badge
+                  key={keyword}
+                  variant="outline"
+                  className="cursor-pointer hover:bg-accent"
+                  onClick={() => addKeyword(keyword)}
+                >
+                  <Plus className="h-3 w-3 mr-1" />
+                  {keyword}
+                </Badge>
+              ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div>
         <label className="text-sm font-medium">

@@ -17,10 +17,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get Twitter API key
+    // Get Twitter API key and login cookies
     const { data: userData } = await supabase
       .from("users")
-      .select("twitter_api_key")
+      .select("twitter_api_key, twitter_login_cookies")
       .eq("id", user.id)
       .single();
 
@@ -31,8 +31,21 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!userData?.twitter_login_cookies) {
+      return NextResponse.json(
+        {
+          error:
+            "Twitter login cookies not configured. Please add them in Settings.",
+        },
+        { status: 400 }
+      );
+    }
+
     // Reply on Twitter
-    const twitter = createTwitterClient(userData.twitter_api_key);
+    const twitter = createTwitterClient(
+      userData.twitter_api_key,
+      userData.twitter_login_cookies
+    );
     const result = await twitter.replyToTweet(twitterPostId, reply);
 
     // Update queue status

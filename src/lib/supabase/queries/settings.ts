@@ -10,6 +10,18 @@ export async function getUserSettings(supabase: Client, userId: string) {
     .eq("user_id", userId)
     .single();
 
+  // If no settings exist, create default settings
+  if (error?.code === "PGRST116") {
+    const { data: newSettings, error: insertError } = await supabase
+      .from("user_settings")
+      .insert({ user_id: userId })
+      .select()
+      .single();
+
+    if (insertError) throw insertError;
+    return newSettings;
+  }
+
   if (error) throw error;
   return data;
 }

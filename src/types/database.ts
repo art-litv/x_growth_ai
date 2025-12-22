@@ -479,6 +479,10 @@ export type Database = {
           onboarding_completed: boolean | null;
           timezone: string | null;
           twitter_api_key: string | null;
+          twitter_email: string | null;
+          twitter_login_cookies: string | null;
+          twitter_password: string | null;
+          twitter_totp_secret: string | null;
           twitter_username: string | null;
           updated_at: string | null;
         };
@@ -491,6 +495,10 @@ export type Database = {
           onboarding_completed?: boolean | null;
           timezone?: string | null;
           twitter_api_key?: string | null;
+          twitter_email?: string | null;
+          twitter_login_cookies?: string | null;
+          twitter_password?: string | null;
+          twitter_totp_secret?: string | null;
           twitter_username?: string | null;
           updated_at?: string | null;
         };
@@ -503,6 +511,10 @@ export type Database = {
           onboarding_completed?: boolean | null;
           timezone?: string | null;
           twitter_api_key?: string | null;
+          twitter_email?: string | null;
+          twitter_login_cookies?: string | null;
+          twitter_password?: string | null;
+          twitter_totp_secret?: string | null;
           twitter_username?: string | null;
           updated_at?: string | null;
         };
