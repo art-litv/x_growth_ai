@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createTwitterClient } from "@/lib/twitter/client";
 import { updateGeneratedPost } from "@/lib/supabase/queries/posts";
 import { recordActivity } from "@/lib/supabase/queries/activities";
 
@@ -34,23 +33,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
-    // Get Twitter API key
-    const { data: userData } = await supabase
-      .from("users")
-      .select("twitter_api_key")
-      .eq("id", user.id)
-      .single();
-
-    if (!userData?.twitter_api_key) {
-      return NextResponse.json(
-        { error: "Twitter API key not configured" },
-        { status: 400 }
-      );
-    }
-
-    // Post to Twitter
-    const twitter = createTwitterClient(userData.twitter_api_key);
-    const result = await twitter.postTweet(content);
+    // Generate intent URL for posting
+    const encodedText = encodeURIComponent(content);
+    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
 
     // Update post status
     await updateGeneratedPost(supabase, postId, {
@@ -58,13 +43,12 @@ export async function POST(request: Request, { params }: RouteParams) {
       tags,
       status: "published",
       published_at: new Date().toISOString(),
-      twitter_post_id: result.id,
     });
 
     // Record activity
-    await recordActivity(supabase, user.id, "post_published", result.id, tags);
+    await recordActivity(supabase, user.id, "post_published", postId, tags);
 
-    return NextResponse.json({ success: true, tweetId: result.id });
+    return NextResponse.json({ success: true, intentUrl });
   } catch (error) {
     console.error("Failed to publish post:", error);
     return NextResponse.json(

@@ -268,6 +268,7 @@ export type Database = {
           twitter_author_username: string;
           twitter_post_id: string;
           user_id: string;
+          view_count: number | null;
         };
         Insert: {
           created_at?: string | null;
@@ -287,6 +288,7 @@ export type Database = {
           twitter_author_username: string;
           twitter_post_id: string;
           user_id: string;
+          view_count?: number | null;
         };
         Update: {
           created_at?: string | null;
@@ -306,6 +308,7 @@ export type Database = {
           twitter_author_username?: string;
           twitter_post_id?: string;
           user_id?: string;
+          view_count?: number | null;
         };
         Relationships: [
           {
@@ -482,6 +485,7 @@ export type Database = {
           twitter_email: string | null;
           twitter_login_cookies: string | null;
           twitter_password: string | null;
+          twitter_proxy: string | null;
           twitter_totp_secret: string | null;
           twitter_username: string | null;
           updated_at: string | null;
@@ -498,6 +502,7 @@ export type Database = {
           twitter_email?: string | null;
           twitter_login_cookies?: string | null;
           twitter_password?: string | null;
+          twitter_proxy?: string | null;
           twitter_totp_secret?: string | null;
           twitter_username?: string | null;
           updated_at?: string | null;
@@ -514,6 +519,7 @@ export type Database = {
           twitter_email?: string | null;
           twitter_login_cookies?: string | null;
           twitter_password?: string | null;
+          twitter_proxy?: string | null;
           twitter_totp_secret?: string | null;
           twitter_username?: string | null;
           updated_at?: string | null;

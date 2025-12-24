@@ -86,6 +86,13 @@ export function GeneratedPostsList({
 
       if (!response.ok) throw new Error("Failed to publish");
 
+      const data = await response.json();
+
+      // Open intent URL in new tab
+      if (data.intentUrl) {
+        window.open(data.intentUrl, "_blank");
+      }
+
       setPosts(
         posts.map((p) =>
           p.id === selectedPost.id
@@ -99,7 +106,7 @@ export function GeneratedPostsList({
         )
       );
 
-      toast.success("Post published!");
+      toast.success("Opening Twitter to publish...");
       closeDialog();
     } catch (error) {
       toast.error("Failed to publish post");

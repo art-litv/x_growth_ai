@@ -3,6 +3,33 @@ import { createClient } from "@/lib/supabase/server";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractMediaUrls(tweet: any): string[] | null {
+  const mediaUrls: string[] = [];
+
+  // Try different possible media field locations
+  const mediaSources = [
+    tweet.media,
+    tweet.extendedEntities?.media,
+    tweet.entities?.media,
+    tweet.extended_entities?.media,
+  ];
+
+  for (const mediaArray of mediaSources) {
+    if (Array.isArray(mediaArray)) {
+      for (const m of mediaArray) {
+        // Try different possible URL fields
+        const url = m.media_url_https || m.media_url || m.url;
+        if (url && !mediaUrls.includes(url)) {
+          mediaUrls.push(url);
+        }
+      }
+    }
+  }
+
+  return mediaUrls.length > 0 ? mediaUrls : null;
+}
+
 export async function POST() {
   try {
     const supabase = await createClient();
@@ -70,9 +97,11 @@ export async function POST() {
       twitter_author_display_name: string;
       twitter_author_avatar_url: string;
       post_content: string;
+      post_media_urls: string[] | null;
       source_type: string;
       source_keyword: string;
       expires_at: string;
+      view_count?: number;
     }> = [];
 
     // Fetch 50% from keywords (trending posts)
@@ -115,9 +144,11 @@ export async function POST() {
                 tweet.user?.profile_image_url ||
                 "",
               post_content: tweet.text || tweet.full_text || "",
+              post_media_urls: extractMediaUrls(tweet),
               source_type: "keyword",
               source_keyword: randomKeyword,
               expires_at: expiresAt.toISOString(),
+              view_count: tweet.viewCount || 0,
             });
           }
         }
@@ -166,9 +197,11 @@ export async function POST() {
                 twitter_author_display_name: tweet.author?.name || username,
                 twitter_author_avatar_url: tweet.author?.profilePicture || "",
                 post_content: tweet.text || tweet.full_text || "",
+                post_media_urls: extractMediaUrls(tweet),
                 source_type: "follower",
                 source_keyword: username,
                 expires_at: expiresAt.toISOString(),
+                view_count: tweet.viewCount || 0,
               });
             }
           }

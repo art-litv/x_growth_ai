@@ -36,10 +36,6 @@ interface User {
   id: string;
   email: string;
   twitter_api_key: string | null;
-  twitter_email: string | null;
-  twitter_password: string | null;
-  twitter_totp_secret: string | null;
-  twitter_login_cookies: string | null;
   timezone: string | null;
   user_settings: UserSettings | null;
 }
@@ -62,17 +58,6 @@ export function SettingsPageClient({
   const [twitterApiKey, setTwitterApiKey] = useState(
     user.twitter_api_key || ""
   );
-  const [twitterLoginCookies, setTwitterLoginCookies] = useState(
-    user.twitter_login_cookies || ""
-  );
-  const [twitterEmail, setTwitterEmail] = useState(user.twitter_email || "");
-  const [twitterPassword, setTwitterPassword] = useState(
-    user.twitter_password || ""
-  );
-  const [twitterTotpSecret, setTwitterTotpSecret] = useState(
-    user.twitter_totp_secret || ""
-  );
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [timezone, setTimezone] = useState(user.timezone || "Europe/Kyiv");
   const [likesGoal, setLikesGoal] = useState(
     user.user_settings?.daily_likes_goal || 10
@@ -133,10 +118,6 @@ export function SettingsPageClient({
         .from("users")
         .update({
           twitter_api_key: twitterApiKey,
-          twitter_email: twitterEmail || null,
-          twitter_password: twitterPassword || null,
-          twitter_totp_secret: twitterTotpSecret || null,
-          twitter_login_cookies: twitterLoginCookies || null,
           timezone,
           updated_at: new Date().toISOString(),
         })
@@ -147,28 +128,6 @@ export function SettingsPageClient({
       toast.error("Failed to save settings");
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const loginToTwitter = async () => {
-    setIsLoggingIn(true);
-    try {
-      const response = await fetch("/api/twitter/login", { method: "POST" });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to login");
-      }
-
-      toast.success("Twitter login successful! Cookies refreshed.");
-      // Refresh page to get new cookies
-      window.location.reload();
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to login to Twitter"
-      );
-    } finally {
-      setIsLoggingIn(false);
     }
   };
 
@@ -246,60 +205,6 @@ export function SettingsPageClient({
                   onChange={(e) => setTwitterApiKey(e.target.value)}
                   placeholder="Enter your Twitter API key"
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="twitterEmail">Twitter Email</Label>
-                <Input
-                  id="twitterEmail"
-                  type="email"
-                  value={twitterEmail}
-                  onChange={(e) => setTwitterEmail(e.target.value)}
-                  placeholder="Your Twitter account email"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="twitterPassword">Twitter Password</Label>
-                <Input
-                  id="twitterPassword"
-                  type="password"
-                  value={twitterPassword}
-                  onChange={(e) => setTwitterPassword(e.target.value)}
-                  placeholder="Your Twitter account password"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="totpSecret">2FA TOTP Secret (optional)</Label>
-                <Input
-                  id="totpSecret"
-                  type="password"
-                  value={twitterTotpSecret}
-                  onChange={(e) => setTwitterTotpSecret(e.target.value)}
-                  placeholder="Your 2FA secret key"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Required if you have 2FA enabled on your Twitter account.
-                </p>
-              </div>
-              <div className="pt-2">
-                <Button
-                  variant="outline"
-                  onClick={loginToTwitter}
-                  disabled={isLoggingIn || !twitterEmail || !twitterPassword}
-                >
-                  {isLoggingIn ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                      Logging in...
-                    </>
-                  ) : (
-                    "Test Login & Refresh Cookies"
-                  )}
-                </Button>
-                {twitterLoginCookies && (
-                  <p className="text-xs text-green-500 mt-2">
-                    ✓ Login cookies configured
-                  </p>
-                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="timezone">Timezone</Label>

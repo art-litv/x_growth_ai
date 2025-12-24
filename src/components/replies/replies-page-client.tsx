@@ -19,6 +19,11 @@ import {
   Loader2,
   Flame,
   ExternalLink,
+  Check,
+  X,
+  ChevronLeft,
+  HeartOff,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
@@ -37,6 +42,7 @@ interface QueuedPost {
   expires_at: string;
   reply_suggestions: string[] | null;
   status: string;
+  view_count: number | null;
 }
 
 interface RepliesPageClientProps {
@@ -56,13 +62,25 @@ export function RepliesPageClient({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [isFetchingPosts, setIsFetchingPosts] = useState(false);
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [pendingReaction, setPendingReaction] = useState<
+    "like" | "dislike" | null
+  >(null);
+  const [awaitingReplyConfirmation, setAwaitingReplyConfirmation] =
+    useState(false);
+  const [replyConfirmed, setReplyConfirmed] = useState(false);
+  const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
+  const [canGoBack, setCanGoBack] = useState(false);
 
   const currentPost = queue[currentIndex];
+  const isCurrentPostLiked = currentPost
+    ? likedPostIds.has(currentPost.id)
+    : false;
   const isNew =
     currentPost?.fetched_at &&
     Date.now() - new Date(currentPost.fetched_at).getTime() < 15 * 60 * 1000;
 
-  const handleReaction = async (reaction: "like" | "dislike") => {
+  const handleReaction = async (reaction: "like" | "dislike" | "skip") => {
     if (!currentPost || isProcessing) return;
 
     setIsProcessing(true);
@@ -79,13 +97,97 @@ export function RepliesPageClient({
 
       if (!response.ok) throw new Error("Failed to react");
 
-      toast.success(reaction === "like" ? "Post liked!" : "Post skipped");
-      moveToNext();
+      const data = await response.json();
+
+      if (data.intentUrl && reaction === "like") {
+        window.open(data.intentUrl, "_blank");
+        // Show confirmation dialog for like
+        setPendingReaction(reaction);
+        setConfirmDialogOpen(true);
+      } else {
+        // Skip - no activity recorded, just move to next
+        moveToNext();
+      }
     } catch (error) {
       toast.error("Failed to process reaction");
       console.error(error);
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const confirmReaction = async (confirmed: boolean) => {
+    setConfirmDialogOpen(false);
+
+    // Only record activity and move to next if user confirmed
+    if (confirmed && currentPost && pendingReaction) {
+      try {
+        await fetch("/api/queue/react", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            postId: currentPost.id,
+            twitterPostId: currentPost.twitter_post_id,
+            reaction: pendingReaction,
+            confirmed: true,
+          }),
+        });
+        if (pendingReaction === "like") {
+          setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
+        }
+        toast.success(
+          `${pendingReaction === "like" ? "Like" : "Dislike"} confirmed!`
+        );
+        moveToNext();
+      } catch (error) {
+        console.error("Failed to record activity:", error);
+      }
+    }
+    setPendingReaction(null);
+    // If not confirmed, just close dialog - don't move to next
+  };
+
+  const goBack = () => {
+    if (canGoBack && currentIndex > 0) {
+      setSuggestions([]);
+      setAwaitingReplyConfirmation(false);
+      setReplyConfirmed(false);
+      setCurrentIndex(currentIndex - 1);
+      // Disable go back after using it once
+      setCanGoBack(false);
+    }
+  };
+
+  const removeLike = async () => {
+    if (!currentPost) return;
+
+    try {
+      // Rollback activity in database
+      await fetch("/api/queue/react", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postId: currentPost.id,
+          twitterPostId: currentPost.twitter_post_id,
+          reaction: "unlike",
+        }),
+      });
+
+      // Remove from liked set
+      setLikedPostIds((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(currentPost.id);
+        return newSet;
+      });
+
+      // Open Twitter to unlike
+      const intentUrl = `https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`;
+      window.open(intentUrl, "_blank");
+
+      toast.success("Like removed, opening Twitter...");
+    } catch (error) {
+      console.error("Failed to remove like:", error);
+      toast.error("Failed to remove like");
     }
   };
 
@@ -101,6 +203,7 @@ export function RepliesPageClient({
           postContent: currentPost.post_content,
           authorUsername: currentPost.twitter_author_username,
           count: replySuggestionsCount,
+          imageUrls: currentPost.post_media_urls || [],
         }),
       });
 
@@ -133,24 +236,47 @@ export function RepliesPageClient({
 
       if (!response.ok) throw new Error("Failed to reply");
 
-      toast.success("Reply posted!");
+      const data = await response.json();
+
+      // Open intent URL in new tab
+      if (data.intentUrl) {
+        window.open(data.intentUrl, "_blank");
+      }
+
       setReplyDialogOpen(false);
       setSelectedReply("");
-      moveToNext();
+      // Show reply confirmation buttons instead of moving to next
+      setAwaitingReplyConfirmation(true);
     } catch (error) {
-      toast.error("Failed to post reply");
+      toast.error("Failed to process reply");
       console.error(error);
     } finally {
       setIsProcessing(false);
     }
   };
 
+  const confirmReply = (confirmed: boolean) => {
+    setAwaitingReplyConfirmation(false);
+    if (confirmed) {
+      setReplyConfirmed(true);
+      toast.success("Reply confirmed!");
+    } else {
+      // Reset to show suggestions again
+      setSuggestions([]);
+    }
+  };
+
   const moveToNext = () => {
     setSuggestions([]);
+    setAwaitingReplyConfirmation(false);
+    setReplyConfirmed(false);
+    // Enable go back for one step only
     if (currentIndex < queue.length - 1) {
+      setCanGoBack(true);
       setCurrentIndex(currentIndex + 1);
     } else {
       // Remove processed post from queue
+      setCanGoBack(false);
       setQueue(queue.filter((_, i) => i !== currentIndex));
       setCurrentIndex(0);
     }
@@ -281,18 +407,53 @@ export function RepliesPageClient({
               {currentPost.post_content}
             </p>
 
-            {currentPost.source_keyword && (
-              <Badge variant="outline" className="mb-4">
-                #{currentPost.source_keyword}
-              </Badge>
-            )}
+            {currentPost.post_media_urls &&
+              currentPost.post_media_urls.length > 0 && (
+                <div className="grid gap-2 mb-4">
+                  {currentPost.post_media_urls.map((url, index) => (
+                    <img
+                      key={index}
+                      src={url}
+                      alt={`Post media ${index + 1}`}
+                      className="rounded-lg max-h-80 w-full object-cover"
+                    />
+                  ))}
+                </div>
+              )}
 
-            <div className="flex items-center justify-center gap-4 pt-4 border-t">
+            <div className="flex items-center gap-3 mb-4">
+              {currentPost.view_count !== null &&
+                currentPost.view_count > 0 && (
+                  <div className="flex items-center gap-1 text-muted-foreground">
+                    <Eye className="h-4 w-4" />
+                    <span className="text-sm">
+                      {currentPost.view_count.toLocaleString()} views
+                    </span>
+                  </div>
+                )}
+              {currentPost.source_keyword && (
+                <Badge variant="outline">#{currentPost.source_keyword}</Badge>
+              )}
+            </div>
+
+            <div className="flex items-center justify-center gap-3 pt-4 border-t flex-wrap">
+              {canGoBack && currentIndex > 0 && (
+                <Button
+                  size="lg"
+                  variant="ghost"
+                  className="gap-2"
+                  onClick={goBack}
+                  disabled={isProcessing}
+                >
+                  <ChevronLeft className="h-5 w-5" />
+                  Back
+                </Button>
+              )}
               <Button
                 size="lg"
                 variant="outline"
-                className="gap-2 px-8"
-                onClick={() => handleReaction("dislike")}
+                className="gap-2"
+                onClick={() => handleReaction("skip")}
                 disabled={isProcessing}
               >
                 <ThumbsDown className="h-5 w-5" />
@@ -301,7 +462,7 @@ export function RepliesPageClient({
               <Button
                 size="lg"
                 variant="outline"
-                className="gap-2 px-8"
+                className="gap-2"
                 onClick={() => {
                   loadSuggestions();
                   openReplyDialog();
@@ -311,49 +472,94 @@ export function RepliesPageClient({
                 <MessageSquare className="h-5 w-5" />
                 Reply
               </Button>
-              <Button
-                size="lg"
-                className="gap-2 px-8"
-                onClick={() => handleReaction("like")}
-                disabled={isProcessing}
-              >
-                <ThumbsUp className="h-5 w-5" />
-                Like
-              </Button>
+              {isCurrentPostLiked ? (
+                <Button
+                  size="lg"
+                  variant="destructive"
+                  className="gap-2"
+                  onClick={removeLike}
+                  disabled={isProcessing}
+                >
+                  <HeartOff className="h-5 w-5" />
+                  Remove Like
+                </Button>
+              ) : (
+                <Button
+                  size="lg"
+                  className="gap-2"
+                  onClick={() => handleReaction("like")}
+                  disabled={isProcessing}
+                >
+                  <ThumbsUp className="h-5 w-5" />
+                  Like
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Reply suggestions */}
+        {/* Reply suggestions / confirmation */}
         <div className="mt-4 space-y-2">
-          <p className="text-sm font-medium text-muted-foreground">
-            AI Reply Suggestions
-          </p>
-          {isLoadingSuggestions ? (
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Generating suggestions...
+          {replyConfirmed ? (
+            <div className="flex items-center gap-2 text-green-600">
+              <Check className="h-5 w-5" />
+              <span className="font-medium">Reply confirmed</span>
             </div>
-          ) : suggestions.length > 0 ? (
-            <div className="space-y-2">
-              {suggestions.map((suggestion, i) => (
-                <Card
-                  key={i}
-                  className="cursor-pointer hover:bg-accent transition-colors"
-                  onClick={() => openReplyDialog(suggestion)}
+          ) : awaitingReplyConfirmation ? (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Did you post the reply?</p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => confirmReply(false)}
                 >
-                  <CardContent className="py-3">
-                    <p className="text-sm">{suggestion}</p>
-                  </CardContent>
-                </Card>
-              ))}
+                  <X className="h-4 w-4" />I didn&apos;t leave a reply
+                </Button>
+                <Button className="gap-2" onClick={() => confirmReply(true)}>
+                  <Check className="h-4 w-4" />I left a reply
+                </Button>
+              </div>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={loadSuggestions}>
-              Generate Suggestions
-            </Button>
+            <>
+              <p className="text-sm font-medium text-muted-foreground">
+                AI Reply Suggestions
+              </p>
+              {isLoadingSuggestions ? (
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Generating suggestions...
+                </div>
+              ) : suggestions.length > 0 ? (
+                <div className="space-y-2">
+                  {suggestions.map((suggestion, i) => (
+                    <Card
+                      key={i}
+                      className="cursor-pointer hover:bg-accent transition-colors"
+                      onClick={() => openReplyDialog(suggestion)}
+                    >
+                      <CardContent className="py-3">
+                        <p className="text-sm">{suggestion}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <Button variant="outline" size="sm" onClick={loadSuggestions}>
+                  Generate Suggestions
+                </Button>
+              )}
+            </>
           )}
         </div>
+
+        {/* Next button when reply is confirmed */}
+        {replyConfirmed && (
+          <div className="mt-4 flex justify-center">
+            <Button onClick={moveToNext}>Next Post</Button>
+          </div>
+        )}
       </div>
 
       <Dialog open={replyDialogOpen} onOpenChange={setReplyDialogOpen}>
@@ -391,6 +597,22 @@ export function RepliesPageClient({
                 Reply
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you like the post?</DialogTitle>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => confirmReaction(false)}>
+              No
+            </Button>
+            <Button onClick={() => confirmReaction(true)}>
+              Yes, I liked it
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

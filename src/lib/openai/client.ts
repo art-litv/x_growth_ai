@@ -67,8 +67,32 @@ export async function generateReplySuggestions(
   customPrompt: string,
   postContent: string,
   authorUsername: string,
-  count: number
+  count: number,
+  imageUrls?: string[]
 ): Promise<string[]> {
+  const userContent: Array<
+    | { type: "text"; text: string }
+    | { type: "image_url"; image_url: { url: string } }
+  > = [
+    {
+      type: "text",
+      text: `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate ${count} different reply options. Make each reply distinct in approach (e.g., one thoughtful, one with a question, one with added insight).${
+        imageUrls?.length
+          ? " Consider the attached image(s) in your response."
+          : ""
+      }\n\nReturn as JSON: { "replies": ["...", "...", "..."] }`,
+    },
+  ];
+
+  if (imageUrls?.length) {
+    for (const url of imageUrls) {
+      userContent.push({
+        type: "image_url",
+        image_url: { url },
+      });
+    }
+  }
+
   const response = await openai.chat.completions.create({
     model: "gpt-4o-mini",
     messages: [
@@ -83,7 +107,7 @@ export async function generateReplySuggestions(
       },
       {
         role: "user",
-        content: `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate ${count} different reply options. Make each reply distinct in approach (e.g., one thoughtful, one with a question, one with added insight).\n\nReturn as JSON: { "replies": ["...", "...", "..."] }`,
+        content: userContent,
       },
     ],
     response_format: { type: "json_object" },

@@ -100,6 +100,22 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
   return stats;
 }
 
+export async function deleteActivity(
+  supabase: Client,
+  userId: string,
+  activityType: ActivityType,
+  referenceId: string
+) {
+  const { error } = await supabase
+    .from("user_activities")
+    .delete()
+    .eq("user_id", userId)
+    .eq("activity_type", activityType)
+    .eq("reference_id", referenceId);
+
+  if (error) throw error;
+}
+
 export async function getStreak(supabase: Client, userId: string) {
   const { data, error } = await supabase
     .from("streaks")

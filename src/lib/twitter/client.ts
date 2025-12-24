@@ -18,6 +18,7 @@ interface TwitterPost {
   likeCount: number;
   retweetCount: number;
   replyCount: number;
+  viewCount: number;
   media?: { url: string; type: string }[];
 }
 
@@ -145,53 +146,39 @@ export class TwitterClient {
     return response;
   }
 
-  async likeTweet(tweetId: string): Promise<{ status: string; msg?: string }> {
-    if (!this.loginCookies) {
-      throw new Error("Login cookies required for like action");
-    }
-    return this.postRequest<{ status: string; msg?: string }>(
-      "/twitter/like_tweet_v2",
-      {
-        login_cookies: this.loginCookies,
-        tweet_id: tweetId,
-      }
-    );
+  async likeTweet(
+    tweetId: string
+  ): Promise<{ status: string; intentUrl: string }> {
+    // Disabled - return intent URL instead
+    const intentUrl = `https://twitter.com/intent/like?tweet_id=${tweetId}`;
+    return { status: "disabled", intentUrl };
   }
 
   async unlikeTweet(
     tweetId: string
-  ): Promise<{ status: string; msg?: string }> {
-    if (!this.loginCookies) {
-      throw new Error("Login cookies required for unlike action");
-    }
-    return this.postRequest<{ status: string; msg?: string }>(
-      "/twitter/unlike_tweet_v2",
-      {
-        login_cookies: this.loginCookies,
-        tweet_id: tweetId,
-      }
-    );
+  ): Promise<{ status: string; intentUrl: string }> {
+    // Disabled - return intent URL instead
+    const intentUrl = `https://twitter.com/intent/like?tweet_id=${tweetId}`;
+    return { status: "disabled", intentUrl };
   }
 
-  async replyToTweet(tweetId: string, text: string): Promise<{ id: string }> {
-    if (!this.loginCookies) {
-      throw new Error("Login cookies required for reply action");
-    }
-    return this.postRequest<{ id: string }>("/twitter/reply_tweet_v2", {
-      login_cookies: this.loginCookies,
-      tweet_id: tweetId,
-      text,
-    });
+  async replyToTweet(
+    tweetId: string,
+    text: string
+  ): Promise<{ status: string; intentUrl: string }> {
+    // Disabled - return intent URL instead
+    const encodedText = encodeURIComponent(text);
+    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}&in_reply_to=${tweetId}`;
+    return { status: "disabled", intentUrl };
   }
 
-  async postTweet(text: string): Promise<{ id: string }> {
-    if (!this.loginCookies) {
-      throw new Error("Login cookies required for post action");
-    }
-    return this.postRequest<{ id: string }>("/twitter/create_tweet_v2", {
-      login_cookies: this.loginCookies,
-      text,
-    });
+  async postTweet(
+    text: string
+  ): Promise<{ status: string; intentUrl: string }> {
+    // Disabled - return intent URL instead
+    const encodedText = encodeURIComponent(text);
+    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
+    return { status: "disabled", intentUrl };
   }
 }
 

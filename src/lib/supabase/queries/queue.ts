@@ -63,7 +63,7 @@ export async function updateQueuedPost(
 export async function markPostAsReacted(
   supabase: Client,
   postId: string,
-  reaction: "liked" | "disliked"
+  reaction: "liked" | "disliked" | "skipped"
 ) {
   return updateQueuedPost(supabase, postId, { status: reaction });
 }
