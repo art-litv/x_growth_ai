@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Settings,
   LogOut,
+  Flame,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -28,7 +29,6 @@ export function Sidebar() {
   const supabase = createClient();
 
   const [currentStreak, setCurrentStreak] = useState<number | null>(null);
-  const [targetStreak, setTargetStreak] = useState<number | null>(null);
 
   useEffect(() => {
     const loadStreak = async () => {
@@ -41,7 +41,6 @@ export function Sidebar() {
       try {
         const streak = await getStreak(supabase, user.id);
         setCurrentStreak(streak?.current_streak ?? 0);
-        setTargetStreak(streak?.longest_streak ?? 0);
       } catch (error) {
         console.error("Failed to load streak", error);
       }
@@ -59,9 +58,10 @@ export function Sidebar() {
     <div className="flex flex-col h-full w-64 bg-card border-r">
       <div className="p-6 flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold">X Growth AI</h1>
-        {currentStreak !== null && targetStreak !== null && (
-          <div className="px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium whitespace-nowrap">
-            Streak: {currentStreak} / {targetStreak}
+        {currentStreak !== null && currentStreak > 0 && (
+          <div className="flex items-center gap-1.5 text-orange-500">
+            <Flame className="h-5 w-5 fill-orange-500" />
+            <span className="font-bold">{currentStreak}</span>
           </div>
         )}
       </div>
