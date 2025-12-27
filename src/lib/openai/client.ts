@@ -63,6 +63,55 @@ export async function generatePosts(
   return parsed.posts || [];
 }
 
+export async function generateSinglePost(
+  customPrompt: string,
+  examplePosts: string[],
+  tags: string[],
+  previousPosts: string[] = [],
+  characterLimit: number = 280
+): Promise<{ title: string; content: string }> {
+  const previousContext =
+    previousPosts.length > 0
+      ? `\n\nYou have already generated these posts (DO NOT repeat similar ideas):\n${previousPosts
+          .map((p, i) => `${i + 1}. ${p}`)
+          .join("\n")}`
+      : "";
+
+  const lengthGuidance =
+    characterLimit > 280
+      ? `- You can write longer posts (up to ${characterLimit.toLocaleString()} characters) - take advantage of this for detailed insights`
+      : `- Keep posts concise (under ${characterLimit} characters)`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      {
+        role: "system",
+        content: `${customPrompt}\n\nBest practices for X posts:
+${lengthGuidance}
+- Use hooks to grab attention
+- Add value or insights
+- Encourage engagement with questions or calls to action
+- Be authentic and conversational
+- Use relevant keywords naturally: ${tags.join(", ")}`,
+      },
+      {
+        role: "user",
+        content: `Based on these trending/recent posts as inspiration:\n\n${examplePosts
+          .map((p, i) => `${i + 1}. ${p}`)
+          .join(
+            "\n\n"
+          )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn as JSON: { "title": "...", "content": "..." }`,
+      },
+    ],
+    response_format: { type: "json_object" },
+  });
+
+  const content =
+    response.choices[0]?.message?.content || '{"title":"","content":""}';
+  return JSON.parse(content);
+}
+
 export async function generateReplySuggestions(
   customPrompt: string,
   postContent: string,
@@ -116,4 +165,25 @@ export async function generateReplySuggestions(
   const content = response.choices[0]?.message?.content || '{"replies":[]}';
   const parsed = JSON.parse(content);
   return parsed.replies || [];
+}
+
+export async function generateImage(
+  prompt: string,
+  postContent?: string
+): Promise<string> {
+  const imagePrompt = postContent
+    ? `Create an engaging social media image for this post: "${postContent}". Style: ${
+        prompt || "Modern, clean, professional"
+      }`
+    : prompt;
+
+  const response = await openai.images.generate({
+    model: "gpt-image-1.5",
+    prompt: imagePrompt,
+    n: 1,
+    size: "1024x1024",
+    quality: "high",
+  });
+
+  return response.data?.[0]?.url || "";
 }

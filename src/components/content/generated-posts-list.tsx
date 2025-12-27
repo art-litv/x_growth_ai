@@ -13,7 +13,16 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send, Loader2, X, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  Send,
+  Loader2,
+  X,
+  Plus,
+  ExternalLink,
+  Image as ImageIcon,
+  Download,
+} from "lucide-react";
 import { toast } from "sonner";
 
 interface Post {
@@ -22,6 +31,7 @@ interface Post {
   content: string;
   tags: string[];
   status: string;
+  image_url?: string | null;
 }
 
 interface Generation {
@@ -32,12 +42,15 @@ interface Generation {
 interface GeneratedPostsListProps {
   generation: Generation;
   initialPosts: Post[];
+  isBlueVerified?: boolean;
 }
 
 export function GeneratedPostsList({
   generation,
   initialPosts,
+  isBlueVerified = false,
 }: GeneratedPostsListProps) {
+  const characterLimit = isBlueVerified ? 25000 : 280;
   const [posts, setPosts] = useState(initialPosts);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [editedContent, setEditedContent] = useState("");
@@ -49,6 +62,32 @@ export function GeneratedPostsList({
     setSelectedPost(post);
     setEditedContent(post.content);
     setEditedTags(post.tags || []);
+  };
+
+  const openTwitterWithPost = () => {
+    if (!selectedPost) return;
+    const encodedText = encodeURIComponent(editedContent);
+    window.open(
+      `https://twitter.com/intent/tweet?text=${encodedText}`,
+      "_blank"
+    );
+  };
+
+  const downloadImage = async (url: string, filename: string) => {
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+    } catch {
+      toast.error("Failed to download image");
+    }
   };
 
   const closeDialog = () => {
@@ -141,11 +180,16 @@ export function GeneratedPostsList({
           >
             <CardContent className="py-4">
               <div className="flex items-center justify-between">
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{post.title}</p>
-                  <p className="text-sm text-muted-foreground truncate">
-                    {post.content}
-                  </p>
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  {post.image_url && (
+                    <ImageIcon className="h-4 w-4 text-muted-foreground shrink-0" />
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{post.title}</p>
+                    <p className="text-sm text-muted-foreground truncate">
+                      {post.content}
+                    </p>
+                  </div>
                 </div>
                 <Badge
                   variant={
@@ -164,21 +208,47 @@ export function GeneratedPostsList({
         open={!!selectedPost}
         onOpenChange={(open) => !open && closeDialog()}
       >
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{selectedPost?.title}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
+            {selectedPost?.image_url && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Generated Image</p>
+                <div className="relative rounded-lg overflow-hidden border bg-muted">
+                  <img
+                    src={selectedPost.image_url}
+                    alt="Generated post image"
+                    className="w-full h-auto max-h-64 object-contain"
+                  />
+                  <button
+                    onClick={() =>
+                      downloadImage(
+                        selectedPost.image_url!,
+                        `${selectedPost.title.replace(/\s+/g, "-")}.png`
+                      )
+                    }
+                    className="absolute top-2 right-2 bg-background/80 backdrop-blur-sm p-1.5 rounded-md hover:bg-background transition-colors"
+                  >
+                    <Download className="h-4 w-4" />
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Click download button to save, then attach when posting
+                </p>
+              </div>
+            )}
             <div>
               <Textarea
                 value={editedContent}
                 onChange={(e) => setEditedContent(e.target.value)}
                 rows={6}
                 className="resize-none"
-                maxLength={280}
+                maxLength={characterLimit}
               />
               <p className="text-xs text-muted-foreground mt-1 text-right">
-                {editedContent.length}/280
+                {editedContent.length}/{characterLimit.toLocaleString()}
               </p>
             </div>
 
@@ -212,6 +282,10 @@ export function GeneratedPostsList({
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={closeDialog}>
                 Close
+              </Button>
+              <Button variant="outline" onClick={openTwitterWithPost}>
+                <ExternalLink className="h-4 w-4 mr-2" />
+                Open Twitter
               </Button>
               <Button
                 onClick={handlePublish}
