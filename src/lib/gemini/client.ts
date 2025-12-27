@@ -2,6 +2,53 @@ import { GoogleGenAI } from "@google/genai";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
 
+export async function generateSinglePostWithGemini(
+  customPrompt: string,
+  examplePosts: string[],
+  tags: string[],
+  previousPosts: string[] = [],
+  characterLimit: number = 280
+): Promise<{ title: string; content: string }> {
+  const previousContext =
+    previousPosts.length > 0
+      ? `\n\nYou have already generated these posts (DO NOT repeat similar ideas):\n${previousPosts
+          .map((p, i) => `${i + 1}. ${p}`)
+          .join("\n")}`
+      : "";
+
+  const lengthGuidance =
+    characterLimit > 280
+      ? `- You can write longer posts (up to ${characterLimit.toLocaleString()} characters) - take advantage of this for detailed insights`
+      : `- Keep posts concise (under ${characterLimit} characters)`;
+
+  const systemPrompt = `${customPrompt}\n\nBest practices for X posts:
+${lengthGuidance}
+- Use hooks to grab attention
+- Add value or insights
+- Encourage engagement with questions or calls to action
+- Be authentic and conversational
+- Use relevant keywords naturally: ${tags.join(", ")}`;
+
+  const userPrompt = `Based on these trending/recent posts as inspiration:\n\n${examplePosts
+    .map((p, i) => `${i + 1}. ${p}`)
+    .join(
+      "\n\n"
+    )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn ONLY valid JSON in this exact format: { "title": "...", "content": "..." }`;
+
+  const response = await ai.models.generateContent({
+    model: "gemini-3-pro-preview",
+    contents: `${systemPrompt}\n\n${userPrompt}`,
+  });
+
+  const text = response.text || '{"title":"","content":""}';
+  // Extract JSON from response (handle potential markdown code blocks)
+  const jsonMatch = text.match(/\{[\s\S]*"title"[\s\S]*"content"[\s\S]*\}/);
+  if (jsonMatch) {
+    return JSON.parse(jsonMatch[0]);
+  }
+  return JSON.parse(text);
+}
+
 export async function generateImageWithGemini(
   prompt: string,
   postContent?: string

@@ -1,7 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { createTwitterClient } from "@/lib/twitter/client";
-import { generateSinglePost } from "@/lib/openai/client";
-import { generateImageWithGemini } from "@/lib/gemini/client";
+import {
+  generateSinglePostWithGemini,
+  generateImageWithGemini,
+} from "@/lib/gemini/client";
 import {
   createPostGeneration,
   updatePostGeneration,
@@ -163,7 +165,7 @@ export async function POST(request: Request) {
           }
 
           try {
-            const post = await generateSinglePost(
+            const post = await generateSinglePostWithGemini(
               customPrompt,
               examplePosts.slice(0, 20),
               keywords,

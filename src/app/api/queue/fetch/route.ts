@@ -86,8 +86,9 @@ export async function POST() {
     const seenIds = new Set(seenPosts?.map((p) => p.twitter_post_id) || []);
 
     // Posts expire after 24 hours
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 1);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
 
     const postsToAdd: Array<{
       user_id: string;
@@ -102,6 +103,7 @@ export async function POST() {
       source_keyword: string;
       expires_at: string;
       view_count?: number;
+      twitter_created_at: string;
     }> = [];
 
     // Fetch 50% from keywords (trending posts)
@@ -127,8 +129,15 @@ export async function POST() {
           const tweetsRaw = data.tweets || data.data || data.results || [];
           const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
 
-          for (const tweet of tweets.slice(0, keywordQuota)) {
+          for (const tweet of tweets.slice(0, keywordQuota * 3)) {
             if (seenIds.has(tweet.id)) continue;
+
+            // Only include posts from last 15 minutes
+            const tweetDate = new Date(
+              tweet.createdAt || tweet.created_at || 0
+            );
+            if (tweetDate < fifteenMinutesAgo) continue;
+
             seenIds.add(tweet.id);
 
             postsToAdd.push({
@@ -149,6 +158,7 @@ export async function POST() {
               source_keyword: randomKeyword,
               expires_at: expiresAt.toISOString(),
               view_count: tweet.viewCount || 0,
+              twitter_created_at: tweetDate.toISOString(),
             });
           }
         }
@@ -184,8 +194,15 @@ export async function POST() {
             const tweetsRaw = data.tweets || data.data || data.results || [];
             const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
 
-            for (const tweet of tweets.slice(0, postsPerFollower)) {
+            for (const tweet of tweets.slice(0, postsPerFollower * 3)) {
               if (seenIds.has(tweet.id)) continue;
+
+              // Only include posts from last 15 minutes
+              const tweetDate = new Date(
+                tweet.createdAt || tweet.created_at || 0
+              );
+              if (tweetDate < fifteenMinutesAgo) continue;
+
               seenIds.add(tweet.id);
 
               postsToAdd.push({
@@ -202,6 +219,7 @@ export async function POST() {
                 source_keyword: username,
                 expires_at: expiresAt.toISOString(),
                 view_count: tweet.viewCount || 0,
+                twitter_created_at: tweetDate.toISOString(),
               });
             }
           }

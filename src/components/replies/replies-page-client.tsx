@@ -39,6 +39,7 @@ interface QueuedPost {
   source_type: string;
   source_keyword: string | null;
   fetched_at: string | null;
+  twitter_created_at: string | null;
   expires_at: string;
   reply_suggestions: string[] | null;
   status: string;
@@ -77,8 +78,9 @@ export function RepliesPageClient({
     ? likedPostIds.has(currentPost.id)
     : false;
   const isNew =
-    currentPost?.fetched_at &&
-    Date.now() - new Date(currentPost.fetched_at).getTime() < 15 * 60 * 1000;
+    currentPost?.twitter_created_at &&
+    Date.now() - new Date(currentPost.twitter_created_at).getTime() <
+      30 * 60 * 1000;
 
   const handleReaction = async (reaction: "like" | "dislike" | "skip") => {
     if (!currentPost || isProcessing) return;
@@ -270,15 +272,21 @@ export function RepliesPageClient({
     setSuggestions([]);
     setAwaitingReplyConfirmation(false);
     setReplyConfirmed(false);
-    // Enable go back for one step only
-    if (currentIndex < queue.length - 1) {
-      setCanGoBack(true);
-      setCurrentIndex(currentIndex + 1);
-    } else {
-      // Remove processed post from queue
-      setCanGoBack(false);
-      setQueue(queue.filter((_, i) => i !== currentIndex));
+
+    // Always remove current post from queue when moving to next
+    const newQueue = queue.filter((_, i) => i !== currentIndex);
+    setQueue(newQueue);
+
+    // If there are more posts, stay at same index (which now shows next post)
+    // If we were at the end, go to previous valid index
+    if (newQueue.length === 0) {
       setCurrentIndex(0);
+      setCanGoBack(false);
+    } else if (currentIndex >= newQueue.length) {
+      setCurrentIndex(newQueue.length - 1);
+      setCanGoBack(false);
+    } else {
+      setCanGoBack(true);
     }
   };
 
@@ -327,14 +335,22 @@ export function RepliesPageClient({
         <Card>
           <CardContent className="py-12 text-center space-y-4">
             <p className="text-muted-foreground">No posts in queue.</p>
-            <Button onClick={fetchNewPosts} disabled={isFetchingPosts}>
+            <p className="text-sm text-muted-foreground">
+              Posts from your followed accounts and keywords are automatically
+              added every 15 minutes.
+            </p>
+            <Button
+              variant="outline"
+              onClick={fetchNewPosts}
+              disabled={isFetchingPosts}
+            >
               {isFetchingPosts ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Fetching posts...
+                  Checking for posts...
                 </>
               ) : (
-                "Fetch New Posts"
+                "Check Now"
               )}
             </Button>
           </CardContent>
@@ -385,11 +401,14 @@ export function RepliesPageClient({
                     @{currentPost.twitter_author_username}
                   </span>
                 </div>
-                {currentPost.fetched_at && (
+                {currentPost.twitter_created_at && (
                   <span className="text-sm text-muted-foreground">
-                    {formatDistanceToNow(new Date(currentPost.fetched_at), {
-                      addSuffix: true,
-                    })}
+                    {formatDistanceToNow(
+                      new Date(currentPost.twitter_created_at),
+                      {
+                        addSuffix: true,
+                      }
+                    )}
                   </span>
                 )}
               </div>

@@ -260,6 +260,7 @@ export type Database = {
           fetched_at: string | null;
           id: string;
           post_content: string;
+          twitter_created_at: string | null;
           post_media_urls: string[] | null;
           reply_suggestions: string[] | null;
           source_keyword: string | null;
@@ -280,6 +281,7 @@ export type Database = {
           fetched_at?: string | null;
           id?: string;
           post_content: string;
+          twitter_created_at?: string | null;
           post_media_urls?: string[] | null;
           reply_suggestions?: string[] | null;
           source_keyword?: string | null;
@@ -300,6 +302,7 @@ export type Database = {
           fetched_at?: string | null;
           id?: string;
           post_content?: string;
+          twitter_created_at?: string | null;
           post_media_urls?: string[] | null;
           reply_suggestions?: string[] | null;
           source_keyword?: string | null;
