@@ -53,9 +53,21 @@ export function DailyChecklist({
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg">Today&apos;s Goals</CardTitle>
           {currentStreak > 0 && (
-            <div className="flex items-center gap-1.5 text-orange-500">
-              <Flame className="h-5 w-5 fill-orange-500" />
-              <span className="font-bold">{currentStreak}</span>
+            <div
+              className={cn(
+                "flex items-center gap-1.5",
+                allCompleted ? "text-orange-500" : "text-muted-foreground"
+              )}
+            >
+              <Flame
+                className={cn(
+                  "h-5 w-5",
+                  allCompleted ? "fill-orange-500" : "fill-muted-foreground"
+                )}
+              />
+              <span className="font-bold">
+                {allCompleted ? currentStreak : Math.max(0, currentStreak - 1)}
+              </span>
             </div>
           )}
         </div>

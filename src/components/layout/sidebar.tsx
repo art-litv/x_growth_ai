@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { getStreak } from "@/lib/supabase/queries/activities";
+import { getStreakWithStatus } from "@/lib/supabase/queries/activities";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
@@ -28,7 +28,10 @@ export function Sidebar() {
   const router = useRouter();
   const supabase = createClient();
 
-  const [currentStreak, setCurrentStreak] = useState<number | null>(null);
+  const [streakData, setStreakData] = useState<{
+    displayStreak: number;
+    todayCompleted: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const loadStreak = async () => {
@@ -39,8 +42,11 @@ export function Sidebar() {
       if (!user) return;
 
       try {
-        const streak = await getStreak(supabase, user.id);
-        setCurrentStreak(streak?.current_streak ?? 0);
+        const streak = await getStreakWithStatus(supabase, user.id);
+        setStreakData({
+          displayStreak: streak.displayStreak,
+          todayCompleted: streak.todayCompleted,
+        });
       } catch (error) {
         console.error("Failed to load streak", error);
       }
@@ -58,10 +64,24 @@ export function Sidebar() {
     <div className="flex flex-col h-full w-64 bg-card border-r">
       <div className="p-6 flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold">X Growth AI</h1>
-        {currentStreak !== null && currentStreak > 0 && (
-          <div className="flex items-center gap-1.5 text-orange-500">
-            <Flame className="h-5 w-5 fill-orange-500" />
-            <span className="font-bold">{currentStreak}</span>
+        {streakData !== null && streakData.displayStreak > 0 && (
+          <div
+            className={cn(
+              "flex items-center gap-1.5",
+              streakData.todayCompleted
+                ? "text-orange-500"
+                : "text-muted-foreground"
+            )}
+          >
+            <Flame
+              className={cn(
+                "h-5 w-5",
+                streakData.todayCompleted
+                  ? "fill-orange-500"
+                  : "fill-muted-foreground"
+              )}
+            />
+            <span className="font-bold">{streakData.displayStreak}</span>
           </div>
         )}
       </div>
