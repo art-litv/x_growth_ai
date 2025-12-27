@@ -137,3 +137,17 @@ export async function getStreak(supabase: Client, userId: string) {
   if (error) throw error;
   return data;
 }
+
+export async function getStreakWithStatus(supabase: Client, userId: string) {
+  const streak = await getStreak(supabase, userId);
+  const today = new Date().toISOString().split("T")[0];
+  const todayCompleted = streak?.last_completed_date === today;
+
+  return {
+    ...streak,
+    todayCompleted,
+    displayStreak: todayCompleted
+      ? streak?.current_streak ?? 0
+      : Math.max(0, (streak?.current_streak ?? 1) - 1),
+  };
+}
