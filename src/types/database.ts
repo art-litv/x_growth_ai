@@ -121,6 +121,7 @@ export type Database = {
           created_at: string | null;
           generation_id: string;
           id: string;
+          image_url: string | null;
           published_at: string | null;
           status: string;
           tags: string[] | null;
@@ -134,6 +135,7 @@ export type Database = {
           created_at?: string | null;
           generation_id: string;
           id?: string;
+          image_url?: string | null;
           published_at?: string | null;
           status?: string;
           tags?: string[] | null;
@@ -147,6 +149,7 @@ export type Database = {
           created_at?: string | null;
           generation_id?: string;
           id?: string;
+          image_url?: string | null;
           published_at?: string | null;
           status?: string;
           tags?: string[] | null;
@@ -479,6 +482,7 @@ export type Database = {
           email: string;
           full_name: string | null;
           id: string;
+          is_blue_verified: boolean | null;
           onboarding_completed: boolean | null;
           timezone: string | null;
           twitter_api_key: string | null;
@@ -496,6 +500,7 @@ export type Database = {
           email: string;
           full_name?: string | null;
           id: string;
+          is_blue_verified?: boolean | null;
           onboarding_completed?: boolean | null;
           timezone?: string | null;
           twitter_api_key?: string | null;
@@ -513,6 +518,7 @@ export type Database = {
           email?: string;
           full_name?: string | null;
           id?: string;
+          is_blue_verified?: boolean | null;
           onboarding_completed?: boolean | null;
           timezone?: string | null;
           twitter_api_key?: string | null;

@@ -19,6 +19,13 @@ export default async function GenerationDetailPage({ params }: PageProps) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
+  // Fetch user's premium status
+  const { data: userData } = await supabase
+    .from("users")
+    .select("is_blue_verified")
+    .eq("id", user.id)
+    .single();
+
   const generation = await getPostGeneration(supabase, generationId).catch(
     () => null
   );
@@ -29,5 +36,11 @@ export default async function GenerationDetailPage({ params }: PageProps) {
 
   const posts = await getGeneratedPosts(supabase, generationId);
 
-  return <GeneratedPostsList generation={generation} initialPosts={posts} />;
+  return (
+    <GeneratedPostsList
+      generation={generation}
+      initialPosts={posts}
+      isBlueVerified={userData?.is_blue_verified ?? false}
+    />
+  );
 }

@@ -107,7 +107,7 @@ export async function createGeneratedPost(
   supabase: Client,
   data: Pick<
     TablesInsert<"generated_posts">,
-    "generation_id" | "user_id" | "title" | "content" | "tags"
+    "generation_id" | "user_id" | "title" | "content" | "tags" | "image_url"
   >
 ) {
   const { data: post, error } = await supabase
@@ -146,4 +146,29 @@ export async function deleteGeneratedPost(supabase: Client, postId: string) {
     .eq("id", postId);
 
   if (error) throw error;
+}
+
+export async function deletePostGeneration(
+  supabase: Client,
+  generationId: string,
+  userId: string
+) {
+  // Delete associated posts first
+  const { error: postsError } = await supabase
+    .from("generated_posts")
+    .delete()
+    .eq("generation_id", generationId)
+    .eq("user_id", userId);
+
+  if (postsError) throw postsError;
+
+  // Delete the generation
+  const { error, count } = await supabase
+    .from("post_generations")
+    .delete()
+    .eq("id", generationId)
+    .eq("user_id", userId);
+
+  if (error) throw error;
+  return count;
 }

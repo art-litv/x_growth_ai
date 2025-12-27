@@ -12,6 +12,16 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -20,8 +30,10 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Loader2, Calendar, FolderOpen } from "lucide-react";
+import { Plus, Loader2, Calendar, FolderOpen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -55,6 +67,13 @@ export function ContentPageClient({
   const [isGenerating, setIsGenerating] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [filterCategory, setFilterCategory] = useState<string>("all");
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [generationToDelete, setGenerationToDelete] =
+    useState<Generation | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [customPrompt, setCustomPrompt] = useState("");
+  const [generateImages, setGenerateImages] = useState(false);
+  const [imagePrompt, setImagePrompt] = useState("");
   const router = useRouter();
 
   const filteredGenerations = generations.filter(
@@ -68,25 +87,91 @@ export function ContentPageClient({
     }
 
     setIsGenerating(true);
+    setDialogOpen(false);
+
     try {
-      const response = await fetch("/api/posts/generate", {
+      const response = await fetch("/api/posts/generate/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           categoryId: selectedCategory,
           count: postCount,
+          customPrompt: customPrompt || undefined,
+          generateImages,
+          imagePrompt: generateImages
+            ? imagePrompt || customPrompt || undefined
+            : undefined,
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to start generation");
+      if (!response.ok || !response.body) {
+        throw new Error("Failed to start generation");
+      }
 
-      const newGeneration = await response.json();
-      setGenerations([newGeneration, ...generations]);
-      setDialogOpen(false);
-      toast.success("Generation started!");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let currentGenerationId: string | null = null;
 
-      // Poll for updates
-      pollGenerationStatus(newGeneration.id);
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+
+              if (data.error) {
+                toast.error(data.error);
+                setIsGenerating(false);
+                return;
+              }
+
+              if (data.type === "started") {
+                currentGenerationId = data.generation.id;
+                const category = categories.find(
+                  (c) => c.id === selectedCategory
+                );
+                setGenerations((prev) => [
+                  {
+                    ...data.generation,
+                    category: category || null,
+                    status: "generating",
+                  },
+                  ...prev,
+                ]);
+                toast.success("Generation started!");
+              }
+
+              if (data.type === "progress" && currentGenerationId) {
+                setGenerations((prev) =>
+                  prev.map((g) =>
+                    g.id === currentGenerationId
+                      ? { ...g, generated_count: data.generated_count }
+                      : g
+                  )
+                );
+              }
+
+              if (data.type === "completed" && currentGenerationId) {
+                setGenerations((prev) =>
+                  prev.map((g) =>
+                    g.id === currentGenerationId
+                      ? { ...g, status: "completed" }
+                      : g
+                  )
+                );
+                toast.success("Generation completed!");
+              }
+            } catch {
+              // Ignore parsing errors for incomplete chunks
+            }
+          }
+        }
+      }
     } catch (error) {
       toast.error("Failed to start generation");
       console.error(error);
@@ -95,26 +180,41 @@ export function ContentPageClient({
     }
   };
 
-  const pollGenerationStatus = async (generationId: string) => {
-    const poll = async () => {
-      const response = await fetch(`/api/posts/generation/${generationId}`);
-      if (!response.ok) return;
-
-      const updated = await response.json();
-      setGenerations((prev) =>
-        prev.map((g) => (g.id === generationId ? { ...g, ...updated } : g))
-      );
-
-      if (updated.status !== "completed" && updated.status !== "failed") {
-        setTimeout(poll, 2000);
-      }
-    };
-    poll();
-  };
-
   const handleRowClick = (generation: Generation) => {
     if (generation.status !== "completed") return;
     router.push(`/content/${generation.id}`);
+  };
+
+  const handleDeleteClick = (e: React.MouseEvent, generation: Generation) => {
+    e.stopPropagation();
+    setGenerationToDelete(generation);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!generationToDelete) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch(
+        `/api/posts/generation/${generationToDelete.id}`,
+        { method: "DELETE" }
+      );
+
+      if (!response.ok) throw new Error("Failed to delete");
+
+      setGenerations((prev) =>
+        prev.filter((g) => g.id !== generationToDelete.id)
+      );
+      toast.success("Generation deleted");
+    } catch (error) {
+      toast.error("Failed to delete generation");
+      console.error(error);
+    } finally {
+      setIsDeleting(false);
+      setDeleteDialogOpen(false);
+      setGenerationToDelete(null);
+    }
   };
 
   return (
@@ -166,6 +266,42 @@ export function ContentPageClient({
                   value={postCount}
                   onChange={(e) => setPostCount(parseInt(e.target.value) || 15)}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label>Custom Prompt (optional)</Label>
+                <Textarea
+                  placeholder="Add specific instructions for this generation... e.g., 'Focus on beginner tips' or 'Use a provocative tone'"
+                  value={customPrompt}
+                  onChange={(e) => setCustomPrompt(e.target.value)}
+                  rows={3}
+                />
+              </div>
+              <div className="space-y-3">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="generateImages"
+                    checked={generateImages}
+                    onCheckedChange={(checked) =>
+                      setGenerateImages(checked === true)
+                    }
+                  />
+                  <Label htmlFor="generateImages" className="cursor-pointer">
+                    Generate images for posts
+                  </Label>
+                </div>
+                {generateImages && (
+                  <div className="space-y-2 pl-6">
+                    <Label className="text-sm text-muted-foreground">
+                      Image Prompt (optional - uses custom prompt if empty)
+                    </Label>
+                    <Textarea
+                      placeholder="Describe the style of images... e.g., 'Minimalist tech illustrations with blue accents'"
+                      value={imagePrompt}
+                      onChange={(e) => setImagePrompt(e.target.value)}
+                      rows={2}
+                    />
+                  </div>
+                )}
               </div>
               <Button
                 onClick={handleGenerate}
@@ -254,6 +390,14 @@ export function ContentPageClient({
                         {generation.total_count}
                       </Badge>
                     )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                      onClick={(e) => handleDeleteClick(e, generation)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </div>
               </CardContent>
@@ -261,6 +405,36 @@ export function ContentPageClient({
           ))
         )}
       </div>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Generation</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this generation? This will
+              permanently delete all {generationToDelete?.total_count || 0}{" "}
+              posts in this folder. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

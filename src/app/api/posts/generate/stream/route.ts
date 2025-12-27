@@ -1,0 +1,249 @@
+import { createClient } from "@/lib/supabase/server";
+import { createTwitterClient } from "@/lib/twitter/client";
+import { generateSinglePost } from "@/lib/openai/client";
+import { generateImageWithGemini } from "@/lib/gemini/client";
+import {
+  createPostGeneration,
+  updatePostGeneration,
+  createGeneratedPost,
+} from "@/lib/supabase/queries/posts";
+import { getCategory } from "@/lib/supabase/queries/categories";
+import { getUserSettings } from "@/lib/supabase/queries/settings";
+
+export async function POST(request: Request) {
+  const encoder = new TextEncoder();
+  let isClosed = false;
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (data: object) => {
+        if (isClosed) return;
+        try {
+          controller.enqueue(
+            encoder.encode(`data: ${JSON.stringify(data)}\n\n`)
+          );
+        } catch {
+          isClosed = true;
+        }
+      };
+
+      const closeStream = () => {
+        if (isClosed) return;
+        isClosed = true;
+        try {
+          controller.close();
+        } catch {
+          // Already closed
+        }
+      };
+
+      // Handle client disconnect
+      request.signal.addEventListener("abort", () => {
+        isClosed = true;
+      });
+
+      try {
+        const {
+          categoryId,
+          count,
+          customPrompt: generationPrompt,
+          generateImages,
+          imagePrompt,
+        } = await request.json();
+
+        if (!categoryId || !count) {
+          send({ error: "Category ID and count are required" });
+          closeStream();
+          return;
+        }
+
+        const supabase = await createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (!user) {
+          send({ error: "Unauthorized" });
+          closeStream();
+          return;
+        }
+
+        // Get user's Twitter API key and premium status
+        const { data: userData } = await supabase
+          .from("users")
+          .select("twitter_api_key, is_blue_verified")
+          .eq("id", user.id)
+          .single();
+
+        if (!userData?.twitter_api_key) {
+          send({ error: "Twitter API key not configured" });
+          closeStream();
+          return;
+        }
+
+        const characterLimit = userData.is_blue_verified ? 25000 : 280;
+
+        // Create generation record
+        const generation = await createPostGeneration(supabase, {
+          user_id: user.id,
+          category_id: categoryId,
+          total_count: count,
+        });
+
+        send({
+          type: "started",
+          generation,
+          generated_count: 0,
+          total_count: count,
+        });
+
+        // Update status to generating
+        await updatePostGeneration(supabase, generation.id, {
+          status: "generating",
+        });
+
+        // Get category with keywords and followers
+        const category = await getCategory(supabase, categoryId);
+        const keywords =
+          category.category_keywords
+            ?.map((ck: { keyword: { keyword: string } }) => ck.keyword?.keyword)
+            .filter(Boolean) || [];
+        const followers = category.category_followers || [];
+
+        // Get user settings for prompt
+        const settings = await getUserSettings(supabase, user.id);
+        const basePrompt = settings.post_prompt || "";
+        const customPrompt = generationPrompt
+          ? `${basePrompt}\n\nAdditional instructions for this generation: ${generationPrompt}`
+          : basePrompt;
+
+        // Fetch example posts from Twitter
+        const twitter = createTwitterClient(userData.twitter_api_key);
+        const examplePosts: string[] = [];
+
+        send({ type: "status", message: "Fetching trending posts..." });
+
+        // Get trending posts by keywords (50%)
+        const keywordsToFetch = keywords.slice(0, 3);
+        for (const keyword of keywordsToFetch) {
+          try {
+            const posts = await twitter.getTrendingByKeyword(keyword, 5);
+            examplePosts.push(...posts.map((p) => p.text));
+          } catch (e) {
+            console.error(`Failed to fetch trending for ${keyword}:`, e);
+          }
+        }
+
+        // Get posts from followed accounts (50%)
+        const followersToFetch = followers.slice(0, 5);
+        for (const follower of followersToFetch) {
+          try {
+            const posts = await twitter.getUserTimeline(
+              follower.twitter_username,
+              2
+            );
+            examplePosts.push(...posts.map((p) => p.text));
+          } catch (e) {
+            console.error(
+              `Failed to fetch timeline for ${follower.twitter_username}:`,
+              e
+            );
+          }
+        }
+
+        send({ type: "status", message: "Generating posts..." });
+
+        // Generate posts one at a time
+        const generatedContents: string[] = [];
+
+        for (let i = 0; i < count; i++) {
+          // Stop if client disconnected
+          if (isClosed || request.signal.aborted) {
+            break;
+          }
+
+          try {
+            const post = await generateSinglePost(
+              customPrompt,
+              examplePosts.slice(0, 20),
+              keywords,
+              generatedContents,
+              characterLimit
+            );
+
+            // Generate image if requested
+            let postImageUrl: string | undefined;
+            if (generateImages) {
+              try {
+                postImageUrl = await generateImageWithGemini(
+                  imagePrompt ||
+                    generationPrompt ||
+                    "Modern, clean social media graphic",
+                  post.content
+                );
+              } catch (e) {
+                console.error(`Failed to generate image for post ${i + 1}:`, e);
+              }
+            }
+
+            await createGeneratedPost(supabase, {
+              generation_id: generation.id,
+              user_id: user.id,
+              title: post.title,
+              content: post.content,
+              tags: keywords,
+              image_url: postImageUrl,
+            });
+
+            generatedContents.push(post.content);
+
+            // Update progress in DB
+            await updatePostGeneration(supabase, generation.id, {
+              generated_count: i + 1,
+            });
+
+            // Send progress update
+            send({
+              type: "progress",
+              generated_count: i + 1,
+              total_count: count,
+              post: { title: post.title, content: post.content },
+            });
+          } catch (e) {
+            console.error(`Failed to generate post ${i + 1}:`, e);
+            send({
+              type: "error",
+              message: `Failed to generate post ${i + 1}`,
+            });
+          }
+        }
+
+        // Mark as completed
+        await updatePostGeneration(supabase, generation.id, {
+          status: "completed",
+          generated_count: count,
+        });
+
+        send({
+          type: "completed",
+          generation_id: generation.id,
+        });
+
+        closeStream();
+      } catch (error) {
+        console.error("Generation failed:", error);
+        send({ type: "error", message: "Generation failed" });
+        closeStream();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
