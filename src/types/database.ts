@@ -620,3 +620,12 @@ export type TablesUpdate<
     ? U
     : never
   : never;
+
+export interface GeneratedPost {
+  id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  status: string;
+  image_url?: string | null;
+}

@@ -369,10 +369,12 @@ export function ContentPageClient({
                       </p>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Calendar className="h-3 w-3" />
-                        {format(
-                          new Date(generation.created_at),
-                          "MMM d, yyyy HH:mm"
-                        )}
+                        {generation.created_at
+                          ? format(
+                              new Date(generation.created_at),
+                              "MMM d, yyyy HH:mm"
+                            )
+                          : "Unknown date"}
                       </div>
                     </div>
                   </div>

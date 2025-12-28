@@ -24,15 +24,7 @@ import {
   Download,
 } from "lucide-react";
 import { toast } from "sonner";
-
-interface Post {
-  id: string;
-  title: string;
-  content: string;
-  tags: string[];
-  status: string;
-  image_url?: string | null;
-}
+import type { GeneratedPost } from "@/types/database";
 
 interface Generation {
   id: string;
@@ -41,7 +33,7 @@ interface Generation {
 
 interface GeneratedPostsListProps {
   generation: Generation;
-  initialPosts: Post[];
+  initialPosts: GeneratedPost[];
   isBlueVerified?: boolean;
 }
 
@@ -52,13 +44,13 @@ export function GeneratedPostsList({
 }: GeneratedPostsListProps) {
   const characterLimit = isBlueVerified ? 25000 : 280;
   const [posts, setPosts] = useState(initialPosts);
-  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+  const [selectedPost, setSelectedPost] = useState<GeneratedPost | null>(null);
   const [editedContent, setEditedContent] = useState("");
   const [editedTags, setEditedTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
   const [isPublishing, setIsPublishing] = useState(false);
 
-  const openEditDialog = (post: Post) => {
+  const openEditDialog = (post: GeneratedPost) => {
     setSelectedPost(post);
     setEditedContent(post.content);
     setEditedTags(post.tags || []);

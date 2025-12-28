@@ -1,5 +1,10 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TablesInsert, TablesUpdate } from "@/types/database";
+import type {
+  Database,
+  TablesInsert,
+  TablesUpdate,
+  GeneratedPost,
+} from "@/types/database";
 
 type Client = SupabaseClient<Database>;
 
@@ -89,7 +94,7 @@ export async function getGeneratedPosts(
     .order("created_at", { ascending: true });
 
   if (error) throw error;
-  return data;
+  return data as GeneratedPost[];
 }
 
 export async function getGeneratedPost(supabase: Client, postId: string) {
