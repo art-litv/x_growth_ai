@@ -1,53 +1,59 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import { SupabaseClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
-// This endpoint is called by Vercel Cron to automatically fetch new posts for all users
-export async function GET(request: Request) {
-  // Verify cron secret to prevent unauthorized access
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+// Fetch posts for the authenticated user
+export async function GET() {
+  const cookieStore = await cookies();
+
+  const supabase = createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+      },
+    }
+  );
+
+  const {
+    data: { user: authUser },
+  } = await supabase.auth.getUser();
+
+  if (!authUser) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Use service role client to access all users
-  const supabase = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  // Get user's twitter config
+  const { data: user, error: userError } = await supabase
+    .from("users")
+    .select("id, twitter_api_key, twitter_username")
+    .eq("id", authUser.id)
+    .single();
+
+  if (userError || !user?.twitter_api_key) {
+    return NextResponse.json(
+      { error: "Twitter API key not configured" },
+      { status: 400 }
+    );
+  }
 
   try {
-    // Get all users with twitter API keys configured
-    const { data: users, error: usersError } = await supabase
-      .from("users")
-      .select("id, twitter_api_key, twitter_username")
-      .not("twitter_api_key", "is", null);
-
-    if (usersError) throw usersError;
-
-    let totalAdded = 0;
-
-    for (const user of users || []) {
-      if (!user.twitter_api_key) continue;
-
-      try {
-        const added = await fetchPostsForUser(supabase, user);
-        totalAdded += added;
-      } catch (e) {
-        console.error(`Failed to fetch posts for user ${user.id}:`, e);
-      }
-    }
+    const added = await fetchPostsForUser(supabase, user);
 
     return NextResponse.json({
       success: true,
-      totalAdded,
-      usersProcessed: users?.length || 0,
+      totalAdded: added,
     });
   } catch (error) {
-    console.error("Cron job failed:", error);
-    return NextResponse.json({ error: "Cron job failed" }, { status: 500 });
+    console.error("Fetch posts failed:", error);
+    return NextResponse.json({ error: "Fetch posts failed" }, { status: 500 });
   }
 }
 
@@ -76,7 +82,7 @@ function extractMediaUrls(tweet: any): string[] | null {
 }
 
 async function fetchPostsForUser(
-  supabase: ReturnType<typeof createClient<Database>>,
+  supabase: SupabaseClient<Database>,
   user: {
     id: string;
     twitter_api_key: string | null;
