@@ -1,59 +1,46 @@
 import { NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
-import { SupabaseClient } from "@supabase/supabase-js";
-import { cookies } from "next/headers";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
-// Fetch posts for the authenticated user
+// Cron job to fetch posts for all users with Twitter API keys
 export async function GET() {
-  const cookieStore = await cookies();
-
-  const supabase = createServerClient<Database>(
+  const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-      },
-    }
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
-
-  if (!authUser) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  // Get user's twitter config
-  const { data: user, error: userError } = await supabase
-    .from("users")
-    .select("id, twitter_api_key, twitter_username")
-    .eq("id", authUser.id)
-    .single();
-
-  if (userError || !user?.twitter_api_key) {
-    return NextResponse.json(
-      { error: "Twitter API key not configured" },
-      { status: 400 }
-    );
-  }
-
   try {
-    const added = await fetchPostsForUser(supabase, user);
+    // Get all users with twitter API keys configured
+    const { data: users, error: usersError } = await supabase
+      .from("users")
+      .select("id, twitter_api_key, twitter_username")
+      .not("twitter_api_key", "is", null);
+
+    if (usersError) throw usersError;
+
+    let totalAdded = 0;
+
+    for (const user of users || []) {
+      if (!user.twitter_api_key) continue;
+
+      try {
+        const added = await fetchPostsForUser(supabase, user);
+        totalAdded += added;
+      } catch (e) {
+        console.error(`Failed to fetch posts for user ${user.id}:`, e);
+      }
+    }
 
     return NextResponse.json({
       success: true,
-      totalAdded: added,
+      totalAdded,
+      usersProcessed: users?.length || 0,
     });
   } catch (error) {
-    console.error("Fetch posts failed:", error);
-    return NextResponse.json({ error: "Fetch posts failed" }, { status: 500 });
+    console.error("Cron job failed:", error);
+    return NextResponse.json({ error: "Cron job failed" }, { status: 500 });
   }
 }
 
