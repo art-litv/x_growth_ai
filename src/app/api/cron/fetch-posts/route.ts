@@ -138,7 +138,7 @@ async function fetchPostsForUser(
       ...new Set(followers.map((f) => f.twitter_username)),
     ];
 
-    for (const username of uniqueFollowers.slice(0, 10)) {
+    for (const username of uniqueFollowers) {
       try {
         const timelineUrl = new URL(
           `${TWITTER_API_BASE}/twitter/user/last_tweets`
@@ -155,7 +155,7 @@ async function fetchPostsForUser(
           const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
 
           // Only get posts from the last 15 minutes
-          for (const tweet of tweets.slice(0, 10)) {
+          for (const tweet of tweets) {
             if (seenIds.has(tweet.id)) continue;
 
             // Check if tweet is recent (within last 15 minutes)
@@ -192,12 +192,7 @@ async function fetchPostsForUser(
 
   // Fetch from keywords - get trending posts
   if (keywords.length > 0) {
-    // Use up to 3 random keywords
-    const selectedKeywords = keywords
-      .sort(() => Math.random() - 0.5)
-      .slice(0, 3);
-
-    for (const keyword of selectedKeywords) {
+    for (const keyword of keywords) {
       try {
         const searchUrl = new URL(
           `${TWITTER_API_BASE}/twitter/tweet/advanced_search`
@@ -215,7 +210,7 @@ async function fetchPostsForUser(
           const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
 
           // Only get posts from the last 15 minutes
-          for (const tweet of tweets.slice(0, 10)) {
+          for (const tweet of tweets) {
             if (seenIds.has(tweet.id)) continue;
 
             // Check if tweet is recent (within last 15 minutes)
