@@ -33,7 +33,20 @@ export async function GET() {
       if (!user.twitter_api_key) continue;
 
       try {
-        const added = await fetchPostsForUser(supabase, user);
+        // Get user settings to determine max posts limit
+        const { data: settings } = await supabase
+          .from("user_settings")
+          .select("daily_likes_goal, daily_comments_goal, daily_posts_goal")
+          .eq("user_id", user.id)
+          .single();
+
+        const maxPosts = Math.max(
+          settings?.daily_likes_goal || 10,
+          settings?.daily_comments_goal || 5,
+          settings?.daily_posts_goal || 1
+        );
+
+        const added = await fetchPostsForUser(supabase, user, maxPosts);
         totalAdded += added;
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
@@ -81,7 +94,8 @@ async function fetchPostsForUser(
     id: string;
     twitter_api_key: string | null;
     twitter_username: string | null;
-  }
+  },
+  maxPosts: number
 ) {
   const apiKey = user.twitter_api_key!;
 
@@ -257,14 +271,16 @@ async function fetchPostsForUser(
     }
   }
 
-  // Insert posts into queue
-  if (postsToAdd.length > 0) {
-    const { error } = await supabase.from("post_queue").insert(postsToAdd);
+  // Limit posts to maxPosts and insert into queue
+  const limitedPosts = postsToAdd.slice(0, maxPosts);
+
+  if (limitedPosts.length > 0) {
+    const { error } = await supabase.from("post_queue").insert(limitedPosts);
     if (error) {
       console.error(`Error inserting posts for user ${user.id}:`, error);
       return 0;
     }
   }
 
-  return postsToAdd.length;
+  return limitedPosts.length;
 }
