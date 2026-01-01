@@ -24,6 +24,7 @@ import {
   ChevronLeft,
   HeartOff,
   Eye,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
@@ -72,6 +73,8 @@ export function RepliesPageClient({
   const [replyConfirmed, setReplyConfirmed] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [canGoBack, setCanGoBack] = useState(false);
+  const [isSkippingAll, setIsSkippingAll] = useState(false);
+  const [skipAllDialogOpen, setSkipAllDialogOpen] = useState(false);
 
   const currentPost = queue[currentIndex];
   const isCurrentPostLiked = currentPost
@@ -321,6 +324,28 @@ export function RepliesPageClient({
     }
   };
 
+  const skipAllPosts = async () => {
+    if (isSkippingAll) return;
+
+    setIsSkippingAll(true);
+    try {
+      const response = await fetch("/api/queue/skip-all", {
+        method: "POST",
+      });
+
+      if (!response.ok) throw new Error("Failed to skip posts");
+
+      toast.success("All posts skipped");
+      setQueue([]);
+      setCurrentIndex(0);
+    } catch (error) {
+      toast.error("Failed to skip posts");
+      console.error(error);
+    } finally {
+      setIsSkippingAll(false);
+    }
+  };
+
   if (queue.length === 0) {
     return (
       <div className="p-6">
@@ -368,6 +393,20 @@ export function RepliesPageClient({
             {queue.length} posts in queue • {currentIndex + 1} of {queue.length}
           </p>
         </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2 text-destructive hover:text-destructive"
+          onClick={() => setSkipAllDialogOpen(true)}
+          disabled={isSkippingAll}
+        >
+          {isSkippingAll ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Trash2 className="h-4 w-4" />
+          )}
+          Skip All
+        </Button>
       </div>
 
       <div className="max-w-2xl mx-auto">
@@ -631,6 +670,35 @@ export function RepliesPageClient({
             </Button>
             <Button onClick={() => confirmReaction(true)}>
               Yes, I liked it
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={skipAllDialogOpen} onOpenChange={setSkipAllDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Skip all posts?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            This will skip all {queue.length} posts in your queue. This action
+            cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              variant="outline"
+              onClick={() => setSkipAllDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setSkipAllDialogOpen(false);
+                skipAllPosts();
+              }}
+            >
+              Skip All
             </Button>
           </div>
         </DialogContent>

@@ -10,7 +10,7 @@ export async function getPostQueue(supabase: Client, userId: string) {
     .eq("user_id", userId)
     .eq("status", "pending")
     .gt("expires_at", new Date().toISOString())
-    .order("fetched_at", { ascending: true });
+    .order("twitter_created_at", { ascending: false });
 
   if (error) throw error;
   return data;

@@ -12,6 +12,13 @@ export async function GET() {
   );
 
   try {
+    // Clean up expired posts first
+    await supabase
+      .from("post_queue")
+      .update({ status: "expired" })
+      .eq("status", "pending")
+      .lt("expires_at", new Date().toISOString());
+
     // Get all users with twitter API keys configured
     const { data: users, error: usersError } = await supabase
       .from("users")
