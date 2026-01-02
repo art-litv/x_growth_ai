@@ -33,31 +33,7 @@ export async function GET() {
       if (!user.twitter_api_key) continue;
 
       try {
-        // Get user settings to determine max posts limit
-        const { data: settings } = await supabase
-          .from("user_settings")
-          .select("daily_likes_goal, daily_comments_goal, daily_posts_goal")
-          .eq("user_id", user.id)
-          .single();
-
-        const maxPosts = Math.max(
-          settings?.daily_likes_goal || 10,
-          settings?.daily_comments_goal || 5,
-          settings?.daily_posts_goal || 1
-        );
-
-        const { count: existingCount } = await supabase
-          .from("post_queue")
-          .select("*", { count: "exact", head: true })
-          .eq("user_id", user.id)
-          .eq("status", "pending")
-          .gt("expires_at", new Date().toISOString());
-
-        const remaining = maxPosts - (existingCount || 0);
-
-        if (remaining <= 0) continue;
-
-        const added = await fetchPostsForUser(supabase, user, remaining);
+        const added = await fetchPostsForUser(supabase, user);
         totalAdded += added;
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
@@ -105,8 +81,7 @@ async function fetchPostsForUser(
     id: string;
     twitter_api_key: string | null;
     twitter_username: string | null;
-  },
-  maxPosts: number
+  }
 ) {
   const apiKey = user.twitter_api_key!;
 
@@ -162,136 +137,119 @@ async function fetchPostsForUser(
 
   const now = new Date();
   const nowIso = now.toISOString();
-  const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
 
-  // Fetch from followed accounts - prioritize recent posts
-  if (followers && followers.length > 0) {
+  // Helper to process tweets and add to postsToAdd
+  const processTweets = (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tweets: any[],
+    sourceType: string,
+    sourceKeyword: string
+  ) => {
+    for (const tweet of tweets) {
+      if (seenIds.has(tweet.id)) continue;
+
+      const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
+      if (tweetDate < oneHourAgo) continue;
+
+      seenIds.add(tweet.id);
+      postsToAdd.push({
+        user_id: user.id,
+        twitter_post_id: tweet.id,
+        twitter_author_id: tweet.author?.id || tweet.user?.id || tweet.id,
+        twitter_author_username:
+          tweet.author?.userName || tweet.user?.screen_name || sourceKeyword,
+        twitter_author_display_name:
+          tweet.author?.name || tweet.user?.name || sourceKeyword,
+        twitter_author_avatar_url:
+          tweet.author?.profilePicture || tweet.user?.profile_image_url || "",
+        post_content: tweet.text || tweet.full_text || "",
+        post_media_urls: extractMediaUrls(tweet),
+        source_type: sourceType,
+        source_keyword: sourceKeyword,
+        expires_at: expiresAt.toISOString(),
+        view_count: tweet.viewCount || 0,
+        fetched_at: nowIso,
+        twitter_created_at: tweetDate.toISOString(),
+      });
+    }
+  };
+
+  // BUDGET OPTIMIZATION: Max 2 API calls per user per cron run
+  // 1M credits / 300 = 3,333 requests/month = ~111/day
+  // With 48 cron runs/day, that's ~2 calls per run total
+
+  let apiCallsUsed = 0;
+  const maxApiCalls = 2; // Strict limit per user per cron run
+
+  // Strategy 1: Check ONE random follower (1 API call)
+  if (followers && followers.length > 0 && apiCallsUsed < maxApiCalls) {
     const uniqueFollowers = [
       ...new Set(followers.map((f) => f.twitter_username)),
     ];
 
-    for (const username of uniqueFollowers) {
-      try {
-        const timelineUrl = new URL(
-          `${TWITTER_API_BASE}/twitter/user/last_tweets`
-        );
-        timelineUrl.searchParams.append("userName", username);
+    // Pick one random follower to check
+    const randomFollower =
+      uniqueFollowers[Math.floor(Math.random() * uniqueFollowers.length)];
 
-        const response = await fetch(timelineUrl.toString(), {
-          headers: { "X-API-Key": apiKey },
-        });
+    try {
+      const timelineUrl = new URL(
+        `${TWITTER_API_BASE}/twitter/user/last_tweets`
+      );
+      timelineUrl.searchParams.append("userName", randomFollower);
 
-        if (response.ok) {
-          const data = await response.json();
-          const tweetsRaw = data.tweets || data.data || data.results || [];
-          const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+      const response = await fetch(timelineUrl.toString(), {
+        headers: { "X-API-Key": apiKey },
+      });
+      apiCallsUsed++;
 
-          // Only get posts from the last 15 minutes
-          for (const tweet of tweets) {
-            if (seenIds.has(tweet.id)) continue;
-
-            // Check if tweet is recent (within last 15 minutes)
-            const tweetDate = new Date(
-              tweet.createdAt || tweet.created_at || 0
-            );
-            if (tweetDate < fifteenMinutesAgo) continue;
-
-            seenIds.add(tweet.id);
-
-            postsToAdd.push({
-              user_id: user.id,
-              twitter_post_id: tweet.id,
-              twitter_author_id: tweet.author?.id || tweet.user?.id || tweet.id,
-              twitter_author_username: tweet.author?.userName || username,
-              twitter_author_display_name: tweet.author?.name || username,
-              twitter_author_avatar_url: tweet.author?.profilePicture || "",
-              post_content: tweet.text || tweet.full_text || "",
-              post_media_urls: extractMediaUrls(tweet),
-              source_type: "follower",
-              source_keyword: username,
-              expires_at: expiresAt.toISOString(),
-              view_count: tweet.viewCount || 0,
-              fetched_at: nowIso,
-              twitter_created_at: tweetDate.toISOString(),
-            });
-          }
-        }
-      } catch (e) {
-        console.error(`Error fetching posts from @${username}:`, e);
+      if (response.ok) {
+        const data = await response.json();
+        const tweetsRaw = data.tweets || data.data || data.results || [];
+        const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+        processTweets(tweets, "follower", randomFollower);
       }
+    } catch (e) {
+      console.error(`Error fetching posts from @${randomFollower}:`, e);
     }
   }
 
-  // Fetch from keywords - get trending posts
-  if (keywords.length > 0) {
-    for (const keyword of keywords) {
-      try {
-        const searchUrl = new URL(
-          `${TWITTER_API_BASE}/twitter/tweet/advanced_search`
-        );
-        searchUrl.searchParams.append("query", keyword);
-        searchUrl.searchParams.append("queryType", "Top");
+  // Strategy 2: Combine keywords into ONE search query (1 API call)
+  if (keywords.length > 0 && apiCallsUsed < maxApiCalls) {
+    try {
+      // Combine up to 5 keywords with OR for a single search
+      const selectedKeywords = keywords.slice(0, 5);
+      const combinedQuery = selectedKeywords.join(" OR ");
 
-        const response = await fetch(searchUrl.toString(), {
-          headers: { "X-API-Key": apiKey },
-        });
+      const searchUrl = new URL(
+        `${TWITTER_API_BASE}/twitter/tweet/advanced_search`
+      );
+      searchUrl.searchParams.append("query", combinedQuery);
+      searchUrl.searchParams.append("queryType", "Top");
 
-        if (response.ok) {
-          const data = await response.json();
-          const tweetsRaw = data.tweets || data.data || data.results || [];
-          const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+      const response = await fetch(searchUrl.toString(), {
+        headers: { "X-API-Key": apiKey },
+      });
+      apiCallsUsed++;
 
-          // Only get posts from the last 15 minutes
-          for (const tweet of tweets) {
-            if (seenIds.has(tweet.id)) continue;
-
-            // Check if tweet is recent (within last 15 minutes)
-            const tweetDate = new Date(
-              tweet.createdAt || tweet.created_at || 0
-            );
-            if (tweetDate < fifteenMinutesAgo) continue;
-
-            seenIds.add(tweet.id);
-
-            postsToAdd.push({
-              user_id: user.id,
-              twitter_post_id: tweet.id,
-              twitter_author_id: tweet.author?.id || tweet.user?.id || tweet.id,
-              twitter_author_username:
-                tweet.author?.userName || tweet.user?.screen_name || "unknown",
-              twitter_author_display_name:
-                tweet.author?.name || tweet.user?.name || "Unknown",
-              twitter_author_avatar_url:
-                tweet.author?.profilePicture ||
-                tweet.user?.profile_image_url ||
-                "",
-              post_content: tweet.text || tweet.full_text || "",
-              post_media_urls: extractMediaUrls(tweet),
-              source_type: "keyword",
-              source_keyword: keyword,
-              expires_at: expiresAt.toISOString(),
-              view_count: tweet.viewCount || 0,
-              fetched_at: nowIso,
-              twitter_created_at: tweetDate.toISOString(),
-            });
-          }
-        }
-      } catch (e) {
-        console.error(`Error fetching keyword posts for "${keyword}":`, e);
+      if (response.ok) {
+        const data = await response.json();
+        const tweetsRaw = data.tweets || data.data || data.results || [];
+        const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+        processTweets(tweets, "keyword", combinedQuery);
       }
+    } catch (e) {
+      console.error(`Error fetching keyword posts:`, e);
     }
   }
 
-  // Limit posts to maxPosts and insert into queue
-  const limitedPosts = postsToAdd.slice(0, maxPosts);
-
-  if (limitedPosts.length > 0) {
-    const { error } = await supabase.from("post_queue").insert(limitedPosts);
+  if (postsToAdd.length > 0) {
+    const { error } = await supabase.from("post_queue").insert(postsToAdd);
     if (error) {
       console.error(`Error inserting posts for user ${user.id}:`, error);
       return 0;
     }
   }
 
-  return limitedPosts.length;
+  return postsToAdd.length;
 }

@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/fetch-posts",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 * * * *"
     }
   ]
 }
