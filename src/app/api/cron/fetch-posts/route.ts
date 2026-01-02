@@ -46,7 +46,18 @@ export async function GET() {
           settings?.daily_posts_goal || 1
         );
 
-        const added = await fetchPostsForUser(supabase, user, maxPosts);
+        const { count: existingCount } = await supabase
+          .from("post_queue")
+          .select("*", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("status", "pending")
+          .gt("expires_at", new Date().toISOString());
+
+        const remaining = maxPosts - (existingCount || 0);
+
+        if (remaining <= 0) continue;
+
+        const added = await fetchPostsForUser(supabase, user, remaining);
         totalAdded += added;
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
