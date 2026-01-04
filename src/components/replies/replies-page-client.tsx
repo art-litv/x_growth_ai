@@ -362,7 +362,7 @@ export function RepliesPageClient({
             <p className="text-muted-foreground">No posts in queue.</p>
             <p className="text-sm text-muted-foreground">
               Posts from your followed accounts and keywords are automatically
-              added every 15 minutes.
+              added every hour on the hour.
             </p>
             <Button
               variant="outline"
@@ -479,18 +479,31 @@ export function RepliesPageClient({
                 </div>
               )}
 
-            <div className="flex items-center gap-3 mb-4">
-              {currentPost.view_count !== null &&
-                currentPost.view_count > 0 && (
-                  <div className="flex items-center gap-1 text-muted-foreground">
-                    <Eye className="h-4 w-4" />
-                    <span className="text-sm">
-                      {currentPost.view_count.toLocaleString()} views
-                    </span>
-                  </div>
+            <div className="flex flex-col gap-2 mb-4">
+              <div className="flex items-center gap-3">
+                {currentPost.source_type === "follower" && (
+                  <Badge variant="secondary">Following</Badge>
                 )}
+                {currentPost.view_count !== null &&
+                  currentPost.view_count > 0 && (
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                      <Eye className="h-4 w-4" />
+                      <span className="text-sm">
+                        {currentPost.view_count.toLocaleString()} views
+                      </span>
+                    </div>
+                  )}
+              </div>
               {currentPost.source_keyword && (
-                <Badge variant="outline">#{currentPost.source_keyword}</Badge>
+                <div className="flex flex-wrap gap-2">
+                  {currentPost.source_keyword
+                    .split(/ OR |, /)
+                    .map((keyword, idx) => (
+                      <Badge key={idx} variant="outline">
+                        #{keyword.replace("#", "")}
+                      </Badge>
+                    ))}
+                </div>
               )}
             </div>
 

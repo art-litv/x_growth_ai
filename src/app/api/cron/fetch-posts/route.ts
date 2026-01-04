@@ -139,18 +139,36 @@ async function fetchPostsForUser(
   const nowIso = now.toISOString();
   const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
 
+  // Helper to find which keywords match the tweet content
+  const findMatchingKeywords = (
+    tweetText: string,
+    searchKeywords: string[]
+  ): string => {
+    const lowerText = tweetText.toLowerCase();
+    const matched = searchKeywords.filter((kw) =>
+      lowerText.includes(kw.toLowerCase().replace("#", ""))
+    );
+    return matched.length > 0 ? matched.join(", ") : searchKeywords[0];
+  };
+
   // Helper to process tweets and add to postsToAdd
   const processTweets = (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     tweets: any[],
     sourceType: string,
-    sourceKeyword: string
+    sourceKeyword: string,
+    searchKeywords?: string[]
   ) => {
     for (const tweet of tweets) {
       if (seenIds.has(tweet.id)) continue;
 
       const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
       if (tweetDate < oneHourAgo) continue;
+
+      const tweetContent = tweet.text || tweet.full_text || "";
+      const matchedKeyword = searchKeywords
+        ? findMatchingKeywords(tweetContent, searchKeywords)
+        : sourceKeyword;
 
       seenIds.add(tweet.id);
       postsToAdd.push({
@@ -163,10 +181,10 @@ async function fetchPostsForUser(
           tweet.author?.name || tweet.user?.name || sourceKeyword,
         twitter_author_avatar_url:
           tweet.author?.profilePicture || tweet.user?.profile_image_url || "",
-        post_content: tweet.text || tweet.full_text || "",
+        post_content: tweetContent,
         post_media_urls: extractMediaUrls(tweet),
         source_type: sourceType,
-        source_keyword: sourceKeyword,
+        source_keyword: matchedKeyword,
         expires_at: expiresAt.toISOString(),
         view_count: tweet.viewCount || 0,
         fetched_at: nowIso,
@@ -236,7 +254,7 @@ async function fetchPostsForUser(
         const data = await response.json();
         const tweetsRaw = data.tweets || data.data || data.results || [];
         const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-        processTweets(tweets, "keyword", combinedQuery);
+        processTweets(tweets, "keyword", selectedKeywords[0], selectedKeywords);
       }
     } catch (e) {
       console.error(`Error fetching keyword posts:`, e);
