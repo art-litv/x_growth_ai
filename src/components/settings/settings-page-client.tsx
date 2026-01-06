@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus, X, Save } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { TimezoneSelect } from "@/components/timezone-select";
 
 interface Keyword {
   id: string;
@@ -35,7 +36,6 @@ interface UserSettings {
 interface User {
   id: string;
   email: string;
-  twitter_api_key: string | null;
   timezone: string | null;
   user_settings: UserSettings | null;
 }
@@ -55,9 +55,6 @@ export function SettingsPageClient({
   const [isSaving, setIsSaving] = useState(false);
 
   // Settings state
-  const [twitterApiKey, setTwitterApiKey] = useState(
-    user.twitter_api_key || ""
-  );
   const [timezone, setTimezone] = useState(user.timezone || "Europe/Kyiv");
   const [likesGoal, setLikesGoal] = useState(
     user.user_settings?.daily_likes_goal || 10
@@ -117,7 +114,6 @@ export function SettingsPageClient({
       await supabase
         .from("users")
         .update({
-          twitter_api_key: twitterApiKey,
           timezone,
           updated_at: new Date().toISOString(),
         })
@@ -190,32 +186,21 @@ export function SettingsPageClient({
         <TabsContent value="general" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Twitter API</CardTitle>
+              <CardTitle>Timezone</CardTitle>
               <CardDescription>
-                Configure your Twitter API connection
+                Configure your timezone settings
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="apiKey">API Key</Label>
-                <Input
-                  id="apiKey"
-                  type="password"
-                  value={twitterApiKey}
-                  onChange={(e) => setTwitterApiKey(e.target.value)}
-                  placeholder="Enter your Twitter API key"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="timezone">Timezone</Label>
-                <Input
-                  id="timezone"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  placeholder="Europe/Kyiv"
-                />
+                <Label>Timezone</Label>
+                <TimezoneSelect value={timezone} onChange={setTimezone} />
                 <p className="text-xs text-muted-foreground">
-                  Used for daily goal reset and post expiration
+                  Used for daily goal reset and post expiration.
+                  <br />
+                  New posts for replies are fetched between{" "}
+                  <span className="font-medium">07:00 - 23:00</span> in your
+                  timezone.
                 </p>
               </div>
             </CardContent>

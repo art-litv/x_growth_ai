@@ -70,20 +70,21 @@ export async function POST(request: Request) {
           return;
         }
 
-        // Get user's Twitter API key and premium status
-        const { data: userData } = await supabase
-          .from("users")
-          .select("twitter_api_key, is_blue_verified")
-          .eq("id", user.id)
-          .single();
-
-        if (!userData?.twitter_api_key) {
+        const apiKey = process.env.TWITTER_API_KEY;
+        if (!apiKey) {
           send({ error: "Twitter API key not configured" });
           closeStream();
           return;
         }
 
-        const characterLimit = userData.is_blue_verified ? 25000 : 280;
+        // Get user's premium status
+        const { data: userData } = await supabase
+          .from("users")
+          .select("is_blue_verified")
+          .eq("id", user.id)
+          .single();
+
+        const characterLimit = userData?.is_blue_verified ? 25000 : 280;
 
         // Create generation record
         const generation = await createPostGeneration(supabase, {
@@ -115,12 +116,18 @@ export async function POST(request: Request) {
         // Get user settings for prompt
         const settings = await getUserSettings(supabase, user.id);
         const basePrompt = settings.post_prompt || "";
+
+        // Build prompt with category description
+        let fullPrompt = basePrompt;
+        if (category.description) {
+          fullPrompt = `Category: ${category.name}\nDescription: ${category.description}\n\n${basePrompt}`;
+        }
         const customPrompt = generationPrompt
-          ? `${basePrompt}\n\nAdditional instructions for this generation: ${generationPrompt}`
-          : basePrompt;
+          ? `${fullPrompt}\n\nAdditional instructions for this generation: ${generationPrompt}`
+          : fullPrompt;
 
         // Fetch example posts from Twitter
-        const twitter = createTwitterClient(userData.twitter_api_key);
+        const twitter = createTwitterClient(apiKey);
         const examplePosts: string[] = [];
 
         send({ type: "status", message: "Fetching trending posts..." });

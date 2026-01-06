@@ -23,20 +23,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data: userData } = await supabase
-      .from("users")
-      .select("twitter_api_key")
-      .eq("id", authUser.id)
-      .single();
-
-    if (!userData?.twitter_api_key) {
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 400 }
+        { status: 500 }
       );
     }
 
-    const client = createTwitterClient(userData.twitter_api_key);
+    const client = createTwitterClient(apiKey);
     const twitterUser = await client.getUserByUsername(username);
 
     return NextResponse.json(twitterUser);

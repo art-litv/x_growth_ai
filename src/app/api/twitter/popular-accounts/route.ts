@@ -23,17 +23,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get user's Twitter API key
-    const { data: userData } = await supabase
-      .from("users")
-      .select("twitter_api_key")
-      .eq("id", user.id)
-      .single();
-
-    if (!userData?.twitter_api_key) {
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 400 }
+        { status: 500 }
       );
     }
 
@@ -52,7 +46,7 @@ export async function POST(request: Request) {
     userSearchUrl.searchParams.append("keyword", keyword);
 
     const userResponse = await fetch(userSearchUrl.toString(), {
-      headers: { "X-API-Key": userData.twitter_api_key },
+      headers: { "X-API-Key": apiKey },
     });
 
     const userData2 = await userResponse.json();
@@ -83,7 +77,7 @@ export async function POST(request: Request) {
       tweetSearchUrl.searchParams.append("queryType", "Top");
 
       const tweetResponse = await fetch(tweetSearchUrl.toString(), {
-        headers: { "X-API-Key": userData.twitter_api_key },
+        headers: { "X-API-Key": apiKey },
       });
 
       const tweetData = await tweetResponse.json();

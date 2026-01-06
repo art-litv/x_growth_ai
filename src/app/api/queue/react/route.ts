@@ -43,7 +43,24 @@ export async function POST(request: Request) {
 
     // Record activity for confirmed likes and dislikes (not skips)
     if ((reaction === "like" || reaction === "dislike") && confirmed) {
-      await recordActivity(supabase, user.id, reaction, twitterPostId);
+      // Get post's source_keyword to use as tags
+      let tags: string[] = [];
+      if (postId) {
+        const { data: post } = await supabase
+          .from("post_queue")
+          .select("source_keyword")
+          .eq("id", postId)
+          .single();
+
+        if (post?.source_keyword) {
+          // source_keyword can be comma-separated list of matched keywords
+          tags = post.source_keyword
+            .split(",")
+            .map((t: string) => t.trim().toLowerCase().replace("#", ""))
+            .filter(Boolean);
+        }
+      }
+      await recordActivity(supabase, user.id, reaction, twitterPostId, tags);
     }
 
     return NextResponse.json({ success: true, intentUrl });

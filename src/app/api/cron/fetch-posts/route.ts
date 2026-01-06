@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
+import { resend } from "@/lib/resend";
+import { NewPostNotificationEmail } from "@/lib/email/new-post-notification";
+import { render } from "@react-email/components";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
@@ -19,21 +22,45 @@ export async function GET() {
       .eq("status", "pending")
       .lt("expires_at", new Date().toISOString());
 
-    // Get all users with twitter API keys configured
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Twitter API key not configured" },
+        { status: 500 }
+      );
+    }
+
+    // Get all users
     const { data: users, error: usersError } = await supabase
       .from("users")
-      .select("id, twitter_api_key, twitter_username")
-      .not("twitter_api_key", "is", null);
+      .select(
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end"
+      );
 
     if (usersError) throw usersError;
 
     let totalAdded = 0;
 
     for (const user of users || []) {
-      if (!user.twitter_api_key) continue;
+      const timezone = user.timezone || "Europe/Kyiv";
+      const activeStart = user.active_hours_start ?? 7;
+      const activeEnd = user.active_hours_end ?? 23;
+
+      const now = new Date();
+      const userTime = new Date(
+        now.toLocaleString("en-US", { timeZone: timezone })
+      );
+      const currentHour = userTime.getHours();
+
+      if (currentHour < activeStart || currentHour >= activeEnd) {
+        console.log(
+          `Skipping user ${user.id}: outside active hours (${activeStart}:00-${activeEnd}:00, current: ${currentHour}:00 in ${timezone})`
+        );
+        continue;
+      }
 
       try {
-        const added = await fetchPostsForUser(supabase, user);
+        const added = await fetchPostsForUser(supabase, user, apiKey);
         totalAdded += added;
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
@@ -79,12 +106,11 @@ async function fetchPostsForUser(
   supabase: SupabaseClient<Database>,
   user: {
     id: string;
-    twitter_api_key: string | null;
+    email: string | null;
     twitter_username: string | null;
-  }
+  },
+  apiKey: string
 ) {
-  const apiKey = user.twitter_api_key!;
-
   // Get user's keywords from all categories
   const { data: categoryKeywords } = await supabase
     .from("category_keywords")
@@ -264,10 +290,52 @@ async function fetchPostsForUser(
   }
 
   if (postsToAdd.length > 0) {
-    const { error } = await supabase.from("post_queue").insert(postsToAdd);
+    const { data: insertedPosts, error } = await supabase
+      .from("post_queue")
+      .insert(postsToAdd)
+      .select(
+        "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at"
+      );
+
     if (error) {
       console.error(`Error inserting posts for user ${user.id}:`, error);
       return 0;
+    }
+
+    // Send email notifications for "new" posts (created within the last hour)
+    if (user.email && insertedPosts) {
+      const baseUrl =
+        process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
+
+      for (const post of insertedPosts) {
+        const isNew =
+          post.twitter_created_at &&
+          new Date().getTime() - new Date(post.twitter_created_at).getTime() <
+            60 * 60 * 1000;
+
+        if (isNew) {
+          try {
+            const emailHtml = await render(
+              NewPostNotificationEmail({
+                authorUsername: post.twitter_author_username,
+                authorDisplayName: post.twitter_author_display_name,
+                postContent: post.post_content,
+                postUrl: `https://twitter.com/${post.twitter_author_username}/status/${post.twitter_post_id}`,
+                replyUrl: `${baseUrl}/replies/${post.id}`,
+              })
+            );
+
+            await resend.emails.send({
+              from: "X Growth AI <notifications@resend.dev>",
+              to: user.email,
+              subject: `New post from @${post.twitter_author_username}`,
+              html: emailHtml,
+            });
+          } catch (emailError) {
+            console.error(`Failed to send email notification:`, emailError);
+          }
+        }
+      }
     }
   }
 

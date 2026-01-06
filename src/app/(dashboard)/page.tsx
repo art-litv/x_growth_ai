@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import {
   getTotalActivityStats,
   getTodayActivityCounts,
-  getStreak,
 } from "@/lib/supabase/queries/activities";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 import { StatsCard } from "@/components/dashboard/stats-card";
@@ -19,10 +18,9 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const [stats, todayCounts, streak, settings] = await Promise.all([
+  const [stats, todayCounts, settings] = await Promise.all([
     getTotalActivityStats(supabase, user.id),
     getTodayActivityCounts(supabase, user.id),
-    getStreak(supabase, user.id),
     getUserSettings(supabase, user.id),
   ]);
 
@@ -48,7 +46,6 @@ export default async function DashboardPage() {
           commentsDone={todayCounts.comments}
           postsGoal={settings.daily_posts_goal || 1}
           postsDone={todayCounts.posts}
-          currentStreak={streak.current_streak || 0}
         />
       </div>
 

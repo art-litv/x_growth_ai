@@ -19,8 +19,6 @@ import {
   Loader2,
   Flame,
   ExternalLink,
-  Check,
-  X,
   ChevronLeft,
   HeartOff,
   Users,
@@ -68,11 +66,13 @@ export function RepliesPageClient({
   const [pendingReaction, setPendingReaction] = useState<
     "like" | "dislike" | null
   >(null);
-  const [awaitingReplyConfirmation, setAwaitingReplyConfirmation] =
-    useState(false);
-  const [replyConfirmed, setReplyConfirmed] = useState(false);
+  const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
+  const [likedPostCheckbox, setLikedPostCheckbox] = useState(false);
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [canGoBack, setCanGoBack] = useState(false);
+  const [lastRemovedPost, setLastRemovedPost] = useState<QueuedPost | null>(
+    null
+  );
   const [isSkippingAll, setIsSkippingAll] = useState(false);
   const [skipAllDialogOpen, setSkipAllDialogOpen] = useState(false);
 
@@ -153,12 +153,14 @@ export function RepliesPageClient({
   };
 
   const goBack = () => {
-    if (canGoBack && currentIndex > 0) {
+    if (canGoBack && lastRemovedPost) {
       setSuggestions([]);
-      setAwaitingReplyConfirmation(false);
-      setReplyConfirmed(false);
-      setCurrentIndex(currentIndex - 1);
-      // Disable go back after using it once
+      setReplyConfirmDialogOpen(false);
+      setLikedPostCheckbox(false);
+      // Re-insert the last removed post at the beginning
+      setQueue([lastRemovedPost, ...queue]);
+      setCurrentIndex(0);
+      setLastRemovedPost(null);
       setCanGoBack(false);
     }
   };
@@ -196,8 +198,8 @@ export function RepliesPageClient({
     }
   };
 
-  const loadSuggestions = async () => {
-    if (!currentPost || suggestions.length > 0) return;
+  const loadSuggestions = async (force = false) => {
+    if (!currentPost || (!force && suggestions.length > 0)) return;
 
     setIsLoadingSuggestions(true);
     try {
@@ -250,8 +252,8 @@ export function RepliesPageClient({
 
       setReplyDialogOpen(false);
       setSelectedReply("");
-      // Show reply confirmation buttons instead of moving to next
-      setAwaitingReplyConfirmation(true);
+      // Open reply confirmation dialog
+      setReplyConfirmDialogOpen(true);
     } catch (error) {
       toast.error("Failed to process reply");
       console.error(error);
@@ -260,21 +262,39 @@ export function RepliesPageClient({
     }
   };
 
-  const confirmReply = (confirmed: boolean) => {
-    setAwaitingReplyConfirmation(false);
+  const confirmReplyDialog = async (confirmed: boolean) => {
+    setReplyConfirmDialogOpen(false);
     if (confirmed) {
-      setReplyConfirmed(true);
+      // If liked checkbox is checked, record the like and skip the post
+      if (likedPostCheckbox && currentPost) {
+        try {
+          await fetch("/api/queue/react", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              postId: currentPost.id,
+              twitterPostId: currentPost.twitter_post_id,
+              reaction: "like",
+              confirmed: true,
+            }),
+          });
+        } catch (error) {
+          console.error("Failed to record like:", error);
+        }
+      }
       toast.success("Reply confirmed!");
-    } else {
-      // Reset to show suggestions again
-      setSuggestions([]);
+      moveToNext();
     }
+    setLikedPostCheckbox(false);
   };
 
   const moveToNext = () => {
     setSuggestions([]);
-    setAwaitingReplyConfirmation(false);
-    setReplyConfirmed(false);
+    setReplyConfirmDialogOpen(false);
+    setLikedPostCheckbox(false);
+
+    // Store current post before removing for back functionality
+    setLastRemovedPost(currentPost);
 
     // Always remove current post from queue when moving to next
     const newQueue = queue.filter((_, i) => i !== currentIndex);
@@ -287,7 +307,7 @@ export function RepliesPageClient({
       setCanGoBack(false);
     } else if (currentIndex >= newQueue.length) {
       setCurrentIndex(newQueue.length - 1);
-      setCanGoBack(false);
+      setCanGoBack(true);
     } else {
       setCanGoBack(true);
     }
@@ -305,9 +325,13 @@ export function RepliesPageClient({
         method: "POST",
       });
 
-      if (!response.ok) throw new Error("Failed to fetch posts");
-
       const data = await response.json();
+
+      if (!response.ok) {
+        // Show rate limit message with minutes remaining
+        toast.error(data.error || "Failed to fetch new posts");
+        return;
+      }
 
       if (data.added > 0) {
         toast.success(`Added ${data.added} posts to queue`);
@@ -386,41 +410,44 @@ export function RepliesPageClient({
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Post Replies</h1>
-          <p className="text-muted-foreground">
-            {queue.length} posts in queue • {currentIndex + 1} of {queue.length}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2 text-destructive hover:text-destructive"
-          onClick={() => setSkipAllDialogOpen(true)}
-          disabled={isSkippingAll}
-        >
-          {isSkippingAll ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Trash2 className="h-4 w-4" />
-          )}
-          Skip All
-        </Button>
+      <div className="mb-12">
+        <h1 className="text-2xl font-bold">Post Replies</h1>
+        <p className="text-muted-foreground">
+          Engage with posts from your feed and keywords
+        </p>
       </div>
 
       <div className="max-w-2xl mx-auto">
+        <div className="flex items-center justify-between pb-2">
+          <p className="text-sm text-muted-foreground">
+            {queue.length} posts in queue • {currentIndex + 1} of {queue.length}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
+            onClick={() => setSkipAllDialogOpen(true)}
+            disabled={isSkippingAll}
+          >
+            {isSkippingAll ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+            Skip All
+          </Button>
+        </div>
         <Card className="relative">
           {isNew && (
             <div className="absolute top-4 right-4">
-              <Badge variant="destructive" className="gap-1">
-                <Flame className="h-3 w-3" />
+              <Badge className="gap-1 bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+                <Flame className="h-3 w-3 fill-red-600 dark:fill-red-400" />
                 New
               </Badge>
             </div>
           )}
 
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-start gap-4 mb-4">
               <Avatar>
                 <AvatarImage
@@ -439,6 +466,14 @@ export function RepliesPageClient({
                   <span className="text-muted-foreground">
                     @{currentPost.twitter_author_username}
                   </span>
+                  <a
+                    href={`https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-muted-foreground hover:text-foreground pl-1"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
                 </div>
                 {currentPost.twitter_created_at && (
                   <span className="text-sm text-muted-foreground">
@@ -451,18 +486,22 @@ export function RepliesPageClient({
                   </span>
                 )}
               </div>
-              <a
-                href={`https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </a>
             </div>
 
-            <p className="text-lg mb-4 whitespace-pre-wrap">
-              {currentPost.post_content}
+            <p className="text-md mb-4 whitespace-pre-wrap">
+              {currentPost.post_content
+                .replace(/https?:\/\/t\.co\/\S+/g, "")
+                .trim()
+                .split(/(#\w+)/g)
+                .map((part, i) =>
+                  part.startsWith("#") ? (
+                    <span key={i} className="text-primary">
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  )
+                )}
             </p>
 
             {currentPost.post_media_urls &&
@@ -473,7 +512,7 @@ export function RepliesPageClient({
                       key={index}
                       src={url}
                       alt={`Post media ${index + 1}`}
-                      className="rounded-lg max-h-80 w-full object-cover"
+                      className="rounded-lg max-h-50 w-full object-cover"
                     />
                   ))}
                 </div>
@@ -510,7 +549,7 @@ export function RepliesPageClient({
             </div>
 
             <div className="flex items-center justify-center gap-3 pt-4 border-t flex-wrap">
-              {canGoBack && currentIndex > 0 && (
+              {canGoBack && lastRemovedPost && (
                 <Button
                   size="lg"
                   variant="ghost"
@@ -570,69 +609,6 @@ export function RepliesPageClient({
             </div>
           </CardContent>
         </Card>
-
-        {/* Reply suggestions / confirmation */}
-        <div className="mt-4 space-y-2">
-          {replyConfirmed ? (
-            <div className="flex items-center gap-2 text-green-600">
-              <Check className="h-5 w-5" />
-              <span className="font-medium">Reply confirmed</span>
-            </div>
-          ) : awaitingReplyConfirmation ? (
-            <div className="space-y-3">
-              <p className="text-sm font-medium">Did you post the reply?</p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  className="gap-2"
-                  onClick={() => confirmReply(false)}
-                >
-                  <X className="h-4 w-4" />I didn&apos;t leave a reply
-                </Button>
-                <Button className="gap-2" onClick={() => confirmReply(true)}>
-                  <Check className="h-4 w-4" />I left a reply
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm font-medium text-muted-foreground">
-                AI Reply Suggestions
-              </p>
-              {isLoadingSuggestions ? (
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating suggestions...
-                </div>
-              ) : suggestions.length > 0 ? (
-                <div className="space-y-2">
-                  {suggestions.map((suggestion, i) => (
-                    <Card
-                      key={i}
-                      className="cursor-pointer hover:bg-accent transition-colors"
-                      onClick={() => openReplyDialog(suggestion)}
-                    >
-                      <CardContent className="py-3">
-                        <p className="text-sm">{suggestion}</p>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              ) : (
-                <Button variant="outline" size="sm" onClick={loadSuggestions}>
-                  Generate Suggestions
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Next button when reply is confirmed */}
-        {replyConfirmed && (
-          <div className="mt-4 flex justify-center">
-            <Button onClick={moveToNext}>Next Post</Button>
-          </div>
-        )}
       </div>
 
       <Dialog open={replyDialogOpen} onOpenChange={setReplyDialogOpen}>
@@ -642,7 +618,7 @@ export function RepliesPageClient({
               Reply to @{currentPost?.twitter_author_username}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="space-y-2">
             <Textarea
               value={selectedReply}
               onChange={(e) => setSelectedReply(e.target.value)}
@@ -653,6 +629,48 @@ export function RepliesPageClient({
             <p className="text-xs text-muted-foreground text-right">
               {selectedReply.length}/280
             </p>
+            {isLoadingSuggestions ? (
+              <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Generating AI suggestions...
+              </div>
+            ) : suggestions.length > 0 ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    AI Suggested Replies
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => loadSuggestions(true)}
+                    className="h-6 text-xs"
+                  >
+                    Regenerate
+                  </Button>
+                </div>
+                {suggestions.map((suggestion, i) => (
+                  <Card
+                    key={i}
+                    className="cursor-pointer hover:bg-accent transition-colors py-0"
+                    onClick={() => setSelectedReply(suggestion)}
+                  >
+                    <CardContent className="p-4">
+                      <p className="text-xs">{suggestion}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => loadSuggestions()}
+                className="w-full"
+              >
+                Generate AI Suggestions
+              </Button>
+            )}
             <div className="flex justify-end gap-2">
               <Button
                 variant="outline"
@@ -714,6 +732,46 @@ export function RepliesPageClient({
               }}
             >
               Skip All
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={replyConfirmDialogOpen}
+        onOpenChange={setReplyConfirmDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you add the reply?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Please confirm if you posted the reply on Twitter.
+          </p>
+          <div className="flex items-center gap-2 pt-2">
+            <input
+              type="checkbox"
+              id="likedPost"
+              checked={likedPostCheckbox}
+              onChange={(e) => setLikedPostCheckbox(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300"
+            />
+            <label htmlFor="likedPost" className="text-sm">
+              I also liked the post
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReplyConfirmDialogOpen(false);
+                setLikedPostCheckbox(false);
+              }}
+            >
+              No, I didn&apos;t reply
+            </Button>
+            <Button onClick={() => confirmReplyDialog(true)}>
+              Yes, I replied
             </Button>
           </div>
         </DialogContent>

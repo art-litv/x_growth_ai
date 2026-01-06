@@ -1,8 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
-import { getQueuedPost } from "@/lib/supabase/queries/queue";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
-import { SinglePostView } from "@/components/replies/single-post-view";
+import { SinglePostClient } from "@/components/replies/single-post-client";
 
 interface PageProps {
   params: Promise<{ postId: string }>;
@@ -17,19 +16,22 @@ export default async function SinglePostPage({ params }: PageProps) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const post = await getQueuedPost(supabase, postId).catch(() => null);
+  const { data: post, error } = await supabase
+    .from("post_queue")
+    .select("*")
+    .eq("id", postId)
+    .eq("user_id", user.id)
+    .single();
 
-  if (!post || post.user_id !== user.id) {
+  if (error || !post) {
     notFound();
   }
 
-  // Check if expired
   const isExpired = new Date(post.expires_at) < new Date();
-
   const settings = await getUserSettings(supabase, user.id);
 
   return (
-    <SinglePostView
+    <SinglePostClient
       post={post}
       isExpired={isExpired}
       replySuggestionsCount={settings.reply_suggestions_count || 3}

@@ -2,8 +2,9 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, Circle, Flame } from "lucide-react";
+import { CheckCircle2, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StreakStatus } from "@/components/streak-status";
 
 interface DailyChecklistProps {
   likesGoal: number;
@@ -12,7 +13,6 @@ interface DailyChecklistProps {
   commentsDone: number;
   postsGoal: number;
   postsDone: number;
-  currentStreak: number;
 }
 
 export function DailyChecklist({
@@ -22,11 +22,10 @@ export function DailyChecklist({
   commentsDone,
   postsGoal,
   postsDone,
-  currentStreak,
 }: DailyChecklistProps) {
   const tasks = [
     {
-      label: "Likes/Dislikes",
+      label: "Likes",
       done: likesDone,
       goal: likesGoal,
       completed: likesDone >= likesGoal,
@@ -52,24 +51,7 @@ export function DailyChecklist({
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg">Today&apos;s Goals</CardTitle>
-          {currentStreak > 0 && (
-            <div
-              className={cn(
-                "flex items-center gap-1.5",
-                allCompleted ? "text-orange-500" : "text-muted-foreground"
-              )}
-            >
-              <Flame
-                className={cn(
-                  "h-5 w-5",
-                  allCompleted ? "fill-orange-500" : "fill-muted-foreground"
-                )}
-              />
-              <span className="font-bold">
-                {allCompleted ? currentStreak : Math.max(0, currentStreak - 1)}
-              </span>
-            </div>
-          )}
+          <StreakStatus />
         </div>
       </CardHeader>
       <CardContent className="space-y-4 flex w-full gap-4">

@@ -1,0 +1,561 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import {
+  ThumbsUp,
+  ThumbsDown,
+  MessageSquare,
+  Loader2,
+  Flame,
+  ExternalLink,
+  ArrowLeft,
+  Clock,
+  Users,
+} from "lucide-react";
+import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
+import { useRouter } from "next/navigation";
+
+interface Post {
+  id: string;
+  twitter_post_id: string;
+  twitter_author_username: string;
+  twitter_author_display_name: string | null;
+  twitter_author_avatar_url: string | null;
+  twitter_author_follower_count: number | null;
+  post_content: string;
+  post_media_urls: string[] | null;
+  twitter_created_at: string | null;
+  expires_at: string;
+  status: string;
+  source_type: string | null;
+}
+
+interface SinglePostClientProps {
+  post: Post;
+  isExpired: boolean;
+  replySuggestionsCount: number;
+}
+
+export function SinglePostClient({
+  post,
+  isExpired,
+  replySuggestionsCount,
+}: SinglePostClientProps) {
+  const router = useRouter();
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [replyDialogOpen, setReplyDialogOpen] = useState(false);
+  const [selectedReply, setSelectedReply] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [pendingReaction, setPendingReaction] = useState<
+    "like" | "dislike" | null
+  >(null);
+  const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
+  const [likedPostCheckbox, setLikedPostCheckbox] = useState(false);
+  const [isLiked, setIsLiked] = useState(false);
+
+  const isNew =
+    post.twitter_created_at &&
+    new Date().getTime() - new Date(post.twitter_created_at).getTime() <
+      60 * 60 * 1000;
+
+  const handleReaction = async (reaction: "like" | "dislike") => {
+    if (isExpired || isProcessing) return;
+
+    setIsProcessing(true);
+    try {
+      const response = await fetch("/api/queue/react", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postId: post.id,
+          twitterPostId: post.twitter_post_id,
+          reaction,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to react");
+
+      const data = await response.json();
+
+      if (data.intentUrl) {
+        window.open(data.intentUrl, "_blank");
+        setPendingReaction(reaction);
+        setConfirmDialogOpen(true);
+      }
+    } catch (error) {
+      toast.error("Failed to process reaction");
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const confirmReaction = async (confirmed: boolean) => {
+    setConfirmDialogOpen(false);
+    if (confirmed && pendingReaction) {
+      try {
+        await fetch("/api/queue/react", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            postId: post.id,
+            twitterPostId: post.twitter_post_id,
+            reaction: pendingReaction,
+            confirmed: true,
+          }),
+        });
+        if (pendingReaction === "like") {
+          setIsLiked(true);
+          toast.success("Post liked!");
+        } else {
+          toast.success("Post skipped!");
+          router.push("/replies");
+        }
+      } catch (error) {
+        console.error("Failed to record activity:", error);
+      }
+    }
+    setPendingReaction(null);
+  };
+
+  const loadSuggestions = async (force = false) => {
+    if (!force && suggestions.length > 0) return;
+
+    setIsLoadingSuggestions(true);
+    try {
+      const response = await fetch("/api/queue/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postContent: post.post_content,
+          authorUsername: post.twitter_author_username,
+          count: replySuggestionsCount,
+          imageUrls: post.post_media_urls || [],
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to generate suggestions");
+
+      const data = await response.json();
+      setSuggestions(data.suggestions);
+    } catch (error) {
+      toast.error("Failed to generate reply suggestions");
+      console.error(error);
+    } finally {
+      setIsLoadingSuggestions(false);
+    }
+  };
+
+  const handleReply = async () => {
+    if (!selectedReply.trim() || isProcessing || isExpired) return;
+
+    setIsProcessing(true);
+    try {
+      const response = await fetch("/api/queue/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postId: post.id,
+          twitterPostId: post.twitter_post_id,
+          reply: selectedReply,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to reply");
+
+      const data = await response.json();
+
+      if (data.intentUrl) {
+        window.open(data.intentUrl, "_blank");
+      }
+
+      setReplyDialogOpen(false);
+      setSelectedReply("");
+      setReplyConfirmDialogOpen(true);
+    } catch (error) {
+      toast.error("Failed to process reply");
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const confirmReplyDialog = async (confirmed: boolean) => {
+    setReplyConfirmDialogOpen(false);
+    if (confirmed) {
+      if (likedPostCheckbox) {
+        try {
+          await fetch("/api/queue/react", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              postId: post.id,
+              twitterPostId: post.twitter_post_id,
+              reaction: "like",
+              confirmed: true,
+            }),
+          });
+        } catch (error) {
+          console.error("Failed to record like:", error);
+        }
+      }
+      toast.success("Reply confirmed!");
+      router.push("/replies");
+    }
+    setLikedPostCheckbox(false);
+  };
+
+  if (isExpired) {
+    return (
+      <div className="p-6">
+        <div className="flex items-center gap-4 mb-6">
+          <Link href="/replies">
+            <Button variant="ghost" size="icon">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+          </Link>
+          <h1 className="text-2xl font-bold">Post Expired</h1>
+        </div>
+        <Card className="max-w-2xl mx-auto">
+          <CardContent className="py-12 text-center">
+            <Clock className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+            <p className="text-lg font-medium">Reply time expired</p>
+            <p className="text-muted-foreground">
+              This post is no longer available for engagement.
+            </p>
+            <Link href="/replies">
+              <Button className="mt-4">Back to Queue</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6">
+      <div className="flex items-center gap-4 mb-6">
+        <Link href="/replies">
+          <Button variant="ghost" size="icon">
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+        </Link>
+        <div>
+          <h1 className="text-2xl font-bold">Reply to Post</h1>
+          <p className="text-muted-foreground">
+            Engage with this post from your queue
+          </p>
+        </div>
+      </div>
+
+      <div className="max-w-2xl mx-auto">
+        <Card className="relative">
+          {isNew && (
+            <div className="absolute top-4 right-4">
+              <Badge className="gap-1 bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+                <Flame className="h-3 w-3 fill-red-600 dark:fill-red-400" />
+                New
+              </Badge>
+            </div>
+          )}
+
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-4 mb-4">
+              <Avatar>
+                <AvatarImage
+                  src={post.twitter_author_avatar_url || undefined}
+                />
+                <AvatarFallback>
+                  {post.twitter_author_username[0].toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">
+                    {post.twitter_author_display_name ||
+                      post.twitter_author_username}
+                  </span>
+                  <span className="text-muted-foreground">
+                    @{post.twitter_author_username}
+                  </span>
+                  <a
+                    href={`https://twitter.com/${post.twitter_author_username}/status/${post.twitter_post_id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-muted-foreground hover:text-foreground pl-1"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                </div>
+                {post.twitter_created_at && (
+                  <span className="text-sm text-muted-foreground">
+                    {formatDistanceToNow(new Date(post.twitter_created_at), {
+                      addSuffix: true,
+                    })}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <p className="text-md mb-4 whitespace-pre-wrap">
+              {post.post_content
+                .replace(/https?:\/\/t\.co\/\S+/g, "")
+                .trim()
+                .split(/(#\w+)/g)
+                .map((part, i) =>
+                  part.startsWith("#") ? (
+                    <span key={i} className="text-primary">
+                      {part}
+                    </span>
+                  ) : (
+                    part
+                  )
+                )}
+            </p>
+
+            {post.post_media_urls && post.post_media_urls.length > 0 && (
+              <div className="grid gap-2 mb-4">
+                {post.post_media_urls.map((url, index) => (
+                  <img
+                    key={index}
+                    src={url}
+                    alt={`Post media ${index + 1}`}
+                    className="rounded-lg max-h-50 w-full object-cover"
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2 mb-4">
+              <div className="flex items-center gap-3">
+                {post.source_type === "follower" && (
+                  <Badge variant="secondary">Following</Badge>
+                )}
+                {post.twitter_author_follower_count !== null &&
+                  post.twitter_author_follower_count !== undefined &&
+                  post.twitter_author_follower_count > 0 && (
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                      <Users className="h-4 w-4" />
+                      <span className="text-sm">
+                        {post.twitter_author_follower_count.toLocaleString()}{" "}
+                        followers
+                      </span>
+                    </div>
+                  )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center gap-4 pt-4 border-t">
+              <Button
+                size="lg"
+                variant="outline"
+                className="gap-2"
+                onClick={() => handleReaction("dislike")}
+                disabled={isProcessing}
+              >
+                <ThumbsDown className="h-5 w-5" />
+                Skip
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="gap-2"
+                onClick={() => {
+                  loadSuggestions();
+                  setReplyDialogOpen(true);
+                }}
+                disabled={isProcessing}
+              >
+                <MessageSquare className="h-5 w-5" />
+                Reply
+              </Button>
+              {isLiked ? (
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  className="gap-2"
+                  disabled
+                >
+                  <ThumbsUp className="h-5 w-5" />
+                  Liked
+                </Button>
+              ) : (
+                <Button
+                  size="lg"
+                  className="gap-2"
+                  onClick={() => handleReaction("like")}
+                  disabled={isProcessing}
+                >
+                  <ThumbsUp className="h-5 w-5" />
+                  Like
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Reply Dialog */}
+      <Dialog open={replyDialogOpen} onOpenChange={setReplyDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reply to @{post.twitter_author_username}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Textarea
+              value={selectedReply}
+              onChange={(e) => setSelectedReply(e.target.value)}
+              placeholder="Write your reply..."
+              rows={4}
+              maxLength={280}
+            />
+            <p className="text-xs text-muted-foreground text-right">
+              {selectedReply.length}/280
+            </p>
+            {isLoadingSuggestions ? (
+              <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Generating AI suggestions...
+              </div>
+            ) : suggestions.length > 0 ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    AI Suggested Replies
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => loadSuggestions(true)}
+                    className="h-6 text-xs"
+                  >
+                    Regenerate
+                  </Button>
+                </div>
+                {suggestions.map((suggestion, i) => (
+                  <Card
+                    key={i}
+                    className="cursor-pointer hover:bg-accent transition-colors py-0"
+                    onClick={() => setSelectedReply(suggestion)}
+                  >
+                    <CardContent className="p-4">
+                      <p className="text-xs">{suggestion}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => loadSuggestions()}
+                className="w-full"
+              >
+                Generate AI Suggestions
+              </Button>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setReplyDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleReply}
+                disabled={!selectedReply.trim() || isProcessing}
+              >
+                {isProcessing ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                ) : null}
+                Reply
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Like Confirmation Dialog */}
+      <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {pendingReaction === "like"
+                ? "Did you like the post?"
+                : "Skip this post?"}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            {pendingReaction === "like"
+              ? "Please confirm if you liked the post on Twitter."
+              : "This post will be marked as skipped."}
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => confirmReaction(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => confirmReaction(true)}>
+              {pendingReaction === "like" ? "Yes, I liked it" : "Yes, skip it"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reply Confirmation Dialog */}
+      <Dialog
+        open={replyConfirmDialogOpen}
+        onOpenChange={setReplyConfirmDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you add the reply?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Please confirm if you posted the reply on Twitter.
+          </p>
+          <div className="flex items-center gap-2 pt-2">
+            <input
+              type="checkbox"
+              id="likedPost"
+              checked={likedPostCheckbox}
+              onChange={(e) => setLikedPostCheckbox(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300"
+            />
+            <label htmlFor="likedPost" className="text-sm">
+              I also liked the post
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setReplyConfirmDialogOpen(false);
+                setLikedPostCheckbox(false);
+              }}
+            >
+              No, I didn&apos;t reply
+            </Button>
+            <Button onClick={() => confirmReplyDialog(true)}>
+              Yes, I replied
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

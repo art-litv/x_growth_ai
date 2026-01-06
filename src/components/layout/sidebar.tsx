@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -10,14 +10,16 @@ import {
   MessageSquare,
   Settings,
   LogOut,
-  Flame,
+  Tag,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { getStreakWithStatus } from "@/lib/supabase/queries/activities";
+import { StreakStatus } from "@/components/streak-status";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
+  { name: "Categories", href: "/categories", icon: Tag },
   { name: "Content", href: "/content", icon: PenSquare },
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Settings", href: "/settings", icon: Settings },
@@ -28,33 +30,6 @@ export function Sidebar() {
   const router = useRouter();
   const supabase = createClient();
 
-  const [streakData, setStreakData] = useState<{
-    displayStreak: number;
-    todayCompleted: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    const loadStreak = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) return;
-
-      try {
-        const streak = await getStreakWithStatus(supabase, user.id);
-        setStreakData({
-          displayStreak: streak.displayStreak,
-          todayCompleted: streak.todayCompleted,
-        });
-      } catch (error) {
-        console.error("Failed to load streak", error);
-      }
-    };
-
-    loadStreak();
-  }, [supabase]);
-
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.push("/login");
@@ -62,28 +37,12 @@ export function Sidebar() {
 
   return (
     <div className="flex flex-col h-full w-64 bg-card border-r">
-      <div className="p-6 flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">X Growth AI</h1>
-        {streakData !== null && streakData.displayStreak > 0 && (
-          <div
-            className={cn(
-              "flex items-center gap-1.5",
-              streakData.todayCompleted
-                ? "text-orange-500"
-                : "text-muted-foreground"
-            )}
-          >
-            <Flame
-              className={cn(
-                "h-5 w-5",
-                streakData.todayCompleted
-                  ? "fill-orange-500"
-                  : "fill-muted-foreground"
-              )}
-            />
-            <span className="font-bold">{streakData.displayStreak}</span>
-          </div>
-        )}
+      <div className="px-3 py-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1">
+          <Image src="/logo.svg" alt="XGrowth" width={48} height={48} />
+          <h1 className="text-xl font-bold text-primary">XGrowth</h1>
+        </div>
+        <StreakStatus />
       </div>
       <nav className="flex-1 px-3 space-y-1">
         {navigation.map((item) => {
@@ -106,7 +65,11 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="p-3 border-t">
+      <div className="p-3 border-t space-y-1">
+        <div className="flex items-center justify-between px-3 py-2">
+          <span className="text-sm text-muted-foreground">Theme</span>
+          <ThemeToggle />
+        </div>
         <Button
           variant="ghost"
           className="w-full justify-start gap-3"

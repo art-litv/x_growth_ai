@@ -41,21 +41,40 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get user's Twitter API key
-    const { data: userData } = await supabase
-      .from("users")
-      .select("twitter_api_key")
-      .eq("id", user.id)
-      .single();
-
-    if (!userData?.twitter_api_key) {
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 400 }
+        { status: 500 }
       );
     }
 
-    const apiKey = userData.twitter_api_key;
+    // Rate limit: only allow one manual fetch per hour
+    const now = new Date();
+    const startOfCurrentHour = new Date(now);
+    startOfCurrentHour.setMinutes(0, 0, 0);
+
+    const { data: recentFetch } = await supabase
+      .from("post_queue")
+      .select("fetched_at")
+      .eq("user_id", user.id)
+      .gte("fetched_at", startOfCurrentHour.toISOString())
+      .limit(1)
+      .single();
+
+    if (recentFetch) {
+      const nextHour = new Date(startOfCurrentHour);
+      nextHour.setHours(nextHour.getHours() + 1);
+      const minutesLeft = Math.ceil(
+        (nextHour.getTime() - now.getTime()) / 60000
+      );
+      return NextResponse.json(
+        {
+          error: `Already fetched this hour. Try again in ${minutesLeft} minutes.`,
+        },
+        { status: 429 }
+      );
+    }
 
     // Get user's keywords from all categories (same as cron)
     const { data: categoryKeywords } = await supabase
@@ -87,7 +106,6 @@ export async function POST() {
     const seenIds = new Set(seenPosts?.map((p) => p.twitter_post_id) || []);
 
     // Posts expire after 24 hours
-    const now = new Date();
     const nowIso = now.toISOString();
     const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);

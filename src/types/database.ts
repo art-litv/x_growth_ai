@@ -12,6 +12,7 @@ export type Database = {
       categories: {
         Row: {
           created_at: string | null;
+          description: string | null;
           id: string;
           name: string;
           updated_at: string | null;
@@ -19,6 +20,7 @@ export type Database = {
         };
         Insert: {
           created_at?: string | null;
+          description?: string | null;
           id?: string;
           name: string;
           updated_at?: string | null;
@@ -26,6 +28,7 @@ export type Database = {
         };
         Update: {
           created_at?: string | null;
+          description?: string | null;
           id?: string;
           name?: string;
           updated_at?: string | null;
@@ -38,7 +41,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       category_followers: {
@@ -76,7 +79,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "categories";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       category_keywords: {
@@ -112,7 +115,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "keywords";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       generated_posts: {
@@ -172,7 +175,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       keywords: {
@@ -201,7 +204,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       post_generations: {
@@ -249,7 +252,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       post_queue: {
@@ -326,7 +329,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       seen_posts: {
@@ -355,7 +358,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       streaks: {
@@ -393,7 +396,7 @@ export type Database = {
             isOneToOne: true;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       user_activities: {
@@ -431,7 +434,7 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       user_settings: {
@@ -478,7 +481,7 @@ export type Database = {
             isOneToOne: true;
             referencedRelation: "users";
             referencedColumns: ["id"];
-          }
+          },
         ];
       };
       users: {
@@ -491,6 +494,8 @@ export type Database = {
           is_blue_verified: boolean | null;
           onboarding_completed: boolean | null;
           timezone: string | null;
+          active_hours_start: number | null;
+          active_hours_end: number | null;
           twitter_api_key: string | null;
           twitter_email: string | null;
           twitter_login_cookies: string | null;
@@ -509,6 +514,8 @@ export type Database = {
           is_blue_verified?: boolean | null;
           onboarding_completed?: boolean | null;
           timezone?: string | null;
+          active_hours_start?: number | null;
+          active_hours_end?: number | null;
           twitter_api_key?: string | null;
           twitter_email?: string | null;
           twitter_login_cookies?: string | null;
@@ -527,6 +534,8 @@ export type Database = {
           is_blue_verified?: boolean | null;
           onboarding_completed?: boolean | null;
           timezone?: string | null;
+          active_hours_start?: number | null;
+          active_hours_end?: number | null;
           twitter_api_key?: string | null;
           twitter_email?: string | null;
           twitter_login_cookies?: string | null;
@@ -564,7 +573,7 @@ export type Tables<
   TableName extends PublicTableNameOrOptions extends { schema: keyof Database }
     ? keyof (Database[PublicTableNameOrOptions["schema"]]["Tables"] &
         Database[PublicTableNameOrOptions["schema"]]["Views"])
-    : never = never
+    : never = never,
 > = PublicTableNameOrOptions extends { schema: keyof Database }
   ? (Database[PublicTableNameOrOptions["schema"]]["Tables"] &
       Database[PublicTableNameOrOptions["schema"]]["Views"])[TableName] extends {
@@ -573,14 +582,14 @@ export type Tables<
     ? R
     : never
   : PublicTableNameOrOptions extends keyof (Database["public"]["Tables"] &
-      Database["public"]["Views"])
-  ? (Database["public"]["Tables"] &
-      Database["public"]["Views"])[PublicTableNameOrOptions] extends {
-      Row: infer R;
-    }
-    ? R
-    : never
-  : never;
+        Database["public"]["Views"])
+    ? (Database["public"]["Tables"] &
+        Database["public"]["Views"])[PublicTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
 
 export type TablesInsert<
   PublicTableNameOrOptions extends
@@ -588,7 +597,7 @@ export type TablesInsert<
     | { schema: keyof Database },
   TableName extends PublicTableNameOrOptions extends { schema: keyof Database }
     ? keyof Database[PublicTableNameOrOptions["schema"]]["Tables"]
-    : never = never
+    : never = never,
 > = PublicTableNameOrOptions extends { schema: keyof Database }
   ? Database[PublicTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Insert: infer I;
@@ -596,12 +605,12 @@ export type TablesInsert<
     ? I
     : never
   : PublicTableNameOrOptions extends keyof Database["public"]["Tables"]
-  ? Database["public"]["Tables"][PublicTableNameOrOptions] extends {
-      Insert: infer I;
-    }
-    ? I
-    : never
-  : never;
+    ? Database["public"]["Tables"][PublicTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
 
 export type TablesUpdate<
   PublicTableNameOrOptions extends
@@ -609,7 +618,7 @@ export type TablesUpdate<
     | { schema: keyof Database },
   TableName extends PublicTableNameOrOptions extends { schema: keyof Database }
     ? keyof Database[PublicTableNameOrOptions["schema"]]["Tables"]
-    : never = never
+    : never = never,
 > = PublicTableNameOrOptions extends { schema: keyof Database }
   ? Database[PublicTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Update: infer U;
@@ -617,12 +626,12 @@ export type TablesUpdate<
     ? U
     : never
   : PublicTableNameOrOptions extends keyof Database["public"]["Tables"]
-  ? Database["public"]["Tables"][PublicTableNameOrOptions] extends {
-      Update: infer U;
-    }
-    ? U
-    : never
-  : never;
+    ? Database["public"]["Tables"][PublicTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
 
 export interface GeneratedPost {
   id: string;

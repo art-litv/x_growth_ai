@@ -30,17 +30,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get user's Twitter API key
-    const { data: userData } = await supabase
-      .from("users")
-      .select("twitter_api_key")
-      .eq("id", user.id)
-      .single();
-
-    if (!userData?.twitter_api_key) {
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 400 }
+        { status: 500 }
       );
     }
 
@@ -52,13 +46,7 @@ export async function POST(request: Request) {
     });
 
     // Start async generation process
-    generatePostsAsync(
-      generation.id,
-      user.id,
-      categoryId,
-      count,
-      userData.twitter_api_key
-    );
+    generatePostsAsync(generation.id, user.id, categoryId, count, apiKey);
 
     return NextResponse.json(generation);
   } catch (error) {

@@ -49,6 +49,11 @@ export function GeneratedPostsList({
   const [editedTags, setEditedTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
   const [isPublishing, setIsPublishing] = useState(false);
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [pendingPublishPost, setPendingPublishPost] =
+    useState<GeneratedPost | null>(null);
+  const [pendingPublishContent, setPendingPublishContent] = useState("");
+  const [pendingPublishTags, setPendingPublishTags] = useState<string[]>([]);
 
   const openEditDialog = (post: GeneratedPost) => {
     setSelectedPost(post);
@@ -106,45 +111,67 @@ export function GeneratedPostsList({
 
     setIsPublishing(true);
     try {
-      const response = await fetch(`/api/posts/${selectedPost.id}/publish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: editedContent,
-          tags: editedTags,
-        }),
-      });
-
-      if (!response.ok) throw new Error("Failed to publish");
-
-      const data = await response.json();
-
-      // Open intent URL in new tab
-      if (data.intentUrl) {
-        window.open(data.intentUrl, "_blank");
-      }
-
-      setPosts(
-        posts.map((p) =>
-          p.id === selectedPost.id
-            ? {
-                ...p,
-                status: "published",
-                content: editedContent,
-                tags: editedTags,
-              }
-            : p
-        )
+      // Open Twitter intent
+      const encodedText = encodeURIComponent(editedContent);
+      window.open(
+        `https://twitter.com/intent/tweet?text=${encodedText}`,
+        "_blank"
       );
 
-      toast.success("Opening Twitter to publish...");
+      // Store pending publish data and open confirmation dialog
+      setPendingPublishPost(selectedPost);
+      setPendingPublishContent(editedContent);
+      setPendingPublishTags(editedTags);
+      setPublishConfirmOpen(true);
       closeDialog();
     } catch (error) {
-      toast.error("Failed to publish post");
+      toast.error("Failed to open Twitter");
       console.error(error);
     } finally {
       setIsPublishing(false);
     }
+  };
+
+  const confirmPublish = async (confirmed: boolean) => {
+    setPublishConfirmOpen(false);
+    if (confirmed && pendingPublishPost) {
+      try {
+        const response = await fetch(
+          `/api/posts/${pendingPublishPost.id}/publish`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              content: pendingPublishContent,
+              tags: pendingPublishTags,
+            }),
+          }
+        );
+
+        if (!response.ok) throw new Error("Failed to publish");
+
+        setPosts(
+          posts.map((p) =>
+            p.id === pendingPublishPost.id
+              ? {
+                  ...p,
+                  status: "published",
+                  content: pendingPublishContent,
+                  tags: pendingPublishTags,
+                }
+              : p
+          )
+        );
+
+        toast.success("Post marked as published!");
+      } catch (error) {
+        toast.error("Failed to mark post as published");
+        console.error(error);
+      }
+    }
+    setPendingPublishPost(null);
+    setPendingPublishContent("");
+    setPendingPublishTags([]);
   };
 
   return (
@@ -291,6 +318,25 @@ export function GeneratedPostsList({
                 {selectedPost?.status === "published" ? "Published" : "Publish"}
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={publishConfirmOpen} onOpenChange={setPublishConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you publish the post?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Please confirm if you published the post on Twitter.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => confirmPublish(false)}>
+              No, keep as draft
+            </Button>
+            <Button onClick={() => confirmPublish(true)}>
+              Yes, I published it
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
