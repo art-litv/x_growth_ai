@@ -268,6 +268,7 @@ export type Database = {
           status: string;
           twitter_author_avatar_url: string | null;
           twitter_author_display_name: string | null;
+          twitter_author_follower_count: number | null;
           twitter_author_id: string;
           twitter_author_username: string;
           twitter_post_id: string;
@@ -289,6 +290,7 @@ export type Database = {
           status?: string;
           twitter_author_avatar_url?: string | null;
           twitter_author_display_name?: string | null;
+          twitter_author_follower_count?: number | null;
           twitter_author_id: string;
           twitter_author_username: string;
           twitter_post_id: string;
@@ -310,6 +312,7 @@ export type Database = {
           status?: string;
           twitter_author_avatar_url?: string | null;
           twitter_author_display_name?: string | null;
+          twitter_author_follower_count?: number | null;
           twitter_author_id?: string;
           twitter_author_username?: string;
           twitter_post_id?: string;

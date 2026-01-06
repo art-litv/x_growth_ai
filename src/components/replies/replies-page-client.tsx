@@ -23,7 +23,7 @@ import {
   X,
   ChevronLeft,
   HeartOff,
-  Eye,
+  Users,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,7 +44,7 @@ interface QueuedPost {
   expires_at: string;
   reply_suggestions: string[] | null;
   status: string;
-  view_count: number | null;
+  twitter_author_follower_count: number | null;
 }
 
 interface RepliesPageClientProps {
@@ -484,12 +484,14 @@ export function RepliesPageClient({
                 {currentPost.source_type === "follower" && (
                   <Badge variant="secondary">Following</Badge>
                 )}
-                {currentPost.view_count !== null &&
-                  currentPost.view_count > 0 && (
+                {currentPost.twitter_author_follower_count !== null &&
+                  currentPost.twitter_author_follower_count !== undefined &&
+                  currentPost.twitter_author_follower_count > 0 && (
                     <div className="flex items-center gap-1 text-muted-foreground">
-                      <Eye className="h-4 w-4" />
+                      <Users className="h-4 w-4" />
                       <span className="text-sm">
-                        {currentPost.view_count.toLocaleString()} views
+                        {currentPost.twitter_author_follower_count.toLocaleString()}{" "}
+                        followers
                       </span>
                     </div>
                   )}

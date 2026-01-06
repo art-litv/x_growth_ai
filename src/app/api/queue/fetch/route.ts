@@ -99,12 +99,12 @@ export async function POST() {
       twitter_author_username: string;
       twitter_author_display_name: string;
       twitter_author_avatar_url: string;
+      twitter_author_follower_count?: number;
       post_content: string;
       post_media_urls: string[] | null;
       source_type: string;
       source_keyword: string;
       expires_at: string;
-      view_count?: number;
       fetched_at: string;
       twitter_created_at: string;
     }> = [];
@@ -133,7 +133,8 @@ export async function POST() {
         if (seenIds.has(tweet.id)) continue;
 
         const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
-        if (tweetDate < oneHourAgo) continue;
+        // Skip time check for followed accounts, only apply to keyword searches
+        if (sourceType !== "follower" && tweetDate < oneHourAgo) continue;
 
         const tweetContent = tweet.text || tweet.full_text || "";
         const matchedKeyword = searchKeywords
@@ -151,12 +152,13 @@ export async function POST() {
             tweet.author?.name || tweet.user?.name || sourceKeyword,
           twitter_author_avatar_url:
             tweet.author?.profilePicture || tweet.user?.profile_image_url || "",
+          twitter_author_follower_count:
+            tweet.author?.followers || tweet.user?.followers_count || 0,
           post_content: tweetContent,
           post_media_urls: extractMediaUrls(tweet),
           source_type: sourceType,
           source_keyword: matchedKeyword,
           expires_at: expiresAt.toISOString(),
-          view_count: tweet.viewCount || 0,
           fetched_at: nowIso,
           twitter_created_at: tweetDate.toISOString(),
         });
