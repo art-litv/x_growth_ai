@@ -49,15 +49,17 @@ export async function POST() {
       );
     }
 
-    // Rate limit: only allow one manual fetch per hour
+    // Rate limit: only allow one manual fetch per hour (independent of cron)
     const now = new Date();
     const startOfCurrentHour = new Date(now);
     startOfCurrentHour.setMinutes(0, 0, 0);
 
+    // Only check for manual fetches (source_type starting with 'manual_')
     const { data: recentFetch } = await supabase
       .from("post_queue")
       .select("fetched_at")
       .eq("user_id", user.id)
+      .like("source_type", "manual_%")
       .gte("fetched_at", startOfCurrentHour.toISOString())
       .limit(1)
       .single();
@@ -211,7 +213,7 @@ export async function POST() {
           const data = await response.json();
           const tweetsRaw = data.tweets || data.data || data.results || [];
           const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-          processTweets(tweets, "follower", randomFollower);
+          processTweets(tweets, "manual_follower", randomFollower);
         }
       } catch (e) {
         console.error(`Error fetching posts from @${randomFollower}:`, e);
@@ -241,7 +243,7 @@ export async function POST() {
           const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
           processTweets(
             tweets,
-            "keyword",
+            "manual_keyword",
             selectedKeywords[0],
             selectedKeywords
           );
