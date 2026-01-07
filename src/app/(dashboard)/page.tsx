@@ -37,7 +37,6 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-bold">Dashboard</h1>
           <p className="text-muted-foreground">Your X growth overview</p>
         </div>
-        <TestEmailButton />
       </div>
 
       <div>
