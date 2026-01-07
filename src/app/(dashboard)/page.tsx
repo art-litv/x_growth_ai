@@ -8,6 +8,7 @@ import { getUserSettings } from "@/lib/supabase/queries/settings";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { DailyChecklist } from "@/components/dashboard/daily-checklist";
 import { TopTags } from "@/components/dashboard/top-tags";
+import { TestEmailButton } from "@/components/dashboard/test-email-button";
 import { ThumbsUp, ThumbsDown, MessageSquare, Send } from "lucide-react";
 
 export default async function DashboardPage() {
@@ -36,6 +37,7 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-bold">Dashboard</h1>
           <p className="text-muted-foreground">Your X growth overview</p>
         </div>
+        <TestEmailButton />
       </div>
 
       <div>

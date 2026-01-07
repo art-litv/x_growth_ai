@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { resend } from "@/lib/resend";
-import { NewPostNotificationEmail } from "@/lib/email/new-post-notification";
+import { NewPostsAvailableEmail } from "@/lib/email/new-posts-available";
 import { render } from "@react-email/components";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
@@ -302,39 +302,27 @@ async function fetchPostsForUser(
       return 0;
     }
 
-    // Send email notifications for "new" posts (created within the last hour)
-    if (user.email && insertedPosts) {
+    // Send single email notification when new posts are available
+    if (user.email && insertedPosts && insertedPosts.length > 0) {
       const baseUrl =
         process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
 
-      for (const post of insertedPosts) {
-        const isNew =
-          post.twitter_created_at &&
-          new Date().getTime() - new Date(post.twitter_created_at).getTime() <
-            60 * 60 * 1000;
+      try {
+        const emailHtml = await render(
+          NewPostsAvailableEmail({
+            postCount: insertedPosts.length,
+            repliesUrl: `${baseUrl}/replies`,
+          })
+        );
 
-        if (isNew) {
-          try {
-            const emailHtml = await render(
-              NewPostNotificationEmail({
-                authorUsername: post.twitter_author_username,
-                authorDisplayName: post.twitter_author_display_name,
-                postContent: post.post_content,
-                postUrl: `https://twitter.com/${post.twitter_author_username}/status/${post.twitter_post_id}`,
-                replyUrl: `${baseUrl}/replies/${post.id}`,
-              })
-            );
-
-            await resend.emails.send({
-              from: "X Growth AI <notifications@resend.dev>",
-              to: user.email,
-              subject: `New post from @${post.twitter_author_username}`,
-              html: emailHtml,
-            });
-          } catch (emailError) {
-            console.error(`Failed to send email notification:`, emailError);
-          }
-        }
+        await resend.emails.send({
+          from: "XGrowth <notifications@aisosupport.space>",
+          to: user.email,
+          subject: `🔥 ${insertedPosts.length} new post${insertedPosts.length > 1 ? "s" : ""} waiting for your reply!`,
+          html: emailHtml,
+        });
+      } catch (emailError) {
+        console.error(`Failed to send email notification:`, emailError);
       }
     }
   }

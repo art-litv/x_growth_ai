@@ -18,11 +18,11 @@ export function TopTags({ tags }: TopTagsProps) {
   const getPlaceStyle = (index: number) => {
     switch (index) {
       case 0:
-        return "bg-primary text-white"; // Gold
+        return "bg-primary text-white";
       case 1:
-        return "bg-primary/35 text-black"; // Silver
+        return "bg-primary/35 text-black dark:bg-primary/60 dark:text-white";
       case 2:
-        return "bg-primary/15 text-black"; // Bronze
+        return "bg-primary/15 text-black dark:bg-primary/20 dark:text-white";
       default:
         return "bg-muted text-muted-foreground";
     }
