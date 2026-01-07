@@ -413,7 +413,7 @@ export function RepliesPageClient({
   }
 
   return (
-    <div className="p-6">
+    <div className="p-4 md:p-6">
       <div className="mb-12">
         <h1 className="text-2xl font-bold">Post Replies</h1>
         <p className="text-muted-foreground">
@@ -452,7 +452,7 @@ export function RepliesPageClient({
           )}
 
           <CardContent>
-            <div className="flex items-start gap-4 mb-4">
+            <div className="flex items-start gap-4 mb-4 md:text-md text-sm">
               <Avatar>
                 <AvatarImage
                   src={currentPost.twitter_author_avatar_url || undefined}
@@ -462,25 +462,27 @@ export function RepliesPageClient({
                 </AvatarFallback>
               </Avatar>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex md:items-center items-start md:gap-2 md:flex-row flex-col">
                   <span className="font-semibold">
                     {currentPost.twitter_author_display_name ||
                       currentPost.twitter_author_username}
                   </span>
-                  <span className="text-muted-foreground">
-                    @{currentPost.twitter_author_username}
-                  </span>
-                  <a
-                    href={`https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-muted-foreground hover:text-foreground pl-1"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">
+                      @{currentPost.twitter_author_username}
+                    </span>
+                    <a
+                      href={`https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground hover:text-foreground pl-1"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  </div>
                 </div>
                 {currentPost.twitter_created_at && (
-                  <span className="text-sm text-muted-foreground">
+                  <span className="block text-sm text-muted-foreground md:mt-0 mt-1">
                     {formatDistanceToNow(
                       new Date(currentPost.twitter_created_at),
                       {
@@ -557,39 +559,39 @@ export function RepliesPageClient({
                 <Button
                   size="lg"
                   variant="ghost"
-                  className="gap-2"
+                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
                   onClick={goBack}
                   disabled={isProcessing}
                 >
                   <ChevronLeft className="h-5 w-5" />
-                  Back
+                  <span className="hidden md:inline">Back</span>
                 </Button>
               )}
               <Button
                 size="lg"
                 variant="outline"
-                className="gap-2"
+                className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
                 onClick={() => handleReaction("skip")}
                 disabled={isProcessing}
               >
                 <ThumbsDown className="h-5 w-5" />
-                Skip
+                <span className="hidden md:inline">Skip</span>
               </Button>
               {currentPost && repliedPostIds.has(currentPost.id) ? (
                 <Button
                   size="lg"
                   variant="secondary"
-                  className="gap-2"
+                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-4"
                   disabled
                 >
                   <Check className="h-5 w-5" />
-                  Replied
+                  <span className="hidden md:inline">Replied</span>
                 </Button>
               ) : (
                 <Button
                   size="lg"
                   variant="outline"
-                  className="gap-2"
+                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
                   onClick={() => {
                     loadSuggestions();
                     openReplyDialog();
@@ -597,29 +599,29 @@ export function RepliesPageClient({
                   disabled={isProcessing}
                 >
                   <MessageSquare className="h-5 w-5" />
-                  Reply
+                  <span className="hidden md:inline">Reply</span>
                 </Button>
               )}
               {isCurrentPostLiked ? (
                 <Button
                   size="lg"
                   variant="destructive"
-                  className="gap-2"
+                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
                   onClick={removeLike}
                   disabled={isProcessing}
                 >
                   <HeartOff className="h-5 w-5" />
-                  Remove Like
+                  <span className="hidden md:inline">Remove Like</span>
                 </Button>
               ) : (
                 <Button
                   size="lg"
-                  className="gap-2"
+                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
                   onClick={() => handleReaction("like")}
                   disabled={isProcessing}
                 >
                   <ThumbsUp className="h-5 w-5" />
-                  Like
+                  <span className="hidden md:inline">Like</span>
                 </Button>
               )}
             </div>
