@@ -54,6 +54,10 @@ export function CategoriesPageClient({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
+    null
+  );
 
   // Form state
   const [name, setName] = useState("");
@@ -220,20 +224,30 @@ export function CategoriesPageClient({
     }
   };
 
-  const deleteCategory = async (categoryId: string) => {
+  const openDeleteDialog = (category: Category) => {
+    setCategoryToDelete(category);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!categoryToDelete) return;
+
     try {
       const { error } = await supabase
         .from("categories")
         .delete()
-        .eq("id", categoryId);
+        .eq("id", categoryToDelete.id);
 
       if (error) throw error;
 
-      setCategories((prev) => prev.filter((c) => c.id !== categoryId));
+      setCategories((prev) => prev.filter((c) => c.id !== categoryToDelete.id));
       toast.success("Category deleted");
     } catch (error) {
       toast.error("Failed to delete category");
       console.error(error);
+    } finally {
+      setDeleteDialogOpen(false);
+      setCategoryToDelete(null);
     }
   };
 
@@ -283,7 +297,7 @@ export function CategoriesPageClient({
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
                     onClick={(e) => {
                       e.stopPropagation();
-                      deleteCategory(category.id);
+                      openDeleteDialog(category);
                     }}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -404,6 +418,32 @@ export function CategoriesPageClient({
                 {editingCategory ? "Save Changes" : "Create Category"}
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Category</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Are you sure you want to delete &quot;{categoryToDelete?.name}
+            &quot;? This action cannot be undone.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeleteDialogOpen(false);
+                setCategoryToDelete(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDelete}>
+              Delete
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

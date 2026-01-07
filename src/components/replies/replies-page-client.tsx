@@ -23,6 +23,7 @@ import {
   HeartOff,
   Users,
   Trash2,
+  Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
@@ -75,6 +76,7 @@ export function RepliesPageClient({
   );
   const [isSkippingAll, setIsSkippingAll] = useState(false);
   const [skipAllDialogOpen, setSkipAllDialogOpen] = useState(false);
+  const [repliedPostIds, setRepliedPostIds] = useState<Set<string>>(new Set());
 
   const currentPost = queue[currentIndex];
   const isCurrentPostLiked = currentPost
@@ -264,9 +266,12 @@ export function RepliesPageClient({
 
   const confirmReplyDialog = async (confirmed: boolean) => {
     setReplyConfirmDialogOpen(false);
-    if (confirmed) {
-      // If liked checkbox is checked, record the like and skip the post
-      if (likedPostCheckbox && currentPost) {
+    if (confirmed && currentPost) {
+      // Mark post as replied
+      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
+
+      // If liked checkbox is checked, record the like
+      if (likedPostCheckbox) {
         try {
           await fetch("/api/queue/react", {
             method: "POST",
@@ -283,7 +288,6 @@ export function RepliesPageClient({
         }
       }
       toast.success("Reply confirmed!");
-      moveToNext();
     }
     setLikedPostCheckbox(false);
   };
@@ -571,19 +575,31 @@ export function RepliesPageClient({
                 <ThumbsDown className="h-5 w-5" />
                 Skip
               </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="gap-2"
-                onClick={() => {
-                  loadSuggestions();
-                  openReplyDialog();
-                }}
-                disabled={isProcessing}
-              >
-                <MessageSquare className="h-5 w-5" />
-                Reply
-              </Button>
+              {currentPost && repliedPostIds.has(currentPost.id) ? (
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  className="gap-2"
+                  disabled
+                >
+                  <Check className="h-5 w-5" />
+                  Replied
+                </Button>
+              ) : (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => {
+                    loadSuggestions();
+                    openReplyDialog();
+                  }}
+                  disabled={isProcessing}
+                >
+                  <MessageSquare className="h-5 w-5" />
+                  Reply
+                </Button>
+              )}
               {isCurrentPostLiked ? (
                 <Button
                   size="lg"
