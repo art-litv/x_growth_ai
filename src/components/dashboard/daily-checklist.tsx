@@ -54,31 +54,33 @@ export function DailyChecklist({
           <StreakStatus />
         </div>
       </CardHeader>
-      <CardContent className="space-y-4 flex w-full gap-4">
-        {tasks.map((task) => (
-          <div key={task.label} className="space-y-2 flex-1">
-            <div className="flex items-center justify-between text-sm">
-              <div className="flex items-center gap-2">
-                {task.completed ? (
-                  <CheckCircle2 className="h-4 w-4 text-green-500" />
-                ) : (
-                  <Circle className="h-4 w-4 text-muted-foreground" />
-                )}
-                <span
-                  className={cn(
-                    task.completed && "text-muted-foreground line-through"
+      <CardContent className="space-y-4 flex flex-col w-full gap-4">
+        <div className="flex w-full gap-4">
+          {tasks.map((task) => (
+            <div key={task.label} className="space-y-2 flex-1">
+              <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center gap-2">
+                  {task.completed ? (
+                    <CheckCircle2 className="h-4 w-4 text-green-500" />
+                  ) : (
+                    <Circle className="h-4 w-4 text-muted-foreground" />
                   )}
-                >
-                  {task.label}
+                  <span
+                    className={cn(
+                      task.completed && "text-muted-foreground line-through"
+                    )}
+                  >
+                    {task.label}
+                  </span>
+                </div>
+                <span className="text-muted-foreground">
+                  {task.done}/{task.goal}
                 </span>
               </div>
-              <span className="text-muted-foreground">
-                {task.done}/{task.goal}
-              </span>
+              <Progress value={(task.done / task.goal) * 100} className="h-2" />
             </div>
-            <Progress value={(task.done / task.goal) * 100} className="h-2" />
-          </div>
-        ))}
+          ))}
+        </div>
 
         {allCompleted && (
           <div className="text-center py-2 text-sm text-green-500 font-medium">
