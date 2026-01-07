@@ -570,35 +570,35 @@ export function RepliesPageClient({
               <Button
                 size="lg"
                 variant="outline"
-                className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
+                className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
                 onClick={() => handleReaction("skip")}
                 disabled={isProcessing}
               >
-                <ThumbsDown className="h-5 w-5" />
+                <ThumbsDown className="h-5 w-5 md:scale-100 scale-150" />
                 <span className="hidden md:inline">Skip</span>
               </Button>
               {currentPost && repliedPostIds.has(currentPost.id) ? (
                 <Button
                   size="lg"
                   variant="secondary"
-                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-4"
+                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
                   disabled
                 >
-                  <Check className="h-5 w-5" />
+                  <Check className="h-5 w-5 md:scale-100 scale-150" />
                   <span className="hidden md:inline">Replied</span>
                 </Button>
               ) : (
                 <Button
                   size="lg"
                   variant="outline"
-                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
+                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
                   onClick={() => {
                     loadSuggestions();
                     openReplyDialog();
                   }}
                   disabled={isProcessing}
                 >
-                  <MessageSquare className="h-5 w-5" />
+                  <MessageSquare className="h-5 w-5 md:scale-100 scale-150" />
                   <span className="hidden md:inline">Reply</span>
                 </Button>
               )}
@@ -606,21 +606,21 @@ export function RepliesPageClient({
                 <Button
                   size="lg"
                   variant="destructive"
-                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
+                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
                   onClick={removeLike}
                   disabled={isProcessing}
                 >
-                  <HeartOff className="h-5 w-5" />
+                  <HeartOff className="h-5 w-5 md:scale-100 scale-150" />
                   <span className="hidden md:inline">Remove Like</span>
                 </Button>
               ) : (
                 <Button
                   size="lg"
-                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
+                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
                   onClick={() => handleReaction("like")}
                   disabled={isProcessing}
                 >
-                  <ThumbsUp className="h-5 w-5" />
+                  <ThumbsUp className="h-5 w-5 md:scale-100 scale-150" />
                   <span className="hidden md:inline">Like</span>
                 </Button>
               )}
