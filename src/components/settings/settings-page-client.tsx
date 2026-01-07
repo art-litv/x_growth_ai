@@ -14,7 +14,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, X, Save } from "lucide-react";
+import { Loader2, Plus, X, Save, Trash2, AlertTriangle } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { TimezoneSelect } from "@/components/timezone-select";
@@ -36,6 +44,7 @@ interface UserSettings {
 interface User {
   id: string;
   email: string;
+  twitter_username: string | null;
   timezone: string | null;
   user_settings: UserSettings | null;
 }
@@ -75,6 +84,12 @@ export function SettingsPageClient({
     user.user_settings?.reply_prompt || ""
   );
 
+  // Delete account state
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmUsername, setDeleteConfirmUsername] = useState("");
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const router = useRouter();
   const supabase = createClient();
 
   const addKeyword = async () => {
@@ -166,6 +181,39 @@ export function SettingsPageClient({
       toast.error("Failed to save prompts");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (
+      !user.twitter_username ||
+      deleteConfirmUsername !== user.twitter_username
+    ) {
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch("/api/account/delete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmUsername: deleteConfirmUsername }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to delete account");
+      }
+
+      toast.success("Account deleted successfully");
+      await supabase.auth.signOut();
+      router.push("/login");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete account"
+      );
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -365,6 +413,98 @@ export function SettingsPageClient({
           </Button>
         </TabsContent>
       </Tabs>
+
+      {/* Danger Zone */}
+      <Card className="border-destructive">
+        <CardHeader>
+          <CardTitle className="text-destructive flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5" />
+            Danger Zone
+          </CardTitle>
+          <CardDescription>
+            Irreversible actions that will permanently affect your account
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium">Delete Account</p>
+              <p className="text-sm text-muted-foreground">
+                Permanently delete your account and all your data. This action
+                cannot be undone.
+              </p>
+            </div>
+            <Button
+              variant="destructive"
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete Account
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Delete Account Dialog */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-destructive flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5" />
+              Delete Account
+            </DialogTitle>
+            <DialogDescription>
+              This action <strong>cannot be undone</strong>. This will
+              permanently delete your account and remove all your data
+              including:
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-disc pl-6 text-sm text-muted-foreground space-y-1">
+            <li>All your activity history (likes, comments, posts)</li>
+            <li>All your categories and keywords</li>
+            <li>All your generated content</li>
+            <li>All your settings and preferences</li>
+          </ul>
+          <div className="space-y-2 pt-4">
+            <Label htmlFor="confirm-username">
+              Type <strong>@{user.twitter_username}</strong> to confirm:
+            </Label>
+            <Input
+              id="confirm-username"
+              placeholder={`@${user.twitter_username}`}
+              value={deleteConfirmUsername}
+              onChange={(e) =>
+                setDeleteConfirmUsername(e.target.value.replace("@", ""))
+              }
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDeleteDialogOpen(false);
+                setDeleteConfirmUsername("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={deleteAccount}
+              disabled={
+                isDeleting || deleteConfirmUsername !== user.twitter_username
+              }
+            >
+              {isDeleting ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Trash2 className="h-4 w-4 mr-2" />
+              )}
+              Delete My Account
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
