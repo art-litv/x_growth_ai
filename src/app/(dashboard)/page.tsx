@@ -58,7 +58,7 @@ export default async function DashboardPage() {
           description="Posts you've liked"
         />
         <StatsCard
-          title="Total Dislikes"
+          title="Total Skipped"
           value={stats.totalDislikes}
           icon={ThumbsDown}
           description="Posts you've skipped"

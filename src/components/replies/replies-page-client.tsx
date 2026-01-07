@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
+import { Clock, AlertCircle } from "lucide-react";
 
 interface QueuedPost {
   id: string;
@@ -49,11 +50,17 @@ interface QueuedPost {
 interface RepliesPageClientProps {
   initialQueue: QueuedPost[];
   replySuggestionsCount: number;
+  userTimezone: string;
+  activeHoursStart: number;
+  activeHoursEnd: number;
 }
 
 export function RepliesPageClient({
   initialQueue,
   replySuggestionsCount,
+  userTimezone,
+  activeHoursStart,
+  activeHoursEnd,
 }: RepliesPageClientProps) {
   const [queue, setQueue] = useState(initialQueue);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -62,7 +69,9 @@ export function RepliesPageClient({
   const [selectedReply, setSelectedReply] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [isFetchingPosts, setIsFetchingPosts] = useState(false);
+  const [timeUntilNextFetch, setTimeUntilNextFetch] = useState("");
+  const [isWithinActiveHours, setIsWithinActiveHours] = useState(true);
+  const [nextActiveTime, setNextActiveTime] = useState("");
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingReaction, setPendingReaction] = useState<
     "like" | "dislike" | null
@@ -322,35 +331,68 @@ export function RepliesPageClient({
     setReplyDialogOpen(true);
   };
 
-  const fetchNewPosts = async () => {
-    setIsFetchingPosts(true);
-    try {
-      const response = await fetch("/api/queue/fetch", {
-        method: "POST",
-      });
+  // Calculate time until next fetch and check active hours
+  useEffect(() => {
+    const updateTimes = () => {
+      const now = new Date();
 
-      const data = await response.json();
+      // Get current hour in user's timezone
+      const userTime = new Date(
+        now.toLocaleString("en-US", { timeZone: userTimezone })
+      );
+      const currentHour = userTime.getHours();
 
-      if (!response.ok) {
-        // Show rate limit message with minutes remaining
-        toast.error(data.error || "Failed to fetch new posts");
-        return;
-      }
+      // Check if within active hours
+      const withinActive =
+        currentHour >= activeHoursStart && currentHour < activeHoursEnd;
+      setIsWithinActiveHours(withinActive);
 
-      if (data.added > 0) {
-        toast.success(`Added ${data.added} posts to queue`);
-        // Reload the page to get new posts
-        window.location.reload();
+      // Calculate next fetch time
+      const nextHour = new Date(userTime);
+      nextHour.setMinutes(0, 0, 0);
+      nextHour.setHours(nextHour.getHours() + 1);
+
+      if (withinActive) {
+        // Time until next hour
+        const msUntilNext = nextHour.getTime() - userTime.getTime();
+        const minutesLeft = Math.ceil(msUntilNext / 60000);
+        setTimeUntilNextFetch(
+          `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`
+        );
+        setNextActiveTime("");
       } else {
-        toast.info("No new posts found");
+        // Calculate when next active period starts
+        const nextActiveHour = activeHoursStart;
+        let daysToAdd = 0;
+
+        if (currentHour >= activeHoursEnd) {
+          // After active hours today, next is tomorrow
+          daysToAdd = 1;
+        }
+
+        const nextActive = new Date(userTime);
+        nextActive.setDate(nextActive.getDate() + daysToAdd);
+        nextActive.setHours(nextActiveHour, 0, 0, 0);
+
+        const msUntilActive = nextActive.getTime() - userTime.getTime();
+        const hoursLeft = Math.floor(msUntilActive / 3600000);
+        const minutesLeft = Math.ceil((msUntilActive % 3600000) / 60000);
+
+        if (hoursLeft > 0) {
+          setNextActiveTime(`${hoursLeft}h ${minutesLeft}m`);
+        } else {
+          setNextActiveTime(
+            `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`
+          );
+        }
+        setTimeUntilNextFetch("");
       }
-    } catch (error) {
-      toast.error("Failed to fetch new posts");
-      console.error(error);
-    } finally {
-      setIsFetchingPosts(false);
-    }
-  };
+    };
+
+    updateTimes();
+    const interval = setInterval(updateTimes, 60000); // Update every minute
+    return () => clearInterval(interval);
+  }, [userTimezone, activeHoursStart, activeHoursEnd]);
 
   const skipAllPosts = async () => {
     if (isSkippingAll) return;
@@ -390,22 +432,39 @@ export function RepliesPageClient({
             <p className="text-muted-foreground">No posts in queue.</p>
             <p className="text-sm text-muted-foreground">
               Posts from your followed accounts and keywords are automatically
-              added every hour on the hour.
+              added every hour during your active hours.
             </p>
-            <Button
-              variant="outline"
-              onClick={fetchNewPosts}
-              disabled={isFetchingPosts}
-            >
-              {isFetchingPosts ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Checking for posts...
-                </>
-              ) : (
-                "Check Now"
-              )}
-            </Button>
+
+            {isWithinActiveHours ? (
+              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Clock className="h-4 w-4" />
+                <span>
+                  Next scan in{" "}
+                  <strong className="text-foreground">
+                    {timeUntilNextFetch}
+                  </strong>
+                </span>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center justify-center gap-2 text-sm text-amber-600 dark:text-amber-400">
+                  <AlertCircle className="h-4 w-4" />
+                  <span>
+                    Outside active hours ({activeHoursStart}:00 -{" "}
+                    {activeHoursEnd}:00)
+                  </span>
+                </div>
+                <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                  <Clock className="h-4 w-4" />
+                  <span>
+                    Next scan in{" "}
+                    <strong className="text-foreground">
+                      {nextActiveTime}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -41,11 +41,11 @@ export async function POST(request: Request) {
       reaction === "like" ? "liked" : "skipped"
     );
 
-    // Record activity for confirmed likes and dislikes (not skips)
-    if ((reaction === "like" || reaction === "dislike") && confirmed) {
-      // Get post's source_keyword to use as tags
+    // Record activity for confirmed likes, dislikes, and skips
+    if (reaction === "like" || reaction === "dislike" || reaction === "skip") {
+      // Get post's source_keyword to use as tags (only for likes)
       let tags: string[] = [];
-      if (postId) {
+      if (reaction === "like" && postId) {
         const { data: post } = await supabase
           .from("post_queue")
           .select("source_keyword")
@@ -60,7 +60,15 @@ export async function POST(request: Request) {
             .filter(Boolean);
         }
       }
-      await recordActivity(supabase, user.id, reaction, twitterPostId, tags);
+      // Skip counts as dislike for stats purposes
+      const activityType = reaction === "skip" ? "dislike" : reaction;
+      await recordActivity(
+        supabase,
+        user.id,
+        activityType,
+        twitterPostId,
+        tags
+      );
     }
 
     return NextResponse.json({ success: true, intentUrl });
