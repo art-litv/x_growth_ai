@@ -7,7 +7,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
   LayoutDashboard,
-  PenSquare,
   MessageSquare,
   Settings,
   LogOut,
@@ -22,8 +21,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 const navigation = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Categories", href: "/categories", icon: Tag },
-  { name: "Content", href: "/content", icon: PenSquare },
+  { name: "Content posting", href: "/categories", icon: Tag },
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
