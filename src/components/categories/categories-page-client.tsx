@@ -1,14 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -19,9 +12,61 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Loader2, X, Trash2, Tag } from "lucide-react";
+import { Loader2, X, Tag, CalendarPlus, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { createClient } from "@/lib/supabase/client";
+import { CategoriesDrawer } from "./categories-drawer";
+import { SchedulePostsDialog } from "./schedule-posts-dialog";
+import { PostEditDialog } from "./post-edit-dialog";
+import { type CategoryDistribution } from "./multi-range-slider";
+import {
+  CalendarProvider,
+  CalendarDatePagination,
+  CalendarHeader,
+  CalendarBody,
+  CalendarItem,
+} from "@/components/ui/calendar";
+import { addDays } from "date-fns";
+
+// Color utilities for calendar items
+const hexToRgb = (hex: string) => {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return result
+    ? {
+        r: parseInt(result[1], 16),
+        g: parseInt(result[2], 16),
+        b: parseInt(result[3], 16),
+      }
+    : { r: 0, g: 0, b: 0 };
+};
+
+const lightenColor = (hex: string, percent: number) => {
+  const { r, g, b } = hexToRgb(hex);
+  const lighten = (c: number) =>
+    Math.min(255, Math.floor(c + (255 - c) * percent));
+  return `rgb(${lighten(r)}, ${lighten(g)}, ${lighten(b)})`;
+};
+
+const darkenColor = (hex: string, percent: number) => {
+  const { r, g, b } = hexToRgb(hex);
+  const darken = (c: number) => Math.floor(c * (1 - percent));
+  return `rgb(${darken(r)}, ${darken(g)}, ${darken(b)})`;
+};
 
 interface Keyword {
   id: string;
@@ -37,18 +82,35 @@ interface Category {
   id: string;
   name: string;
   description: string | null;
+  color: string | null;
   category_keywords: CategoryKeyword[];
   category_followers: { id: string; twitter_username: string }[];
+}
+
+interface ScheduledPost {
+  id: string;
+  title: string;
+  content: string;
+  categoryId: string;
+  categoryName: string;
+  categoryColor?: string | null;
+  imageUrl?: string | null;
+  scheduledDate: Date;
+  status: "generating" | "generated" | "published";
 }
 
 interface CategoriesPageClientProps {
   initialCategories: Category[];
   globalKeywords: Keyword[];
+  dailyPostsGoal?: number;
+  initialScheduledPosts?: ScheduledPost[];
 }
 
 export function CategoriesPageClient({
   initialCategories,
   globalKeywords,
+  dailyPostsGoal = 2,
+  initialScheduledPosts = [],
 }: CategoriesPageClientProps) {
   const [categories, setCategories] = useState(initialCategories);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -58,17 +120,99 @@ export function CategoriesPageClient({
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
     null
   );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
+  const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>(
+    initialScheduledPosts
+  );
+  const [selectedPost, setSelectedPost] = useState<ScheduledPost | null>(null);
+  const [postEditDialogOpen, setPostEditDialogOpen] = useState(false);
+  const [selectedPostIds, setSelectedPostIds] = useState<Set<string>>(
+    new Set()
+  );
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+
+  // Drag selection state
+  const [isDragging, setIsDragging] = useState(false);
+  const [isDraggingPost, setIsDraggingPost] = useState(false);
+  const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(
+    null
+  );
+  const [dragEnd, setDragEnd] = useState<{ x: number; y: number } | null>(null);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const postRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   // Form state
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [color, setColor] = useState("");
   const [selectedKeywordIds, setSelectedKeywordIds] = useState<string[]>([]);
 
+  const PRESET_COLORS = [
+    "#ef4444",
+    "#f97316",
+    "#eab308",
+    "#22c55e",
+    "#14b8a6",
+    "#3b82f6",
+    "#8b5cf6",
+    "#ec4899",
+    "#6b7280",
+    "#78716c",
+  ];
+
+  const getRandomColor = () =>
+    PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)];
+
   const supabase = createClient();
+
+  // Subscribe to Supabase Realtime for live post updates
+  useEffect(() => {
+    const channel = supabase
+      .channel("generated_posts_changes")
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "generated_posts",
+        },
+        (payload) => {
+          const updated = payload.new as {
+            id: string;
+            title: string;
+            content: string;
+            status: string;
+          };
+
+          // Update the post in state if it exists
+          setScheduledPosts((prev) =>
+            prev.map((post) =>
+              post.id === updated.id
+                ? {
+                    ...post,
+                    title: updated.title || post.title,
+                    content: updated.content || post.content,
+                    status: updated.title
+                      ? ("generated" as const)
+                      : post.status,
+                  }
+                : post
+            )
+          );
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [supabase]);
 
   const resetForm = () => {
     setName("");
     setDescription("");
+    setColor(getRandomColor());
     setSelectedKeywordIds([]);
     setEditingCategory(null);
   };
@@ -82,6 +226,7 @@ export function CategoriesPageClient({
     setEditingCategory(category);
     setName(category.name);
     setDescription(category.description || "");
+    setColor(category.color || getRandomColor());
     setSelectedKeywordIds(
       category.category_keywords
         .filter((ck) => ck.keyword)
@@ -113,6 +258,7 @@ export function CategoriesPageClient({
           .update({
             name: name.trim(),
             description: description.trim() || null,
+            color,
             updated_at: new Date().toISOString(),
           })
           .eq("id", editingCategory.id);
@@ -155,6 +301,7 @@ export function CategoriesPageClient({
                   ...c,
                   name: name.trim(),
                   description: description.trim() || null,
+                  color,
                   category_keywords: selectedKeywordIds.map((id) => ({
                     id: `temp-${id}`,
                     keyword: globalKeywords.find((k) => k.id === id) || null,
@@ -180,6 +327,7 @@ export function CategoriesPageClient({
           .insert({
             name: name.trim(),
             description: description.trim() || null,
+            color,
             user_id: authUser.id,
           })
           .select()
@@ -251,93 +399,699 @@ export function CategoriesPageClient({
     }
   };
 
+  const handleSchedulePosts = async (params: {
+    dateRange: "date" | "week" | "month";
+    specificDate: Date | null;
+    categories: CategoryDistribution[];
+    totalPosts: number;
+    postsPerDay: number;
+    days: number;
+  }) => {
+    const startDate = params.specificDate || new Date();
+    const postsToCreate: ScheduledPost[] = [];
+
+    // Calculate posts per category
+    const postsByCategory: {
+      categoryId: string;
+      categoryName: string;
+      categoryColor?: string | null;
+      count: number;
+    }[] = [];
+    for (const cat of params.categories) {
+      const count = Math.round((cat.percentage / 100) * params.totalPosts);
+      if (count > 0) {
+        const category = categories.find((c) => c.id === cat.categoryId);
+        postsByCategory.push({
+          categoryId: cat.categoryId,
+          categoryName: cat.categoryName,
+          categoryColor: category?.color,
+          count,
+        });
+      }
+    }
+
+    // Distribute posts across days with interleaved categories
+    let postIndex = 0;
+    let currentCategoryIndex = 0;
+
+    for (let day = 0; day < params.days; day++) {
+      const currentDate = addDays(startDate, day);
+      for (let i = 0; i < params.postsPerDay; i++) {
+        // Find next category with remaining posts (round-robin)
+        let attempts = 0;
+        while (attempts < postsByCategory.length) {
+          const catIdx = currentCategoryIndex % postsByCategory.length;
+          if (postsByCategory[catIdx].count > 0) {
+            const cat = postsByCategory[catIdx];
+            postsToCreate.push({
+              id: `scheduled-${Date.now()}-${postIndex}`,
+              title: "Generating...",
+              content: "",
+              categoryId: cat.categoryId,
+              categoryName: cat.categoryName,
+              categoryColor: cat.categoryColor,
+              scheduledDate: currentDate,
+              status: "generating",
+            });
+            postsByCategory[catIdx].count--;
+            currentCategoryIndex++;
+            break;
+          }
+          currentCategoryIndex++;
+          attempts++;
+        }
+        postIndex++;
+      }
+    }
+
+    // First, save placeholder posts to database immediately
+    const postsPayload = postsToCreate.map((p) => ({
+      categoryId: p.categoryId,
+      categoryName: p.categoryName,
+      scheduledDate: p.scheduledDate.toISOString(),
+    }));
+
+    try {
+      const scheduleResponse = await fetch("/api/posts/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ posts: postsPayload }),
+      });
+
+      if (!scheduleResponse.ok) {
+        throw new Error("Failed to save posts");
+      }
+
+      const { posts: savedPosts } = await scheduleResponse.json();
+
+      // Update postsToCreate with real IDs from database
+      const postsWithIds = postsToCreate.map((p, i) => ({
+        ...p,
+        id: savedPosts[i]?.id || p.id,
+      }));
+
+      // Add posts to state with real IDs
+      setScheduledPosts((prev) => [...prev, ...postsWithIds]);
+      toast.success(`Scheduled ${postsToCreate.length} posts`);
+
+      // Background job is triggered by the schedule API - no client-side generation needed
+    } catch (error) {
+      console.error("Failed to schedule posts:", error);
+      toast.error("Failed to schedule posts");
+    }
+  };
+
+  const handlePostClick = (post: ScheduledPost) => {
+    if (post.status === "generating") return;
+    setSelectedPost(post);
+    setPostEditDialogOpen(true);
+  };
+
+  const handleSavePost = async (updatedPost: ScheduledPost) => {
+    setScheduledPosts((prev) =>
+      prev.map((p) => (p.id === updatedPost.id ? updatedPost : p))
+    );
+
+    await supabase
+      .from("generated_posts")
+      .update({
+        title: updatedPost.title,
+        content: updatedPost.content,
+      })
+      .eq("id", updatedPost.id);
+
+    toast.success("Post saved!");
+  };
+
+  const handleDeletePost = async (post: ScheduledPost) => {
+    setScheduledPosts((prev) => prev.filter((p) => p.id !== post.id));
+    toast.success("Post deleted");
+
+    // Delete from database
+    const supabase = createClient();
+    await supabase.from("generated_posts").delete().eq("id", post.id);
+  };
+
+  const handleTogglePostSelection = (postId: string) => {
+    setSelectedPostIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(postId)) {
+        next.delete(postId);
+      } else {
+        next.add(postId);
+      }
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    const idsToDelete = Array.from(selectedPostIds);
+    setScheduledPosts((prev) => prev.filter((p) => !selectedPostIds.has(p.id)));
+    setSelectedPostIds(new Set());
+    setDeleteConfirmOpen(false);
+    toast.success(`Deleted ${idsToDelete.length} posts`);
+
+    // Delete from database
+    const supabase = createClient();
+    await supabase.from("generated_posts").delete().in("id", idsToDelete);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedPostIds(new Set());
+  };
+
+  // Handle post drag and drop to new date
+  const handlePostDrop = async (
+    _day: number,
+    date: Date,
+    dataTransfer: DataTransfer
+  ) => {
+    const postId = dataTransfer.getData("text/plain");
+    if (!postId) return;
+
+    const post = scheduledPosts.find((p) => p.id === postId);
+    if (!post) return;
+
+    // Check if target date is before today
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const targetDate = new Date(date);
+    targetDate.setHours(0, 0, 0, 0);
+
+    if (targetDate < today) {
+      toast.error("Cannot schedule posts in the past");
+      return;
+    }
+
+    // Preserve time from original date, only change the date part
+    const newDate = new Date(date);
+    const originalDate = new Date(post.scheduledDate);
+    newDate.setHours(
+      originalDate.getHours(),
+      originalDate.getMinutes(),
+      originalDate.getSeconds(),
+      originalDate.getMilliseconds()
+    );
+
+    // Update local state
+    setScheduledPosts((prev) =>
+      prev.map((p) => (p.id === postId ? { ...p, scheduledDate: newDate } : p))
+    );
+
+    // Update database - use date string format to avoid timezone issues
+    const year = newDate.getFullYear();
+    const month = String(newDate.getMonth() + 1).padStart(2, "0");
+    const day = String(newDate.getDate()).padStart(2, "0");
+    const dateStr = `${year}-${month}-${day}`;
+
+    const supabase = createClient();
+    await supabase
+      .from("generated_posts")
+      .update({ scheduled_date: dateStr })
+      .eq("id", postId);
+  };
+
+  // Drag selection handlers
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.button !== 0) return; // Only left click
+      if (isDraggingPost) return; // Don't start selection while dragging a post
+      const rect = calendarRef.current?.getBoundingClientRect();
+      if (!rect) return;
+
+      setDragStart({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      setDragEnd({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      setIsDragging(true);
+    },
+    [isDraggingPost]
+  );
+
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent) => {
+      if (!isDragging || !calendarRef.current) return;
+      const rect = calendarRef.current.getBoundingClientRect();
+      setDragEnd({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+    },
+    [isDragging]
+  );
+
+  const handleMouseUp = useCallback(() => {
+    setIsDraggingPost(false);
+
+    if (!isDragging || !dragStart || !dragEnd || !calendarRef.current) {
+      setIsDragging(false);
+      setDragStart(null);
+      setDragEnd(null);
+      return;
+    }
+
+    // Calculate selection rectangle
+    const selectionRect = {
+      left: Math.min(dragStart.x, dragEnd.x),
+      right: Math.max(dragStart.x, dragEnd.x),
+      top: Math.min(dragStart.y, dragEnd.y),
+      bottom: Math.max(dragStart.y, dragEnd.y),
+    };
+
+    // Only select if dragged more than 10px
+    if (
+      selectionRect.right - selectionRect.left > 10 ||
+      selectionRect.bottom - selectionRect.top > 10
+    ) {
+      const containerRect = calendarRef.current.getBoundingClientRect();
+      const newSelected = new Set<string>();
+
+      postRefs.current.forEach((element, postId) => {
+        const postRect = element.getBoundingClientRect();
+        const relativeRect = {
+          left: postRect.left - containerRect.left,
+          right: postRect.right - containerRect.left,
+          top: postRect.top - containerRect.top,
+          bottom: postRect.bottom - containerRect.top,
+        };
+
+        // Check if rectangles intersect
+        if (
+          relativeRect.left < selectionRect.right &&
+          relativeRect.right > selectionRect.left &&
+          relativeRect.top < selectionRect.bottom &&
+          relativeRect.bottom > selectionRect.top
+        ) {
+          newSelected.add(postId);
+        }
+      });
+
+      if (newSelected.size > 0) {
+        // Group selected posts by day to check if all visible posts in a day are selected
+        const postsByDay = new Map<string, string[]>();
+        scheduledPosts.forEach((post) => {
+          const dayKey = post.scheduledDate.toDateString();
+          if (!postsByDay.has(dayKey)) {
+            postsByDay.set(dayKey, []);
+          }
+          postsByDay.get(dayKey)!.push(post.id);
+        });
+
+        // For each day, if all visible posts (first 2) are selected, select all posts for that day
+        const expandedSelection = new Set(newSelected);
+        postsByDay.forEach((postIds) => {
+          const visiblePosts = postIds.slice(0, 2);
+          const allVisibleSelected = visiblePosts.every((id) =>
+            newSelected.has(id)
+          );
+          if (allVisibleSelected && visiblePosts.length > 0) {
+            // Select all posts for this day
+            postIds.forEach((id) => expandedSelection.add(id));
+          }
+        });
+
+        setSelectedPostIds((prev) => {
+          const next = new Set(prev);
+          expandedSelection.forEach((id) => next.add(id));
+          return next;
+        });
+      } else {
+        setSelectedPostIds(new Set());
+      }
+    }
+
+    setIsDragging(false);
+    setDragStart(null);
+    setDragEnd(null);
+  }, [isDragging, dragStart, dragEnd, scheduledPosts]);
+
+  // Global mouse up listener
+  useEffect(() => {
+    const handleGlobalMouseUp = () => {
+      if (isDragging) {
+        handleMouseUp();
+      }
+    };
+    window.addEventListener("mouseup", handleGlobalMouseUp);
+    return () => window.removeEventListener("mouseup", handleGlobalMouseUp);
+  }, [isDragging, handleMouseUp]);
+
+  const handleRegeneratePost = async (post: ScheduledPost) => {
+    setScheduledPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id
+          ? {
+              ...p,
+              status: "generating" as const,
+              title: "Regenerating...",
+              content: "",
+            }
+          : p
+      )
+    );
+    setPostEditDialogOpen(false);
+
+    try {
+      const response = await fetch("/api/posts/generate/scheduled", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          posts: [
+            {
+              categoryId: post.categoryId,
+              categoryName: post.categoryName,
+              scheduledDate: post.scheduledDate.toISOString(),
+            },
+          ],
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to regenerate");
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("No response stream");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+
+              if (data.type === "progress" && data.post) {
+                const newTitle = data.post.title;
+                const newContent = data.post.content;
+
+                setScheduledPosts((prev) =>
+                  prev.map((p) =>
+                    p.id === post.id
+                      ? {
+                          ...p,
+                          status: "generated" as const,
+                          title: newTitle,
+                          content: newContent,
+                        }
+                      : p
+                  )
+                );
+                setSelectedPost((prev) =>
+                  prev?.id === post.id
+                    ? {
+                        ...prev,
+                        status: "generated",
+                        title: newTitle,
+                        content: newContent,
+                      }
+                    : prev
+                );
+                toast.success("Post regenerated!");
+              }
+            } catch (e) {
+              console.error("Failed to parse SSE:", e);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Regeneration failed:", error);
+      toast.error("Failed to regenerate post");
+
+      setScheduledPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id
+            ? {
+                ...p,
+                status: "generated" as const,
+                title: "Regeneration failed",
+              }
+            : p
+        )
+      );
+    }
+  };
+
+  const handleGenerateImage = async (post: ScheduledPost) => {
+    toast.info(`Generating image for "${post.title}"...`);
+
+    try {
+      const response = await fetch("/api/posts/generate/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postContent: post.content,
+          prompt: "Modern, clean social media graphic",
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to generate image");
+
+      const { imageUrl } = await response.json();
+
+      if (imageUrl) {
+        const supabase = createClient();
+        await supabase
+          .from("generated_posts")
+          .update({ image_url: imageUrl })
+          .eq("id", post.id);
+
+        setScheduledPosts((prev) =>
+          prev.map((p) => (p.id === post.id ? { ...p, imageUrl } : p))
+        );
+        setSelectedPost((prev) =>
+          prev?.id === post.id ? { ...prev, imageUrl } : prev
+        );
+        toast.success("Image generated!");
+      } else {
+        throw new Error("No image returned");
+      }
+    } catch (error) {
+      console.error("Image generation failed:", error);
+      toast.error("Failed to generate image");
+    }
+  };
+
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="p-6 h-full flex flex-col">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4">
         <div>
-          <h1 className="text-2xl font-bold">Categories</h1>
+          <h1 className="text-2xl font-bold">Content Posting</h1>
           <p className="text-muted-foreground">
-            Organize your content with categories
+            Plan and schedule your content
           </p>
         </div>
-        <Button onClick={openCreateDialog}>
-          <Plus className="h-4 w-4 mr-2" />
-          Create Category
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setDrawerOpen(true)}>
+            <Tag className="h-4 w-4 mr-2" />
+            Categories
+          </Button>
+          <Button onClick={() => setScheduleDialogOpen(true)}>
+            <CalendarPlus className="h-4 w-4 mr-2" />
+            Schedule Posts
+          </Button>
+        </div>
       </div>
 
-      {categories.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <Tag className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <p className="text-lg font-medium">No categories yet</p>
-            <p className="text-muted-foreground mb-4">
-              Create your first category to organize content
-            </p>
-            <Button onClick={openCreateDialog}>
-              <Plus className="h-4 w-4 mr-2" />
-              Create Category
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {categories.map((category) => (
-            <Card
-              key={category.id}
-              className="cursor-pointer hover:bg-primary/2 transition-colors"
-              onClick={() => openEditDialog(category)}
-            >
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between">
-                  <CardTitle className="text-lg">{category.name}</CardTitle>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={(e) => {
+      {/* Calendar */}
+      <div
+        ref={calendarRef}
+        className="flex-1 min-h-0 relative select-none"
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+      >
+        <CalendarProvider className="h-full" startDay={1}>
+          <div className="p-3 flex items-center justify-between">
+            <CalendarDatePagination />
+            {selectedPostIds.size > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">
+                  {selectedPostIds.size} selected
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearSelection}
+                >
+                  Clear
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete Posts
+                </Button>
+              </div>
+            )}
+          </div>
+          <CalendarHeader />
+          <CalendarBody
+            items={scheduledPosts}
+            getItemDate={(post) => post.scheduledDate}
+            onDayDrop={handlePostDrop}
+            renderItems={(posts) => (
+              <div className="flex flex-col gap-1">
+                {posts.slice(0, 2).map((post) => (
+                  <div
+                    key={post.id}
+                    draggable
+                    onMouseDown={(e) => {
                       e.stopPropagation();
-                      openDeleteDialog(category);
                     }}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", post.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setIsDraggingPost(true);
+                    }}
+                    onDragEnd={() => {
+                      setIsDraggingPost(false);
+                    }}
+                    ref={(el) => {
+                      if (el) postRefs.current.set(post.id, el);
+                      else postRefs.current.delete(post.id);
+                    }}
+                    onClick={(e) => {
+                      if (isDragging) return;
+                      if (e.shiftKey || selectedPostIds.size > 0) {
+                        handleTogglePostSelection(post.id);
+                      } else {
+                        handlePostClick(post);
+                      }
+                    }}
+                    className={`cursor-pointer active:cursor-grabbing ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
                   >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-                {category.description && (
-                  <CardDescription className="line-clamp-2">
-                    {category.description}
-                  </CardDescription>
-                )}
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-1">
-                  {category.category_keywords
-                    .filter((ck) => ck.keyword)
-                    .slice(0, 5)
-                    .map((ck) => (
-                      <Badge
-                        key={ck.id}
-                        variant="secondary"
-                        className="text-xs"
+                    <CalendarItem
+                      className="rounded px-2 py-1 text-xs"
+                      style={{
+                        backgroundColor: lightenColor(
+                          post.categoryColor ||
+                            (post.status === "generating"
+                              ? "#f59e0b"
+                              : "#10b981"),
+                          0.85
+                        ),
+                        color: darkenColor(
+                          post.categoryColor ||
+                            (post.status === "generating"
+                              ? "#f59e0b"
+                              : "#10b981"),
+                          0.3
+                        ),
+                      }}
+                    >
+                      <span className="truncate font-medium">
+                        {post.status === "generating"
+                          ? "Generating..."
+                          : post.title}
+                      </span>
+                    </CalendarItem>
+                  </div>
+                ))}
+                {posts.length > 2 && (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {ck.keyword!.keyword}
-                      </Badge>
-                    ))}
-                  {category.category_keywords.filter((ck) => ck.keyword)
-                    .length > 5 && (
-                    <Badge variant="outline" className="text-xs">
-                      +
-                      {category.category_keywords.filter((ck) => ck.keyword)
-                        .length - 5}{" "}
-                      more
-                    </Badge>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                        +{posts.length - 2} more
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-64 p-2">
+                      <div className="font-medium text-sm mb-2">
+                        {posts[0]?.scheduledDate.toLocaleDateString("en-US", {
+                          weekday: "short",
+                          day: "numeric",
+                        })}
+                      </div>
+                      <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
+                        {posts.map((post) => (
+                          <div
+                            key={post.id}
+                            draggable
+                            onMouseDown={(e) => {
+                              e.stopPropagation();
+                            }}
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("text/plain", post.id);
+                              e.dataTransfer.effectAllowed = "move";
+                              setIsDraggingPost(true);
+                            }}
+                            onDragEnd={() => {
+                              setIsDraggingPost(false);
+                            }}
+                            className="rounded px-2 py-1.5 text-xs cursor-pointer active:cursor-grabbing hover:opacity-80"
+                            style={{
+                              backgroundColor: lightenColor(
+                                post.categoryColor ||
+                                  (post.status === "generating"
+                                    ? "#f59e0b"
+                                    : "#10b981"),
+                                0.85
+                              ),
+                              color: darkenColor(
+                                post.categoryColor ||
+                                  (post.status === "generating"
+                                    ? "#f59e0b"
+                                    : "#10b981"),
+                                0.3
+                              ),
+                            }}
+                            onClick={() => handlePostClick(post)}
+                          >
+                            <span className="font-medium truncate block">
+                              {post.status === "generating"
+                                ? "Generating..."
+                                : post.title}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </div>
+            )}
+          />
+        </CalendarProvider>
+
+        {/* Selection rectangle overlay */}
+        {isDragging && dragStart && dragEnd && (
+          <div
+            className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
+            style={{
+              left: Math.min(dragStart.x, dragEnd.x),
+              top: Math.min(dragStart.y, dragEnd.y),
+              width: Math.abs(dragEnd.x - dragStart.x),
+              height: Math.abs(dragEnd.y - dragStart.y),
+            }}
+          />
+        )}
+      </div>
+
+      {/* Categories Drawer */}
+      <CategoriesDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        categories={categories}
+        onCategoryClick={(category) => {
+          openEditDialog(category);
+          setDrawerOpen(false);
+        }}
+        onAddCategory={() => {
+          openCreateDialog();
+          setDrawerOpen(false);
+        }}
+        onDeleteCategory={(category) => {
+          openDeleteDialog(category);
+        }}
+      />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg">
@@ -370,6 +1124,25 @@ export function CategoriesPageClient({
                 This description will be included in AI prompts when generating
                 posts.
               </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Color</Label>
+              <div className="flex gap-2">
+                {PRESET_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
+                      color === c
+                        ? "border-foreground scale-110"
+                        : "border-transparent"
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -447,6 +1220,51 @@ export function CategoriesPageClient({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Schedule Posts Dialog */}
+      <SchedulePostsDialog
+        open={scheduleDialogOpen}
+        onOpenChange={setScheduleDialogOpen}
+        categories={categories}
+        dailyPostsGoal={dailyPostsGoal}
+        onSchedule={handleSchedulePosts}
+      />
+
+      {/* Post Edit Dialog */}
+      <PostEditDialog
+        open={postEditDialogOpen}
+        onOpenChange={setPostEditDialogOpen}
+        post={selectedPost}
+        onSave={handleSavePost}
+        onRegenerate={handleRegeneratePost}
+        onGenerateImage={handleGenerateImage}
+        onDelete={handleDeletePost}
+      />
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete {selectedPostIds.size} Posts
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete {selectedPostIds.size} post
+              {selectedPostIds.size > 1 ? "s" : ""}? This action cannot be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkDelete}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

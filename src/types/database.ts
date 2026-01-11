@@ -11,6 +11,7 @@ export type Database = {
     Tables: {
       categories: {
         Row: {
+          color: string | null;
           created_at: string | null;
           description: string | null;
           id: string;
@@ -19,6 +20,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          color?: string | null;
           created_at?: string | null;
           description?: string | null;
           id?: string;
@@ -27,6 +29,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          color?: string | null;
           created_at?: string | null;
           description?: string | null;
           id?: string;
@@ -122,7 +125,7 @@ export type Database = {
         Row: {
           content: string;
           created_at: string | null;
-          generation_id: string;
+          generation_id: string | null;
           id: string;
           image_url: string | null;
           published_at: string | null;
@@ -132,11 +135,13 @@ export type Database = {
           twitter_post_id: string | null;
           updated_at: string | null;
           user_id: string;
+          scheduled_date: string | null;
+          category_id: string | null;
         };
         Insert: {
           content: string;
           created_at?: string | null;
-          generation_id: string;
+          generation_id?: string | null;
           id?: string;
           image_url?: string | null;
           published_at?: string | null;
@@ -146,11 +151,13 @@ export type Database = {
           twitter_post_id?: string | null;
           updated_at?: string | null;
           user_id: string;
+          scheduled_date?: string | null;
+          category_id?: string | null;
         };
         Update: {
           content?: string;
           created_at?: string | null;
-          generation_id?: string;
+          generation_id?: string | null;
           id?: string;
           image_url?: string | null;
           published_at?: string | null;
@@ -160,6 +167,8 @@ export type Database = {
           twitter_post_id?: string | null;
           updated_at?: string | null;
           user_id?: string;
+          scheduled_date?: string | null;
+          category_id?: string | null;
         };
         Relationships: [
           {

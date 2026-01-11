@@ -20,10 +20,95 @@ export default async function CategoriesPage() {
     .eq("user_id", user.id)
     .order("keyword", { ascending: true });
 
+  // Get user settings for daily posts goal
+  const { data: settings } = await supabase
+    .from("user_settings")
+    .select("daily_posts_goal")
+    .eq("user_id", user.id)
+    .single();
+
+  // Get scheduled posts with their categories
+  // Note: scheduled_date and category_id columns need migration to be added
+  let initialScheduledPosts: {
+    id: string;
+    title: string;
+    content: string;
+    categoryId: string;
+    categoryName: string;
+    scheduledDate: Date;
+    status: "generating" | "generated" | "published";
+  }[] = [];
+
+  try {
+    const { data: scheduledPosts } = await supabase
+      .from("generated_posts")
+      .select(
+        `
+        id,
+        title,
+        content,
+        status,
+        scheduled_date,
+        category_id,
+        image_url,
+        categories (name, color)
+      `
+      )
+      .eq("user_id", user.id)
+      .not("scheduled_date", "is", null)
+      .order("scheduled_date", { ascending: true });
+
+    // Transform posts for the client component
+    initialScheduledPosts = ((scheduledPosts as unknown[]) || []).map(
+      (post: unknown) => {
+        const p = post as {
+          id: string;
+          title: string;
+          content: string;
+          status: string;
+          scheduled_date: string;
+          category_id: string;
+          image_url: string | null;
+          categories: { name: string; color: string | null } | null;
+        };
+        // Posts with empty title are still being generated
+        const isGenerating = !p.title || p.title === "";
+        return {
+          id: p.id,
+          title: isGenerating ? "Generating..." : p.title,
+          content: p.content,
+          categoryId: p.category_id || "",
+          categoryName: p.categories?.name || "Unknown",
+          categoryColor: p.categories?.color || null,
+          imageUrl: p.image_url || null,
+          scheduledDate: new Date(p.scheduled_date),
+          status: isGenerating ? "generating" : "generated",
+        } as {
+          id: string;
+          title: string;
+          content: string;
+          categoryId: string;
+          categoryName: string;
+          categoryColor: string | null;
+          imageUrl: string | null;
+          scheduledDate: Date;
+          status: "generating" | "generated" | "published";
+        };
+      }
+    );
+  } catch (e) {
+    console.error(
+      "Failed to fetch scheduled posts (migration may be needed):",
+      e
+    );
+  }
+
   return (
     <CategoriesPageClient
       initialCategories={categories}
       globalKeywords={keywords || []}
+      dailyPostsGoal={settings?.daily_posts_goal || 2}
+      initialScheduledPosts={initialScheduledPosts}
     />
   );
 }
