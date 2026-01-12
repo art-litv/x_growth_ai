@@ -21,6 +21,7 @@ import {
   Trash2,
   List,
   CalendarDays,
+  CalendarX2,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -161,8 +162,9 @@ function ListView({
   if (sortedDays.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
+        <CalendarX2 className="h-16 w-16 mb-4 opacity-50" />
         <p className="text-lg font-medium">No posts found</p>
-        <p className="text-sm">
+        <p className="text-sm pt-2">
           There are no posts scheduled for this time period.
         </p>
       </div>
