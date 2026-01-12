@@ -236,15 +236,16 @@ function ListView({
                           : post.title}
                       </span>
                     </div>
-                    <button
-                      className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 transition-opacity"
+                    <Button
                       onClick={(e) => {
                         e.stopPropagation();
                         setPostToDelete(post);
                       }}
+                      size="icon"
+                      variant="outline"
                     >
                       <Trash2 className="h-4 w-4" />
-                    </button>
+                    </Button>
                   </div>
                   {post.content && post.status !== "generating" && (
                     <p className="text-sm mt-1 line-clamp-2 opacity-80">
