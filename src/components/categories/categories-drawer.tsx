@@ -71,7 +71,7 @@ export function CategoriesDrawer({
       <SheetContent side="right" className="w-full sm:max-w-md p-0">
         <SheetHeader className="p-4 pb-0 pr-12">
           <div className="flex items-center gap-2">
-            <SheetTitle>Categories</SheetTitle>
+            <SheetTitle>Topics</SheetTitle>
             <Button
               size="icon"
               variant="outline"
@@ -86,7 +86,7 @@ export function CategoriesDrawer({
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search categories..."
+              placeholder="Search topics..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9"
@@ -97,7 +97,7 @@ export function CategoriesDrawer({
           <div className="space-y-3">
             {filteredCategories.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
-                {searchQuery ? "No categories found" : "No categories yet"}
+                {searchQuery ? "No topics found" : "No topics yet"}
               </div>
             ) : (
               filteredCategories.map((category) => (
@@ -106,11 +106,19 @@ export function CategoriesDrawer({
                   className="cursor-pointer hover:bg-accent/50 transition-colors"
                   onClick={() => onCategoryClick(category)}
                 >
-                  <CardHeader className="pb-2 pt-3 px-4">
+                  <CardHeader className="pt-1 px-4">
                     <div className="flex items-start justify-between gap-2">
-                      <CardTitle className="text-base">
-                        {category.name}
-                      </CardTitle>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="h-3 w-3 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: category.color || "#6b7280",
+                          }}
+                        />
+                        <CardTitle className="text-base">
+                          {category.name}
+                        </CardTitle>
+                      </div>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -129,7 +137,7 @@ export function CategoriesDrawer({
                       </CardDescription>
                     )}
                   </CardHeader>
-                  <CardContent className="px-4 pb-3 pt-0">
+                  <CardContent className="px-4">
                     <div className="flex flex-wrap gap-1">
                       {category.category_keywords
                         .filter((ck) => ck.keyword)

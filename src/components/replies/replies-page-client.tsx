@@ -279,7 +279,7 @@ export function RepliesPageClient({
       // Mark post as replied
       setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
 
-      // If liked checkbox is checked, record the like
+      // If liked checkbox is checked, record the like and add to liked set
       if (likedPostCheckbox) {
         try {
           await fetch("/api/queue/react", {
@@ -292,11 +292,14 @@ export function RepliesPageClient({
               confirmed: true,
             }),
           });
+          setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
         } catch (error) {
           console.error("Failed to record like:", error);
         }
       }
       toast.success("Reply confirmed!");
+      // Move to next post after confirming reply
+      moveToNext();
     }
     setLikedPostCheckbox(false);
   };

@@ -21,7 +21,18 @@ import {
   Sparkles,
   Download,
   Image,
+  Check,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +61,7 @@ interface PostEditDialogProps {
   onRegenerate: (post: ScheduledPost) => Promise<void>;
   onGenerateImage: (post: ScheduledPost) => Promise<void>;
   onDelete: (post: ScheduledPost) => void;
+  onPublish: (post: ScheduledPost) => Promise<void>;
 }
 
 export function PostEditDialog({
@@ -60,12 +72,14 @@ export function PostEditDialog({
   onRegenerate,
   onGenerateImage,
   onDelete,
+  onPublish,
 }: PostEditDialogProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (post) {
@@ -104,6 +118,8 @@ export function PostEditDialog({
   };
 
   const isGenerating = post.status === "generating";
+  const isPublished = post.status === "published";
+  const isDisabled = isGenerating || isPublished;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -112,7 +128,18 @@ export function PostEditDialog({
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Edit Post</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            Edit Post
+            {isPublished && (
+              <Badge
+                variant="secondary"
+                className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
+              >
+                <Check className="h-3 w-3 mr-1" />
+                Published
+              </Badge>
+            )}
+          </DialogTitle>
           <span className="flex items-center gap-1 text-sm text-muted-foreground">
             <Calendar className="h-3.5 w-3.5" />
             {format(post.scheduledDate, "EEEE, MMMM d, yyyy")}
@@ -142,7 +169,7 @@ export function PostEditDialog({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Post title..."
-              disabled={isGenerating}
+              disabled={isDisabled}
             />
           </div>
 
@@ -155,7 +182,7 @@ export function PostEditDialog({
               onChange={(e) => setContent(e.target.value)}
               placeholder="Write your post content..."
               rows={8}
-              disabled={isGenerating}
+              disabled={isDisabled}
               className="resize-none max-h-[240px] overflow-y-auto"
             />
             <p className="text-xs text-muted-foreground text-right">
@@ -180,46 +207,70 @@ export function PostEditDialog({
             </div>
 
             <div className="flex items-center gap-2">
-              {post.imageUrl && (
+              {post.imageUrl && !isPublished && (
                 <Button
                   variant="outline"
                   size="icon"
                   onClick={() => setImageDialogOpen(true)}
                   title="View generated image"
+                  disabled={isDisabled}
                 >
                   <Image className="h-4 w-4" />
                 </Button>
               )}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    disabled={
-                      isRegenerating || isGeneratingImage || isGenerating
-                    }
-                  >
-                    {isRegenerating || isGeneratingImage ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-4 w-4" />
-                    )}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem onClick={handleRegenerate}>
-                    <RefreshCw className="h-4 w-4 mr-2" />
-                    Regenerate
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleGenerateImage}>
-                    <ImagePlus className="h-4 w-4 mr-2" />
-                    Generate Image
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Button onClick={handleSave} disabled={isGenerating}>
-                Save Changes
-              </Button>
+              {!isPublished && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      disabled={
+                        isDisabled || isRegenerating || isGeneratingImage
+                      }
+                    >
+                      {isRegenerating || isGeneratingImage ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuItem onClick={handleRegenerate}>
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                      Regenerate
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handleGenerateImage}>
+                      <ImagePlus className="h-4 w-4 mr-2" />
+                      Generate Image
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {!isPublished && (
+                <Button
+                  onClick={handleSave}
+                  disabled={isDisabled}
+                  variant="secondary"
+                >
+                  Save
+                </Button>
+              )}
+              {!isPublished && (
+                <Button
+                  onClick={() => {
+                    const tweetText = encodeURIComponent(content);
+                    window.open(
+                      `https://twitter.com/intent/tweet?text=${tweetText}`,
+                      "_blank"
+                    );
+                    setPublishConfirmOpen(true);
+                  }}
+                  disabled={isGenerating || !content}
+                >
+                  Publish
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -268,6 +319,33 @@ export function PostEditDialog({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Publish Confirmation Dialog */}
+      <AlertDialog
+        open={publishConfirmOpen}
+        onOpenChange={setPublishConfirmOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Did you publish the post?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Confirm if you successfully published this post on Twitter/X.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>No, not yet</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                await onPublish(post);
+                setPublishConfirmOpen(false);
+                onOpenChange(false);
+              }}
+            >
+              Yes, I published it
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

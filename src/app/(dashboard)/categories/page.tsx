@@ -71,8 +71,14 @@ export default async function CategoriesPage() {
           image_url: string | null;
           categories: { name: string; color: string | null } | null;
         };
-        // Posts with empty title are still being generated
+        // Posts with empty title are still being generating
         const isGenerating = !p.title || p.title === "";
+        // Use actual status from DB, but override to "generating" if title is empty
+        const status = isGenerating
+          ? "generating"
+          : p.status === "published"
+            ? "published"
+            : "generated";
         return {
           id: p.id,
           title: isGenerating ? "Generating..." : p.title,
@@ -82,7 +88,7 @@ export default async function CategoriesPage() {
           categoryColor: p.categories?.color || null,
           imageUrl: p.image_url || null,
           scheduledDate: new Date(p.scheduled_date),
-          status: isGenerating ? "generating" : "generated",
+          status,
         } as {
           id: string;
           title: string;

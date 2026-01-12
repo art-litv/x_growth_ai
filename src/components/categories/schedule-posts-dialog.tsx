@@ -103,6 +103,7 @@ export function SchedulePostsDialog({
   useEffect(() => {
     if (selectedCategories.length > 0) {
       const percentages = calculateDistribution(selectedCategories.length);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedCategories((prev) =>
         prev.map((c, i) => ({
           ...c,
@@ -127,6 +128,18 @@ export function SchedulePostsDialog({
             percentage: percentages[i],
           }));
         } else {
+          // If only 1 post allowed, switch to the new category (radio behavior)
+          if (maxCategories === 1) {
+            return [
+              {
+                categoryId: category.id,
+                categoryName: category.name,
+                percentage: 100,
+                color: category.color || COLORS[0],
+              },
+            ];
+          }
+
           // Add category if under limit
           if (prev.length >= maxCategories) {
             toast.error(
@@ -210,9 +223,9 @@ export function SchedulePostsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="w-[72rem] !max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Schedule Posts</DialogTitle>
+          <DialogTitle>Schedule posts</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-5">
@@ -253,9 +266,6 @@ export function SchedulePostsDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Categories</Label>
-              <span className="text-xs text-muted-foreground">
-                {selectedCategories.length} / {maxCategories} selected
-              </span>
             </div>
 
             {categories.length === 0 ? (
@@ -285,14 +295,16 @@ export function SchedulePostsDialog({
           </div>
 
           {/* Distribution Slider */}
-          <div className="space-y-2">
-            <Label>Distribution</Label>
-            <MultiRangeSlider
-              categories={selectedCategories}
-              onChange={handleDistributionChange}
-              totalPosts={totalPosts}
-            />
-          </div>
+          {selectedCategories.length ? (
+            <div className="space-y-2">
+              <Label>Distribution</Label>
+              <MultiRangeSlider
+                categories={selectedCategories}
+                onChange={handleDistributionChange}
+                totalPosts={totalPosts}
+              />
+            </div>
+          ) : null}
 
           {/* Posts breakdown */}
           {selectedCategories.length > 0 && (
@@ -324,7 +336,7 @@ export function SchedulePostsDialog({
               onClick={handleSubmit}
               disabled={selectedCategories.length === 0}
             >
-              Schedule {totalPosts} Posts
+              Schedule {totalPosts} posts
             </Button>
           </div>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
+import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, X, Tag, CalendarPlus, Trash2 } from "lucide-react";
+import { Loader2, X, Layers, CalendarPlus, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +33,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { CategoriesDrawer } from "./categories-drawer";
 import { SchedulePostsDialog } from "./schedule-posts-dialog";
+import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
 import { type CategoryDistribution } from "./multi-range-slider";
 import {
@@ -112,6 +114,8 @@ export function CategoriesPageClient({
   dailyPostsGoal = 2,
   initialScheduledPosts = [],
 }: CategoriesPageClientProps) {
+  const { resolvedTheme } = useTheme();
+  const isDarkMode = resolvedTheme === "dark";
   const [categories, setCategories] = useState(initialCategories);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -122,6 +126,8 @@ export function CategoriesPageClient({
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
+  const [singlePostDialogOpen, setSinglePostDialogOpen] = useState(false);
+  const [singlePostDate, setSinglePostDate] = useState<Date>(new Date());
   const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>(
     initialScheduledPosts
   );
@@ -501,6 +507,57 @@ export function CategoriesPageClient({
     }
   };
 
+  const handleScheduleSinglePost = async (params: {
+    date: Date;
+    categoryId: string;
+    categoryName: string;
+    categoryColor: string;
+  }) => {
+    const postToCreate: ScheduledPost = {
+      id: `scheduled-${Date.now()}`,
+      title: "Generating...",
+      content: "",
+      categoryId: params.categoryId,
+      categoryName: params.categoryName,
+      categoryColor: params.categoryColor,
+      scheduledDate: params.date,
+      status: "generating",
+    };
+
+    try {
+      const scheduleResponse = await fetch("/api/posts/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          posts: [
+            {
+              categoryId: params.categoryId,
+              categoryName: params.categoryName,
+              scheduledDate: params.date.toISOString(),
+            },
+          ],
+        }),
+      });
+
+      if (!scheduleResponse.ok) {
+        throw new Error("Failed to save post");
+      }
+
+      const { posts: savedPosts } = await scheduleResponse.json();
+
+      const postWithId = {
+        ...postToCreate,
+        id: savedPosts[0]?.id || postToCreate.id,
+      };
+
+      setScheduledPosts((prev) => [...prev, postWithId]);
+      toast.success("Post scheduled");
+    } catch (error) {
+      console.error("Failed to schedule post:", error);
+      toast.error("Failed to schedule post");
+    }
+  };
+
   const handlePostClick = (post: ScheduledPost) => {
     if (post.status === "generating") return;
     setSelectedPost(post);
@@ -874,205 +931,279 @@ export function CategoriesPageClient({
     }
   };
 
+  const handlePublishPost = async (post: ScheduledPost) => {
+    const postId = post.id;
+
+    // Use API to update database and record activity
+    try {
+      const response = await fetch(`/api/posts/${postId}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: post.content,
+          tags: [],
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to publish post");
+      }
+
+      // Update local state AFTER successful API call
+      setScheduledPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId ? { ...p, status: "published" as const } : p
+        )
+      );
+      setSelectedPost((prev) =>
+        prev?.id === postId ? { ...prev, status: "published" as const } : prev
+      );
+
+      toast.success("Post marked as published!");
+    } catch (error) {
+      console.error("Failed to update post status:", error);
+      toast.error("Failed to update post status");
+    }
+  };
+
   return (
     <div className="p-6 h-full flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h1 className="text-2xl font-bold">Content Posting</h1>
-          <p className="text-muted-foreground">
-            Plan and schedule your content
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setDrawerOpen(true)}>
-            <Tag className="h-4 w-4 mr-2" />
-            Categories
-          </Button>
-          <Button onClick={() => setScheduleDialogOpen(true)}>
-            <CalendarPlus className="h-4 w-4 mr-2" />
-            Schedule Posts
-          </Button>
-        </div>
-      </div>
-
       {/* Calendar */}
-      <div
-        ref={calendarRef}
-        className="flex-1 min-h-0 relative select-none"
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-      >
-        <CalendarProvider className="h-full" startDay={1}>
+      <div className="flex-1 min-h-0 flex flex-col">
+        <CalendarProvider className="h-full flex-1" startDay={1}>
           <div className="p-3 flex items-center justify-between">
             <CalendarDatePagination />
-            {selectedPostIds.size > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">
-                  {selectedPostIds.size} selected
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleClearSelection}
-                >
-                  Clear
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setDeleteConfirmOpen(true)}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete Posts
-                </Button>
-              </div>
-            )}
+
+            <div className="flex items-center gap-2">
+              {selectedPostIds.size > 0 && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleClearSelection}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setDeleteConfirmOpen(true)}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Delete {selectedPostIds.size} posts
+                  </Button>
+                </div>
+              )}
+              <Button variant="outline" onClick={() => setDrawerOpen(true)}>
+                <Layers className="h-4 w-4 mr-2" />
+                Topics
+              </Button>
+              <Button onClick={() => setScheduleDialogOpen(true)}>
+                <CalendarPlus className="h-4 w-4 mr-2" />
+                Schedule Posts
+              </Button>
+            </div>
           </div>
           <CalendarHeader />
-          <CalendarBody
-            items={scheduledPosts}
-            getItemDate={(post) => post.scheduledDate}
-            onDayDrop={handlePostDrop}
-            renderItems={(posts) => (
-              <div className="flex flex-col gap-1">
-                {posts.slice(0, 2).map((post) => (
-                  <div
-                    key={post.id}
-                    draggable
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                    }}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", post.id);
-                      e.dataTransfer.effectAllowed = "move";
-                      setIsDraggingPost(true);
-                    }}
-                    onDragEnd={() => {
-                      setIsDraggingPost(false);
-                    }}
-                    ref={(el) => {
-                      if (el) postRefs.current.set(post.id, el);
-                      else postRefs.current.delete(post.id);
-                    }}
-                    onClick={(e) => {
-                      if (isDragging) return;
-                      if (e.shiftKey || selectedPostIds.size > 0) {
-                        handleTogglePostSelection(post.id);
-                      } else {
-                        handlePostClick(post);
-                      }
-                    }}
-                    className={`cursor-pointer active:cursor-grabbing ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
-                  >
-                    <CalendarItem
-                      className="rounded px-2 py-1 text-xs"
-                      style={{
-                        backgroundColor: lightenColor(
-                          post.categoryColor ||
-                            (post.status === "generating"
-                              ? "#f59e0b"
-                              : "#10b981"),
-                          0.85
-                        ),
-                        color: darkenColor(
-                          post.categoryColor ||
-                            (post.status === "generating"
-                              ? "#f59e0b"
-                              : "#10b981"),
-                          0.3
-                        ),
+          <div
+            ref={calendarRef}
+            className="flex-1 min-h-0 relative select-none flex flex-col"
+            onMouseDown={handleMouseDown}
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+          >
+            <CalendarBody
+              items={scheduledPosts}
+              getItemDate={(post) => post.scheduledDate}
+              onDayDrop={handlePostDrop}
+              onDayClick={(date) => {
+                setSinglePostDate(date);
+                setSinglePostDialogOpen(true);
+              }}
+              renderItems={(posts) => (
+                <div className="flex flex-col gap-1">
+                  {posts.slice(0, 2).map((post) => (
+                    <div
+                      key={post.id}
+                      draggable={post.status !== "published"}
+                      onMouseDown={(e) => {
+                        e.stopPropagation();
                       }}
+                      onDragStart={(e) => {
+                        if (post.status === "published") {
+                          e.preventDefault();
+                          return;
+                        }
+                        e.dataTransfer.setData("text/plain", post.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        setIsDraggingPost(true);
+                      }}
+                      onDragEnd={() => {
+                        setIsDraggingPost(false);
+                      }}
+                      ref={(el) => {
+                        if (el) postRefs.current.set(post.id, el);
+                        else postRefs.current.delete(post.id);
+                      }}
+                      onClick={(e) => {
+                        if (isDragging) return;
+                        if (e.shiftKey || selectedPostIds.size > 0) {
+                          handleTogglePostSelection(post.id);
+                        } else {
+                          handlePostClick(post);
+                        }
+                      }}
+                      className={`cursor-pointer ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
                     >
-                      <span className="truncate font-medium">
-                        {post.status === "generating"
-                          ? "Generating..."
-                          : post.title}
-                      </span>
-                    </CalendarItem>
-                  </div>
-                ))}
-                {posts.length > 2 && (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <button
-                        className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        +{posts.length - 2} more
-                      </button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-64 p-2">
-                      <div className="font-medium text-sm mb-2">
-                        {posts[0]?.scheduledDate.toLocaleDateString("en-US", {
-                          weekday: "short",
-                          day: "numeric",
-                        })}
-                      </div>
-                      <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
-                        {posts.map((post) => (
-                          <div
-                            key={post.id}
-                            draggable
-                            onMouseDown={(e) => {
-                              e.stopPropagation();
-                            }}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData("text/plain", post.id);
-                              e.dataTransfer.effectAllowed = "move";
-                              setIsDraggingPost(true);
-                            }}
-                            onDragEnd={() => {
-                              setIsDraggingPost(false);
-                            }}
-                            className="rounded px-2 py-1.5 text-xs cursor-pointer active:cursor-grabbing hover:opacity-80"
-                            style={{
-                              backgroundColor: lightenColor(
+                      <CalendarItem
+                        className={`rounded px-2 py-1 text-xs ${post.status === "published" ? "opacity-60" : ""}`}
+                        style={{
+                          backgroundColor: isDarkMode
+                            ? darkenColor(
+                                post.categoryColor ||
+                                  (post.status === "generating"
+                                    ? "#f59e0b"
+                                    : "#10b981"),
+                                0.3
+                              )
+                            : lightenColor(
                                 post.categoryColor ||
                                   (post.status === "generating"
                                     ? "#f59e0b"
                                     : "#10b981"),
                                 0.85
                               ),
-                              color: darkenColor(
+                          color: isDarkMode
+                            ? lightenColor(
+                                post.categoryColor ||
+                                  (post.status === "generating"
+                                    ? "#f59e0b"
+                                    : "#10b981"),
+                                0.85
+                              )
+                            : darkenColor(
                                 post.categoryColor ||
                                   (post.status === "generating"
                                     ? "#f59e0b"
                                     : "#10b981"),
                                 0.3
                               ),
-                            }}
-                            onClick={() => handlePostClick(post)}
-                          >
-                            <span className="font-medium truncate block">
-                              {post.status === "generating"
-                                ? "Generating..."
-                                : post.title}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                )}
-              </div>
+                        }}
+                      >
+                        {post.status === "published" && (
+                          <span className="text-green-600">✓</span>
+                        )}
+                        <span className="truncate font-medium">
+                          {post.status === "generating"
+                            ? "Generating..."
+                            : post.title}
+                        </span>
+                      </CalendarItem>
+                    </div>
+                  ))}
+                  {posts.length > 2 && (
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          +{posts.length - 2} more
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-64 p-2">
+                        <div className="font-medium text-sm mb-2">
+                          {posts[0]?.scheduledDate.toLocaleDateString("en-US", {
+                            weekday: "short",
+                            day: "numeric",
+                          })}
+                        </div>
+                        <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
+                          {posts.map((post) => (
+                            <div
+                              key={post.id}
+                              draggable={post.status !== "published"}
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                              }}
+                              onDragStart={(e) => {
+                                if (post.status === "published") {
+                                  e.preventDefault();
+                                  return;
+                                }
+                                e.dataTransfer.setData("text/plain", post.id);
+                                e.dataTransfer.effectAllowed = "move";
+                                setIsDraggingPost(true);
+                              }}
+                              onDragEnd={() => {
+                                setIsDraggingPost(false);
+                              }}
+                              className={`rounded px-2 py-1.5 text-xs cursor-pointer hover:opacity-80 ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${post.status === "published" ? "opacity-60" : ""}`}
+                              style={{
+                                backgroundColor: isDarkMode
+                                  ? darkenColor(
+                                      post.categoryColor ||
+                                        (post.status === "generating"
+                                          ? "#f59e0b"
+                                          : "#10b981"),
+                                      0.3
+                                    )
+                                  : lightenColor(
+                                      post.categoryColor ||
+                                        (post.status === "generating"
+                                          ? "#f59e0b"
+                                          : "#10b981"),
+                                      0.85
+                                    ),
+                                color: isDarkMode
+                                  ? lightenColor(
+                                      post.categoryColor ||
+                                        (post.status === "generating"
+                                          ? "#f59e0b"
+                                          : "#10b981"),
+                                      0.85
+                                    )
+                                  : darkenColor(
+                                      post.categoryColor ||
+                                        (post.status === "generating"
+                                          ? "#f59e0b"
+                                          : "#10b981"),
+                                      0.3
+                                    ),
+                              }}
+                              onClick={() => handlePostClick(post)}
+                            >
+                              {post.status === "published" && (
+                                <span className="text-green-600">✓ </span>
+                              )}
+                              <span className="font-medium truncate block">
+                                {post.status === "generating"
+                                  ? "Generating..."
+                                  : post.title}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </div>
+              )}
+            />
+            {/* Selection rectangle overlay */}
+            {isDragging && dragStart && dragEnd && (
+              <div
+                className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
+                style={{
+                  left: Math.min(dragStart.x, dragEnd.x),
+                  top: Math.min(dragStart.y, dragEnd.y),
+                  width: Math.abs(dragEnd.x - dragStart.x),
+                  height: Math.abs(dragEnd.y - dragStart.y),
+                }}
+              />
             )}
-          />
+          </div>
         </CalendarProvider>
-
-        {/* Selection rectangle overlay */}
-        {isDragging && dragStart && dragEnd && (
-          <div
-            className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
-            style={{
-              left: Math.min(dragStart.x, dragEnd.x),
-              top: Math.min(dragStart.y, dragEnd.y),
-              width: Math.abs(dragEnd.x - dragStart.x),
-              height: Math.abs(dragEnd.y - dragStart.y),
-            }}
-          />
-        )}
       </div>
 
       {/* Categories Drawer */}
@@ -1097,7 +1228,7 @@ export function CategoriesPageClient({
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editingCategory ? "Edit Category" : "Create Category"}
+              {editingCategory ? "Edit Topic" : "Create Topic"}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
@@ -1117,7 +1248,7 @@ export function CategoriesPageClient({
                 id="description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what this category is about. This will be used in AI prompts for post generation."
+                placeholder="Describe what this topic is about. This will be used in AI prompts for post generation."
                 rows={3}
               />
               <p className="text-xs text-muted-foreground">
@@ -1188,7 +1319,7 @@ export function CategoriesPageClient({
                 {isCreating && (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 )}
-                {editingCategory ? "Save Changes" : "Create Category"}
+                {editingCategory ? "Save" : "Create post"}
               </Button>
             </div>
           </div>
@@ -1230,6 +1361,15 @@ export function CategoriesPageClient({
         onSchedule={handleSchedulePosts}
       />
 
+      {/* Schedule Single Post Dialog */}
+      <ScheduleSinglePostDialog
+        open={singlePostDialogOpen}
+        onOpenChange={setSinglePostDialogOpen}
+        categories={categories}
+        date={singlePostDate}
+        onSchedule={handleScheduleSinglePost}
+      />
+
       {/* Post Edit Dialog */}
       <PostEditDialog
         open={postEditDialogOpen}
@@ -1239,6 +1379,7 @@ export function CategoriesPageClient({
         onRegenerate={handleRegeneratePost}
         onGenerateImage={handleGenerateImage}
         onDelete={handleDeletePost}
+        onPublish={handlePublishPost}
       />
 
       {/* Bulk Delete Confirmation Dialog */}

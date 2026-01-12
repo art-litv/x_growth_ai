@@ -117,13 +117,7 @@ export function MultiRangeSlider({
   }, [isDragging, handleMouseMove, handleMouseUp]);
 
   if (categories.length === 0) {
-    return (
-      <div className={cn("h-10 bg-muted rounded-md", className)}>
-        <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-          Select categories to see distribution
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (categories.length === 1) {

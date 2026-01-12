@@ -1,12 +1,19 @@
 "use client";
 
-import { getDay, getDaysInMonth, isSameDay } from "date-fns";
+import {
+  getDay,
+  getDaysInMonth,
+  isSameDay,
+  startOfDay,
+  isBefore,
+} from "date-fns";
 import { atom, useAtom } from "jotai";
 import {
   Check,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsUpDown,
+  Plus,
 } from "lucide-react";
 import {
   createContext,
@@ -177,6 +184,7 @@ export type CalendarBodyProps<T> = {
   getItemDate: (item: T) => Date;
   renderItems: (items: T[], day: number, date: Date) => ReactNode;
   onDayDrop?: (day: number, date: Date, dataTransfer: DataTransfer) => void;
+  onDayClick?: (date: Date) => void;
 };
 
 export const CalendarBody = <T,>({
@@ -184,6 +192,7 @@ export const CalendarBody = <T,>({
   getItemDate,
   renderItems,
   onDayDrop,
+  onDayClick,
 }: CalendarBodyProps<T>) => {
   const [month] = useCalendarMonth();
   const [year] = useCalendarYear();
@@ -253,7 +262,7 @@ export const CalendarBody = <T,>({
 
     days.push(
       <div
-        className="relative flex h-full w-full flex-col gap-1 p-2 text-muted-foreground text-sm"
+        className="group relative flex h-full w-full flex-col gap-1 p-2 text-muted-foreground text-sm"
         key={day}
         onDragOver={(e) => {
           e.preventDefault();
@@ -269,6 +278,17 @@ export const CalendarBody = <T,>({
         }}
       >
         {day}
+        {onDayClick && !isBefore(startOfDay(date), startOfDay(new Date())) && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDayClick(date);
+            }}
+            className="absolute top-1 right-1 w-5 h-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/90 cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+          </button>
+        )}
         {renderItems(itemsForDay, day, date)}
       </div>
     );
