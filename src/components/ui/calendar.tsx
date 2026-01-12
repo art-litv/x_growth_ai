@@ -174,7 +174,7 @@ type OutOfBoundsDayProps = {
 };
 
 const OutOfBoundsDay = ({ day }: OutOfBoundsDayProps) => (
-  <div className="relative h-full w-full bg-secondary p-2 text-neutral-400 text-sm">
+  <div className="relative h-full w-full bg-secondary dark:bg-accent p-2 text-neutral-400 text-sm">
     {day}
   </div>
 );

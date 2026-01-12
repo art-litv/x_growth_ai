@@ -752,7 +752,7 @@ export function CategoriesPageClient({
         // For each day, if all visible posts (first 2) are selected, select all posts for that day
         const expandedSelection = new Set(newSelected);
         postsByDay.forEach((postIds) => {
-          const visiblePosts = postIds.slice(0, 2);
+          const visiblePosts = postIds.slice(0, 3);
           const allVisibleSelected = visiblePosts.every((id) =>
             newSelected.has(id)
           );
@@ -1022,7 +1022,7 @@ export function CategoriesPageClient({
               }}
               renderItems={(posts) => (
                 <div className="flex flex-col gap-1">
-                  {posts.slice(0, 2).map((post) => (
+                  {posts.slice(0, 3).map((post) => (
                     <div
                       key={post.id}
                       draggable={post.status !== "published"}
@@ -1101,14 +1101,14 @@ export function CategoriesPageClient({
                       </CalendarItem>
                     </div>
                   ))}
-                  {posts.length > 2 && (
+                  {posts.length > 3 && (
                     <Popover>
                       <PopoverTrigger asChild>
                         <button
                           className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          +{posts.length - 2} more
+                          +{posts.length - 3} more
                         </button>
                       </PopoverTrigger>
                       <PopoverContent align="start" className="w-64 p-2">
