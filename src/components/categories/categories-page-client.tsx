@@ -13,7 +13,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, X, Layers, CalendarPlus, Trash2 } from "lucide-react";
+import {
+  Loader2,
+  X,
+  Layers,
+  CalendarPlus,
+  Trash2,
+  List,
+  CalendarDays,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +50,8 @@ import {
   CalendarHeader,
   CalendarBody,
   CalendarItem,
+  useCalendarMonth,
+  useCalendarYear,
 } from "@/components/ui/calendar";
 import { addDays } from "date-fns";
 
@@ -108,6 +118,179 @@ interface CategoriesPageClientProps {
   initialScheduledPosts?: ScheduledPost[];
 }
 
+// List View Component
+function ListView({
+  posts,
+  onPostClick,
+  onDeletePost,
+  isDarkMode,
+}: {
+  posts: ScheduledPost[];
+  onPostClick: (post: ScheduledPost) => void;
+  onDeletePost: (post: ScheduledPost) => void;
+  isDarkMode: boolean;
+}) {
+  const [month] = useCalendarMonth();
+  const [year] = useCalendarYear();
+  const [postToDelete, setPostToDelete] = useState<ScheduledPost | null>(null);
+
+  // Filter posts for current month
+  const postsInMonth = posts.filter((post) => {
+    const postDate = post.scheduledDate;
+    return postDate.getMonth() === month && postDate.getFullYear() === year;
+  });
+
+  // Group posts by day
+  const postsByDay = postsInMonth.reduce(
+    (acc, post) => {
+      const dateKey = post.scheduledDate.toDateString();
+      if (!acc[dateKey]) {
+        acc[dateKey] = [];
+      }
+      acc[dateKey].push(post);
+      return acc;
+    },
+    {} as Record<string, ScheduledPost[]>
+  );
+
+  // Sort days
+  const sortedDays = Object.keys(postsByDay).sort(
+    (a, b) => new Date(a).getTime() - new Date(b).getTime()
+  );
+
+  if (sortedDays.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground">
+        <p className="text-lg font-medium">No posts found</p>
+        <p className="text-sm">
+          There are no posts scheduled for this time period.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 space-y-6">
+      {sortedDays.map((dateKey) => {
+        const dayPosts = postsByDay[dateKey];
+        const date = new Date(dateKey);
+        return (
+          <div key={dateKey}>
+            <div className="flex items-center gap-3 mb-2">
+              <h3 className="text-sm font-semibold text-muted-foreground bg-background py-1 whitespace-nowrap">
+                {date.toLocaleDateString("en-US", {
+                  weekday: "long",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </h3>
+              <div className="flex-1 h-px bg-border" />
+            </div>
+            <div className="space-y-2">
+              {dayPosts.map((post) => (
+                <div
+                  key={post.id}
+                  className={`rounded-lg px-4 py-3 cursor-pointer hover:opacity-80 transition-opacity ${post.status === "published" ? "opacity-60" : ""}`}
+                  style={{
+                    backgroundColor: isDarkMode
+                      ? darkenColor(
+                          post.categoryColor ||
+                            (post.status === "generating"
+                              ? "#f59e0b"
+                              : "#10b981"),
+                          0.7
+                        )
+                      : lightenColor(
+                          post.categoryColor ||
+                            (post.status === "generating"
+                              ? "#f59e0b"
+                              : "#10b981"),
+                          0.85
+                        ),
+                    color: isDarkMode
+                      ? lightenColor(
+                          post.categoryColor ||
+                            (post.status === "generating"
+                              ? "#f59e0b"
+                              : "#10b981"),
+                          0.7
+                        )
+                      : darkenColor(
+                          post.categoryColor ||
+                            (post.status === "generating"
+                              ? "#f59e0b"
+                              : "#10b981"),
+                          0.3
+                        ),
+                  }}
+                  onClick={() => onPostClick(post)}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                      {post.status === "published" && (
+                        <span className="text-green-600">✓</span>
+                      )}
+                      <span className="font-medium truncate">
+                        {post.status === "generating"
+                          ? "Generating..."
+                          : post.title}
+                      </span>
+                    </div>
+                    <button
+                      className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 opacity-60 hover:opacity-100 transition-opacity"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPostToDelete(post);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {post.content && post.status !== "generating" && (
+                    <p className="text-sm mt-1 line-clamp-2 opacity-80">
+                      {post.content}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog
+        open={!!postToDelete}
+        onOpenChange={(open) => !open && setPostToDelete(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete post</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this post? This action cannot be
+              undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (postToDelete) {
+                  onDeletePost(postToDelete);
+                  setPostToDelete(null);
+                }
+              }}
+              className="bg-destructive dark:bg-destructive/60 hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export function CategoriesPageClient({
   initialCategories,
   globalKeywords,
@@ -137,6 +320,20 @@ export function CategoriesPageClient({
     new Set()
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [isListView, setIsListView] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("calendar-view-mode") === "list";
+    }
+    return false;
+  });
+
+  // Persist view mode preference
+  useEffect(() => {
+    localStorage.setItem(
+      "calendar-view-mode",
+      isListView ? "list" : "calendar"
+    );
+  }, [isListView]);
 
   // Drag selection state
   const [isDragging, setIsDragging] = useState(false);
@@ -972,7 +1169,27 @@ export function CategoriesPageClient({
       <div className="flex-1 min-h-0 flex flex-col">
         <CalendarProvider className="h-full flex-1" startDay={1}>
           <div className="p-3 flex items-center justify-between">
-            <CalendarDatePagination />
+            <div className="flex items-center gap-4">
+              <CalendarDatePagination />
+              <div className="flex items-center border rounded-md">
+                <Button
+                  variant={isListView ? "ghost" : "secondary"}
+                  size="icon"
+                  className="h-8 w-8 rounded-r-none"
+                  onClick={() => setIsListView(false)}
+                >
+                  <CalendarDays className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant={isListView ? "secondary" : "ghost"}
+                  size="icon"
+                  className="h-8 w-8 rounded-l-none"
+                  onClick={() => setIsListView(true)}
+                >
+                  <List className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
 
             <div className="flex items-center gap-2">
               {selectedPostIds.size > 0 && (
@@ -1004,205 +1221,217 @@ export function CategoriesPageClient({
               </Button>
             </div>
           </div>
-          <CalendarHeader />
-          <div
-            ref={calendarRef}
-            className="flex-1 min-h-0 relative select-none flex flex-col"
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-          >
-            <CalendarBody
-              items={scheduledPosts}
-              getItemDate={(post) => post.scheduledDate}
-              onDayDrop={handlePostDrop}
-              onDayClick={(date) => {
-                setSinglePostDate(date);
-                setSinglePostDialogOpen(true);
-              }}
-              renderItems={(posts) => (
-                <div className="flex flex-col gap-1">
-                  {posts.slice(0, 3).map((post) => (
-                    <div
-                      key={post.id}
-                      draggable={post.status !== "published"}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                      }}
-                      onDragStart={(e) => {
-                        if (post.status === "published") {
-                          e.preventDefault();
-                          return;
-                        }
-                        e.dataTransfer.setData("text/plain", post.id);
-                        e.dataTransfer.effectAllowed = "move";
-                        setIsDraggingPost(true);
-                      }}
-                      onDragEnd={() => {
-                        setIsDraggingPost(false);
-                      }}
-                      ref={(el) => {
-                        if (el) postRefs.current.set(post.id, el);
-                        else postRefs.current.delete(post.id);
-                      }}
-                      onClick={(e) => {
-                        if (isDragging) return;
-                        if (e.shiftKey || selectedPostIds.size > 0) {
-                          handleTogglePostSelection(post.id);
-                        } else {
-                          handlePostClick(post);
-                        }
-                      }}
-                      className={`cursor-pointer ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
-                    >
-                      <CalendarItem
-                        className={`rounded px-2 py-1 text-xs ${post.status === "published" ? "opacity-60" : ""}`}
-                        style={{
-                          backgroundColor: isDarkMode
-                            ? darkenColor(
-                                post.categoryColor ||
-                                  (post.status === "generating"
-                                    ? "#f59e0b"
-                                    : "#10b981"),
-                                0.3
-                              )
-                            : lightenColor(
-                                post.categoryColor ||
-                                  (post.status === "generating"
-                                    ? "#f59e0b"
-                                    : "#10b981"),
-                                0.85
-                              ),
-                          color: isDarkMode
-                            ? lightenColor(
-                                post.categoryColor ||
-                                  (post.status === "generating"
-                                    ? "#f59e0b"
-                                    : "#10b981"),
-                                0.85
-                              )
-                            : darkenColor(
-                                post.categoryColor ||
-                                  (post.status === "generating"
-                                    ? "#f59e0b"
-                                    : "#10b981"),
-                                0.3
-                              ),
-                        }}
-                      >
-                        {post.status === "published" && (
-                          <span className="text-green-600">✓</span>
-                        )}
-                        <span className="truncate font-medium">
-                          {post.status === "generating"
-                            ? "Generating..."
-                            : post.title}
-                        </span>
-                      </CalendarItem>
-                    </div>
-                  ))}
-                  {posts.length > 3 && (
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <button
-                          className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          +{posts.length - 3} more
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-64 p-2">
-                        <div className="font-medium text-sm mb-2">
-                          {posts[0]?.scheduledDate.toLocaleDateString("en-US", {
-                            weekday: "short",
-                            day: "numeric",
-                          })}
-                        </div>
-                        <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
-                          {posts.map((post) => (
-                            <div
-                              key={post.id}
-                              draggable={post.status !== "published"}
-                              onMouseDown={(e) => {
-                                e.stopPropagation();
-                              }}
-                              onDragStart={(e) => {
-                                if (post.status === "published") {
-                                  e.preventDefault();
-                                  return;
-                                }
-                                e.dataTransfer.setData("text/plain", post.id);
-                                e.dataTransfer.effectAllowed = "move";
-                                setIsDraggingPost(true);
-                              }}
-                              onDragEnd={() => {
-                                setIsDraggingPost(false);
-                              }}
-                              className={`rounded px-2 py-1.5 text-xs cursor-pointer hover:opacity-80 ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${post.status === "published" ? "opacity-60" : ""}`}
-                              style={{
-                                backgroundColor: isDarkMode
-                                  ? darkenColor(
-                                      post.categoryColor ||
-                                        (post.status === "generating"
-                                          ? "#f59e0b"
-                                          : "#10b981"),
-                                      0.3
-                                    )
-                                  : lightenColor(
-                                      post.categoryColor ||
-                                        (post.status === "generating"
-                                          ? "#f59e0b"
-                                          : "#10b981"),
-                                      0.85
-                                    ),
-                                color: isDarkMode
-                                  ? lightenColor(
-                                      post.categoryColor ||
-                                        (post.status === "generating"
-                                          ? "#f59e0b"
-                                          : "#10b981"),
-                                      0.85
-                                    )
-                                  : darkenColor(
-                                      post.categoryColor ||
-                                        (post.status === "generating"
-                                          ? "#f59e0b"
-                                          : "#10b981"),
-                                      0.3
-                                    ),
-                              }}
-                              onClick={() => handlePostClick(post)}
-                            >
-                              {post.status === "published" && (
-                                <span className="text-green-600">✓ </span>
-                              )}
-                              <span className="font-medium truncate block">
-                                {post.status === "generating"
-                                  ? "Generating..."
-                                  : post.title}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                  )}
-                </div>
-              )}
+          {!isListView && <CalendarHeader />}
+          {isListView ? (
+            <ListView
+              posts={scheduledPosts}
+              onPostClick={handlePostClick}
+              onDeletePost={handleDeletePost}
+              isDarkMode={isDarkMode}
             />
-            {/* Selection rectangle overlay */}
-            {isDragging && dragStart && dragEnd && (
-              <div
-                className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
-                style={{
-                  left: Math.min(dragStart.x, dragEnd.x),
-                  top: Math.min(dragStart.y, dragEnd.y),
-                  width: Math.abs(dragEnd.x - dragStart.x),
-                  height: Math.abs(dragEnd.y - dragStart.y),
+          ) : (
+            <div
+              ref={calendarRef}
+              className="flex-1 min-h-0 relative select-none flex flex-col"
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+            >
+              <CalendarBody
+                items={scheduledPosts}
+                getItemDate={(post) => post.scheduledDate}
+                onDayDrop={handlePostDrop}
+                onDayClick={(date) => {
+                  setSinglePostDate(date);
+                  setSinglePostDialogOpen(true);
                 }}
+                renderItems={(posts) => (
+                  <div className="flex flex-col gap-1">
+                    {posts.slice(0, 3).map((post) => (
+                      <div
+                        key={post.id}
+                        draggable={post.status !== "published"}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onDragStart={(e) => {
+                          if (post.status === "published") {
+                            e.preventDefault();
+                            return;
+                          }
+                          e.dataTransfer.setData("text/plain", post.id);
+                          e.dataTransfer.effectAllowed = "move";
+                          setIsDraggingPost(true);
+                        }}
+                        onDragEnd={() => {
+                          setIsDraggingPost(false);
+                        }}
+                        ref={(el) => {
+                          if (el) postRefs.current.set(post.id, el);
+                          else postRefs.current.delete(post.id);
+                        }}
+                        onClick={(e) => {
+                          if (isDragging) return;
+                          if (e.shiftKey || selectedPostIds.size > 0) {
+                            handleTogglePostSelection(post.id);
+                          } else {
+                            handlePostClick(post);
+                          }
+                        }}
+                        className={`cursor-pointer ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
+                      >
+                        <CalendarItem
+                          className={`rounded px-2 py-1 text-xs ${post.status === "published" ? "opacity-60" : ""}`}
+                          style={{
+                            backgroundColor: isDarkMode
+                              ? darkenColor(
+                                  post.categoryColor ||
+                                    (post.status === "generating"
+                                      ? "#f59e0b"
+                                      : "#10b981"),
+                                  0.7
+                                )
+                              : lightenColor(
+                                  post.categoryColor ||
+                                    (post.status === "generating"
+                                      ? "#f59e0b"
+                                      : "#10b981"),
+                                  0.85
+                                ),
+                            color: isDarkMode
+                              ? lightenColor(
+                                  post.categoryColor ||
+                                    (post.status === "generating"
+                                      ? "#f59e0b"
+                                      : "#10b981"),
+                                  0.6
+                                )
+                              : darkenColor(
+                                  post.categoryColor ||
+                                    (post.status === "generating"
+                                      ? "#f59e0b"
+                                      : "#10b981"),
+                                  0.3
+                                ),
+                          }}
+                        >
+                          {post.status === "published" && (
+                            <span className="text-green-600">✓</span>
+                          )}
+                          <span className="truncate font-medium">
+                            {post.status === "generating"
+                              ? "Generating..."
+                              : post.title}
+                          </span>
+                        </CalendarItem>
+                      </div>
+                    ))}
+                    {posts.length > 3 && (
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <button
+                            className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            +{posts.length - 3} more
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-64 p-2">
+                          <div className="font-medium text-sm mb-2">
+                            {posts[0]?.scheduledDate.toLocaleDateString(
+                              "en-US",
+                              {
+                                weekday: "short",
+                                day: "numeric",
+                              }
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
+                            {posts.map((post) => (
+                              <div
+                                key={post.id}
+                                draggable={post.status !== "published"}
+                                onMouseDown={(e) => {
+                                  e.stopPropagation();
+                                }}
+                                onDragStart={(e) => {
+                                  if (post.status === "published") {
+                                    e.preventDefault();
+                                    return;
+                                  }
+                                  e.dataTransfer.setData("text/plain", post.id);
+                                  e.dataTransfer.effectAllowed = "move";
+                                  setIsDraggingPost(true);
+                                }}
+                                onDragEnd={() => {
+                                  setIsDraggingPost(false);
+                                }}
+                                className={`rounded px-2 py-1.5 text-xs cursor-pointer hover:opacity-80 ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${post.status === "published" ? "opacity-60" : ""}`}
+                                style={{
+                                  backgroundColor: isDarkMode
+                                    ? darkenColor(
+                                        post.categoryColor ||
+                                          (post.status === "generating"
+                                            ? "#f59e0b"
+                                            : "#10b981"),
+                                        0.7
+                                      )
+                                    : lightenColor(
+                                        post.categoryColor ||
+                                          (post.status === "generating"
+                                            ? "#f59e0b"
+                                            : "#10b981"),
+                                        0.85
+                                      ),
+                                  color: isDarkMode
+                                    ? lightenColor(
+                                        post.categoryColor ||
+                                          (post.status === "generating"
+                                            ? "#f59e0b"
+                                            : "#10b981"),
+                                        0.9
+                                      )
+                                    : darkenColor(
+                                        post.categoryColor ||
+                                          (post.status === "generating"
+                                            ? "#f59e0b"
+                                            : "#10b981"),
+                                        0.3
+                                      ),
+                                }}
+                                onClick={() => handlePostClick(post)}
+                              >
+                                {post.status === "published" && (
+                                  <span className="text-green-600">✓ </span>
+                                )}
+                                <span className="font-medium truncate block">
+                                  {post.status === "generating"
+                                    ? "Generating..."
+                                    : post.title}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+                    )}
+                  </div>
+                )}
               />
-            )}
-          </div>
+              {/* Selection rectangle overlay */}
+              {isDragging && dragStart && dragEnd && (
+                <div
+                  className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
+                  style={{
+                    left: Math.min(dragStart.x, dragEnd.x),
+                    top: Math.min(dragStart.y, dragEnd.y),
+                    width: Math.abs(dragEnd.x - dragStart.x),
+                    height: Math.abs(dragEnd.y - dragStart.y),
+                  }}
+                />
+              )}
+            </div>
+          )}
         </CalendarProvider>
       </div>
 
@@ -1387,7 +1616,7 @@ export function CategoriesPageClient({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Delete {selectedPostIds.size} Posts
+              Delete {selectedPostIds.size} posts
             </AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete {selectedPostIds.size} post
@@ -1399,7 +1628,7 @@ export function CategoriesPageClient({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleBulkDelete}
-              className="bg-destructive hover:bg-destructive/90"
+              className="bg-destructive dark:bg-destructive/60 hover:bg-destructive/90"
             >
               Delete
             </AlertDialogAction>
