@@ -1,0 +1,120 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
+import { resend } from "@/lib/resend";
+import { ScheduledPostsReminderEmail } from "@/lib/email/scheduled-posts-reminder";
+import { render } from "@react-email/components";
+
+// Cron job to send scheduled post reminders
+// Should run every hour to catch users at their 10:00 and 17:00 local times
+export async function GET() {
+  const supabase = createClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+
+  try {
+    // Get all users with email
+    const { data: users, error: usersError } = await supabase
+      .from("users")
+      .select("id, email, timezone");
+
+    if (usersError) throw usersError;
+
+    const baseUrl =
+      process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
+    let emailsSent = 0;
+
+    for (const user of users || []) {
+      if (!user.email) continue;
+
+      const timezone = user.timezone || "Europe/Kyiv";
+
+      // Get current hour in user's timezone
+      const now = new Date();
+      const userTime = new Date(
+        now.toLocaleString("en-US", { timeZone: timezone })
+      );
+      const userHour = userTime.getHours();
+
+      // Check if it's 10:00 or 17:00 in user's timezone
+      const isMorningReminder = userHour === 10;
+      const isEveningReminder = userHour === 17;
+
+      if (!isMorningReminder && !isEveningReminder) continue;
+
+      // Get today's date in user's timezone (start of day)
+      const todayStart = new Date(userTime);
+      todayStart.setHours(0, 0, 0, 0);
+
+      const todayEnd = new Date(userTime);
+      todayEnd.setHours(23, 59, 59, 999);
+
+      // Query scheduled posts for today that are not published
+      const { data: scheduledPosts, error: postsError } = await supabase
+        .from("generated_posts")
+        .select("id, scheduled_date, status")
+        .eq("user_id", user.id)
+        .neq("status", "published")
+        .gte("scheduled_date", todayStart.toISOString())
+        .lte("scheduled_date", todayEnd.toISOString());
+
+      if (postsError) {
+        console.error(`Error fetching posts for user ${user.id}:`, postsError);
+        continue;
+      }
+
+      // Skip if no unpublished posts for today
+      if (!scheduledPosts || scheduledPosts.length === 0) continue;
+
+      try {
+        const emailHtml = await render(
+          ScheduledPostsReminderEmail({
+            postCount: scheduledPosts.length,
+            categoriesUrl: `${baseUrl}/categories`,
+            isEvening: isEveningReminder,
+          })
+        );
+
+        // Generate consistent thread ID for post reminders per user
+        const threadId = `<xgrowth-reminders-${user.id}@aisosupport.space>`;
+
+        await resend.emails.send({
+          from: "XGrowth <notifications@aisosupport.space>",
+          to: user.email,
+          subject: isEveningReminder
+            ? `⏰ Don't forget to publish your ${scheduledPosts.length} scheduled post${scheduledPosts.length > 1 ? "s" : ""} today!`
+            : `📅 You have ${scheduledPosts.length} post${scheduledPosts.length > 1 ? "s" : ""} scheduled for today!`,
+          html: emailHtml,
+          headers: {
+            "X-Entity-Ref-ID": `xgrowth-reminder-${Date.now()}`,
+            "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
+            "List-Id": "<reminders.xgrowth.aisosupport.space>",
+            Precedence: "bulk",
+            References: threadId,
+            "In-Reply-To": threadId,
+          },
+        });
+
+        emailsSent++;
+        console.log(
+          `Sent ${isEveningReminder ? "evening" : "morning"} reminder to ${user.email} for ${scheduledPosts.length} posts`
+        );
+      } catch (emailError) {
+        console.error(`Failed to send reminder to ${user.email}:`, emailError);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      emailsSent,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("Scheduled posts reminder cron error:", error);
+    return NextResponse.json(
+      { error: "Failed to send reminders" },
+      { status: 500 }
+    );
+  }
+}
