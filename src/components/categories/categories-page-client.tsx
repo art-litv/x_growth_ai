@@ -232,7 +232,9 @@ function ListView({
                       {post.status === "published" && (
                         <span className="text-green-600">✓</span>
                       )}
-                      <span className="font-medium truncate">
+                      <span
+                        className={`font-medium truncate ${post.status !== "published" && post.scheduledDate < new Date(new Date().setHours(0, 0, 0, 0)) ? "line-through opacity-60" : ""}`}
+                      >
                         {post.status === "generating"
                           ? "Generating..."
                           : post.title}
@@ -1321,7 +1323,9 @@ export function CategoriesPageClient({
                           {post.status === "published" && (
                             <span className="text-green-600">✓</span>
                           )}
-                          <span className="truncate font-medium">
+                          <span
+                            className={`truncate font-medium ${post.status !== "published" && post.scheduledDate < new Date(new Date().setHours(0, 0, 0, 0)) ? "line-through opacity-60" : ""}`}
+                          >
                             {post.status === "generating"
                               ? "Generating..."
                               : post.title}
@@ -1407,7 +1411,9 @@ export function CategoriesPageClient({
                                 {post.status === "published" && (
                                   <span className="text-green-600">✓ </span>
                                 )}
-                                <span className="font-medium truncate block">
+                                <span
+                                  className={`font-medium truncate block ${post.status !== "published" && post.scheduledDate < new Date(new Date().setHours(0, 0, 0, 0)) ? "line-through opacity-60" : ""}`}
+                                >
                                   {post.status === "generating"
                                     ? "Generating..."
                                     : post.title}

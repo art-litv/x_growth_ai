@@ -139,6 +139,16 @@ export function PostEditDialog({
                 Published
               </Badge>
             )}
+            {!isPublished &&
+              post.scheduledDate <
+                new Date(new Date().setHours(0, 0, 0, 0)) && (
+                <Badge
+                  variant="secondary"
+                  className="bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300"
+                >
+                  Outdated
+                </Badge>
+              )}
           </DialogTitle>
           <span className="flex items-center gap-1 text-sm text-muted-foreground">
             <Calendar className="h-3.5 w-3.5" />
