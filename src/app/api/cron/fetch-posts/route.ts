@@ -315,16 +315,21 @@ async function fetchPostsForUser(
           })
         );
 
+        // Generate consistent thread ID based on user ID for email threading
+        const threadId = `<xgrowth-posts-${user.id}@aisosupport.space>`;
+
         await resend.emails.send({
           from: "XGrowth <notifications@aisosupport.space>",
           to: user.email,
-          subject: `🔥 ${insertedPosts.length} new post${insertedPosts.length > 1 ? "s" : ""} waiting for your reply!`,
+          subject: `🔥 New posts waiting for your reply!`,
           html: emailHtml,
           headers: {
             "X-Entity-Ref-ID": `xgrowth-${Date.now()}`,
             "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
             "List-Id": "<notifications.xgrowth.aisosupport.space>",
             Precedence: "bulk",
+            References: threadId,
+            "In-Reply-To": threadId,
           },
         });
       } catch (emailError) {
