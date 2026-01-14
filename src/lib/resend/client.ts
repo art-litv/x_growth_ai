@@ -25,7 +25,7 @@ export async function sendNewPostEmail({
 
   try {
     await resend.emails.send({
-      from: "X Growth AI <notifications@yourdomain.com>",
+      from: "XGrowth <notifications@aisosupport.space>",
       to,
       subject: `New post from @${authorUsername} to engage with!`,
       html: `
@@ -52,6 +52,12 @@ export async function sendNewPostEmail({
           </p>
         </div>
       `,
+      headers: {
+        "X-Entity-Ref-ID": `xgrowth-${Date.now()}`,
+        "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
+        "List-Id": "<notifications.xgrowth.aisosupport.space>",
+        Precedence: "bulk",
+      },
     });
     return { success: true };
   } catch (error) {

@@ -27,7 +27,7 @@ export async function POST() {
       return NextResponse.json({ error: "No email found" }, { status: 400 });
     }
 
-    // Send mock email
+    // Send mock email with headers for Gmail Updates tab
     const { error } = await resend.emails.send({
       from: "XGrowth <notifications@aisosupport.space>",
       to: userData.email,
@@ -36,6 +36,12 @@ export async function POST() {
         postCount: 3,
         repliesUrl: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/replies`,
       }),
+      headers: {
+        "X-Entity-Ref-ID": `xgrowth-${Date.now()}`,
+        "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
+        "List-Id": "<notifications.xgrowth.aisosupport.space>",
+        Precedence: "bulk",
+      },
     });
 
     if (error) {

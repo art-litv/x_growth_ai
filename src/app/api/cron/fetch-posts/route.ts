@@ -320,6 +320,12 @@ async function fetchPostsForUser(
           to: user.email,
           subject: `🔥 ${insertedPosts.length} new post${insertedPosts.length > 1 ? "s" : ""} waiting for your reply!`,
           html: emailHtml,
+          headers: {
+            "X-Entity-Ref-ID": `xgrowth-${Date.now()}`,
+            "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
+            "List-Id": "<notifications.xgrowth.aisosupport.space>",
+            Precedence: "bulk",
+          },
         });
       } catch (emailError) {
         console.error(`Failed to send email notification:`, emailError);
