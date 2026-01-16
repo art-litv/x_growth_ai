@@ -46,6 +46,8 @@ interface User {
   email: string;
   twitter_username: string | null;
   timezone: string | null;
+  scheduling_start_time: string | null;
+  scheduling_time_gap: number | null;
   user_settings: UserSettings | null;
 }
 
@@ -83,6 +85,16 @@ export function SettingsPageClient({
   const [replyPrompt, setReplyPrompt] = useState(
     user.user_settings?.reply_prompt || ""
   );
+
+  // Scheduling preferences
+  const [schedulingStartTime, setSchedulingStartTime] = useState(
+    user.scheduling_start_time || "10:00"
+  );
+  const [schedulingTimeGap, setSchedulingTimeGap] = useState(
+    user.scheduling_time_gap || 60
+  );
+  const [showTimeGapWarning, setShowTimeGapWarning] = useState(false);
+  const [timeGapWarningConfirmed, setTimeGapWarningConfirmed] = useState(false);
 
   // Delete account state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -124,12 +136,22 @@ export function SettingsPageClient({
   };
 
   const saveGeneralSettings = async () => {
+    // Check if warning is shown and not confirmed
+    if (showTimeGapWarning && !timeGapWarningConfirmed) {
+      toast.error(
+        "Please confirm that you understand the time gap recommendation"
+      );
+      return;
+    }
+
     setIsSaving(true);
     try {
       await supabase
         .from("users")
         .update({
           timezone,
+          scheduling_start_time: schedulingStartTime,
+          scheduling_time_gap: schedulingTimeGap,
           updated_at: new Date().toISOString(),
         })
         .eq("id", user.id);
@@ -250,6 +272,80 @@ export function SettingsPageClient({
                   <span className="font-medium">07:00 - 23:00</span> in your
                   timezone.
                 </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Scheduling Preferences</CardTitle>
+              <CardDescription>
+                Default settings for scheduling posts
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="start-time">Default Start Time</Label>
+                  <Input
+                    id="start-time"
+                    type="time"
+                    value={schedulingStartTime}
+                    onChange={(e) => setSchedulingStartTime(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    First post of each day starts at this time
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="time-gap">Time Gap (minutes)</Label>
+                  <Input
+                    id="time-gap"
+                    type="number"
+                    min={5}
+                    max={480}
+                    value={schedulingTimeGap}
+                    onChange={(e) => {
+                      const newValue = Number(e.target.value);
+                      const previousValue = schedulingTimeGap;
+
+                      setSchedulingTimeGap(newValue);
+
+                      // Show warning only when changing from >=60 to <60
+                      if (previousValue >= 60 && newValue < 60) {
+                        setShowTimeGapWarning(true);
+                        setTimeGapWarningConfirmed(false);
+                      } else if (newValue >= 60) {
+                        setShowTimeGapWarning(false);
+                        setTimeGapWarningConfirmed(false);
+                      }
+                    }}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Gap between posts on the same day
+                  </p>
+                  {showTimeGapWarning && (
+                    <div className="space-y-2 pt-2">
+                      <p className="text-sm text-amber-600 dark:text-amber-400">
+                        For best account performance, we recommend at least 60
+                        minutes between posts.
+                      </p>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={timeGapWarningConfirmed}
+                          onChange={(e) =>
+                            setTimeGapWarningConfirmed(e.target.checked)
+                          }
+                          className="h-4 w-4 rounded border-amber-500 text-amber-600 focus:ring-amber-500"
+                        />
+                        <span className="text-sm text-muted-foreground">
+                          I understand and want to use this time gap anyway
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>

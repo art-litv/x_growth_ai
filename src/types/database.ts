@@ -505,6 +505,9 @@ export type Database = {
           timezone: string | null;
           active_hours_start: number | null;
           active_hours_end: number | null;
+          scheduling_start_time: string | null;
+          scheduling_time_gap: number | null;
+          calendar_view_mode: string | null;
           twitter_api_key: string | null;
           twitter_email: string | null;
           twitter_login_cookies: string | null;
@@ -525,6 +528,9 @@ export type Database = {
           timezone?: string | null;
           active_hours_start?: number | null;
           active_hours_end?: number | null;
+          scheduling_start_time?: string | null;
+          scheduling_time_gap?: number | null;
+          calendar_view_mode?: string | null;
           twitter_api_key?: string | null;
           twitter_email?: string | null;
           twitter_login_cookies?: string | null;
@@ -545,6 +551,9 @@ export type Database = {
           timezone?: string | null;
           active_hours_start?: number | null;
           active_hours_end?: number | null;
+          scheduling_start_time?: string | null;
+          scheduling_time_gap?: number | null;
+          calendar_view_mode?: string | null;
           twitter_api_key?: string | null;
           twitter_email?: string | null;
           twitter_login_cookies?: string | null;

@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
+import {
+  useState,
+  useRef,
+  useCallback,
+  useEffect,
+  useSyncExternalStore,
+} from "react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,8 +25,6 @@ import {
   Layers,
   CalendarPlus,
   Trash2,
-  List,
-  CalendarDays,
   CalendarX2,
 } from "lucide-react";
 import {
@@ -50,9 +54,12 @@ import {
   CalendarDatePagination,
   CalendarHeader,
   CalendarBody,
+  CalendarWeekBody,
   CalendarItem,
+  CalendarViewSelector,
   useCalendarMonth,
   useCalendarYear,
+  useCalendarViewMode,
 } from "@/components/ui/calendar";
 import { addDays } from "date-fns";
 
@@ -117,6 +124,8 @@ interface CategoriesPageClientProps {
   globalKeywords: Keyword[];
   dailyPostsGoal?: number;
   initialScheduledPosts?: ScheduledPost[];
+  schedulingStartTime: string;
+  schedulingTimeGap: number;
 }
 
 // List View Component
@@ -141,7 +150,7 @@ function ListView({
     return postDate.getMonth() === month && postDate.getFullYear() === year;
   });
 
-  // Group posts by day
+  // Group posts by day and sort by time within each day
   const postsByDay = postsInMonth.reduce(
     (acc, post) => {
       const dateKey = post.scheduledDate.toDateString();
@@ -153,6 +162,13 @@ function ListView({
     },
     {} as Record<string, ScheduledPost[]>
   );
+
+  // Sort posts within each day by scheduled time
+  Object.keys(postsByDay).forEach((dateKey) => {
+    postsByDay[dateKey].sort(
+      (a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime()
+    );
+  });
 
   // Sort days
   const sortedDays = Object.keys(postsByDay).sort(
@@ -296,11 +312,222 @@ function ListView({
   );
 }
 
+// Calendar View Content Component - handles Month/Week/Agenda views
+function CalendarViewContent({
+  scheduledPosts,
+  isDarkMode,
+  calendarRef,
+  postRefs,
+  isDragging,
+  selectedPostIds,
+  setIsDraggingPost,
+  handleMouseDown,
+  handleMouseMove,
+  handleMouseUp,
+  handlePostClick,
+  handleDeletePost,
+  handleTogglePostSelection,
+  handlePostDrop,
+  onDayClick,
+  dragStart,
+  dragEnd,
+}: {
+  scheduledPosts: ScheduledPost[];
+  isDarkMode: boolean;
+  calendarRef: React.RefObject<HTMLDivElement | null>;
+  postRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
+  isDragging: boolean;
+  selectedPostIds: Set<string>;
+  setIsDraggingPost: (value: boolean) => void;
+  handleMouseDown: (e: React.MouseEvent) => void;
+  handleMouseMove: (e: React.MouseEvent) => void;
+  handleMouseUp: () => void;
+  handlePostClick: (post: ScheduledPost) => void;
+  handleDeletePost: (post: ScheduledPost) => void;
+  handleTogglePostSelection: (postId: string) => void;
+  handlePostDrop: (day: number, date: Date, dataTransfer: DataTransfer) => void;
+  onDayClick: (date: Date) => void;
+  dragStart: { x: number; y: number } | null;
+  dragEnd: { x: number; y: number } | null;
+}) {
+  const [viewMode] = useCalendarViewMode();
+
+  // Use useSyncExternalStore to detect client mount without triggering lint warning
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+
+  if (!mounted) {
+    return <div className="flex-1 min-h-0" />;
+  }
+
+  const renderPostCard = (post: ScheduledPost, compact = false) => (
+    <div
+      key={post.id}
+      draggable={post.status !== "published"}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDragStart={(e) => {
+        if (post.status === "published") {
+          e.preventDefault();
+          return;
+        }
+        e.dataTransfer.setData("text/plain", post.id);
+        e.dataTransfer.effectAllowed = "move";
+        setIsDraggingPost(true);
+      }}
+      onDragEnd={() => setIsDraggingPost(false)}
+      ref={(el) => {
+        if (el) postRefs.current.set(post.id, el);
+        else postRefs.current.delete(post.id);
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (isDragging) return;
+        if (e.shiftKey || selectedPostIds.size > 0) {
+          handleTogglePostSelection(post.id);
+        } else {
+          handlePostClick(post);
+        }
+      }}
+      className={`cursor-pointer ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
+    >
+      <CalendarItem
+        className={`rounded px-2 py-1 text-xs ${post.status === "published" ? "opacity-60" : ""} ${compact ? "py-0.5" : ""}`}
+        style={{
+          backgroundColor: isDarkMode
+            ? darkenColor(
+                post.categoryColor ||
+                  (post.status === "generating" ? "#f59e0b" : "#10b981"),
+                0.7
+              )
+            : lightenColor(
+                post.categoryColor ||
+                  (post.status === "generating" ? "#f59e0b" : "#10b981"),
+                0.85
+              ),
+          color: isDarkMode
+            ? lightenColor(
+                post.categoryColor ||
+                  (post.status === "generating" ? "#f59e0b" : "#10b981"),
+                0.6
+              )
+            : darkenColor(
+                post.categoryColor ||
+                  (post.status === "generating" ? "#f59e0b" : "#10b981"),
+                0.3
+              ),
+        }}
+      >
+        {post.status === "published" && (
+          <span className="text-green-600">✓</span>
+        )}
+        <span
+          className={`truncate font-medium ${post.status !== "published" && post.scheduledDate < new Date(new Date().setHours(0, 0, 0, 0)) ? "line-through opacity-60" : ""}`}
+        >
+          {compact &&
+            `${post.scheduledDate.getHours().toString().padStart(2, "0")}:${post.scheduledDate.getMinutes().toString().padStart(2, "0")} `}
+          {post.status === "generating" ? "Generating..." : post.title}
+        </span>
+      </CalendarItem>
+    </div>
+  );
+
+  if (viewMode === "agenda") {
+    return (
+      <ListView
+        posts={scheduledPosts}
+        onPostClick={handlePostClick}
+        onDeletePost={handleDeletePost}
+        isDarkMode={isDarkMode}
+      />
+    );
+  }
+
+  if (viewMode === "week") {
+    return (
+      <CalendarWeekBody
+        items={scheduledPosts}
+        getItemDate={(post) => post.scheduledDate}
+        onTimeSlotClick={onDayClick}
+        onTimeSlotDrop={(date, dataTransfer) => {
+          handlePostDrop(date.getDate(), date, dataTransfer);
+        }}
+        renderItem={(post) => renderPostCard(post, true)}
+      />
+    );
+  }
+
+  // Month view (default)
+  return (
+    <>
+      <CalendarHeader />
+      <div
+        ref={calendarRef}
+        className="flex-1 min-h-0 relative select-none flex flex-col overflow-y-auto"
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+      >
+        <CalendarBody
+          items={scheduledPosts}
+          getItemDate={(post) => post.scheduledDate}
+          onDayDrop={handlePostDrop}
+          onDayClick={onDayClick}
+          renderItems={(posts) => (
+            <div className="flex flex-col gap-1">
+              {posts.slice(0, 3).map((post) => renderPostCard(post))}
+              {posts.length > 3 && (
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      +{posts.length - 3} more
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64 p-2">
+                    <div className="font-medium text-sm mb-2">
+                      {posts[0]?.scheduledDate.toLocaleDateString("en-US", {
+                        weekday: "short",
+                        day: "numeric",
+                      })}
+                    </div>
+                    <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
+                      {posts.map((post) => renderPostCard(post))}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
+            </div>
+          )}
+        />
+        {/* Selection rectangle overlay */}
+        {isDragging && dragStart && dragEnd && (
+          <div
+            className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
+            style={{
+              left: Math.min(dragStart.x, dragEnd.x),
+              top: Math.min(dragStart.y, dragEnd.y),
+              width: Math.abs(dragEnd.x - dragStart.x),
+              height: Math.abs(dragEnd.y - dragStart.y),
+            }}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
 export function CategoriesPageClient({
   initialCategories,
   globalKeywords,
   dailyPostsGoal = 2,
   initialScheduledPosts = [],
+  schedulingStartTime: initialStartTime,
+  schedulingTimeGap: initialTimeGap,
 }: CategoriesPageClientProps) {
   const { resolvedTheme } = useTheme();
   const isDarkMode = resolvedTheme === "dark";
@@ -316,8 +543,15 @@ export function CategoriesPageClient({
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [singlePostDialogOpen, setSinglePostDialogOpen] = useState(false);
   const [singlePostDate, setSinglePostDate] = useState<Date>(new Date());
-  const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>(
-    initialScheduledPosts
+  const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>(() =>
+    // Convert scheduledDate strings back to Date objects (Next.js serializes Dates as strings)
+    initialScheduledPosts.map((post) => ({
+      ...post,
+      scheduledDate:
+        post.scheduledDate instanceof Date
+          ? post.scheduledDate
+          : new Date(post.scheduledDate),
+    }))
   );
   const [selectedPost, setSelectedPost] = useState<ScheduledPost | null>(null);
   const [postEditDialogOpen, setPostEditDialogOpen] = useState(false);
@@ -325,20 +559,40 @@ export function CategoriesPageClient({
     new Set()
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [isListView, setIsListView] = useState(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("calendar-view-mode") === "list";
-    }
-    return false;
-  });
 
-  // Persist view mode preference
-  useEffect(() => {
-    localStorage.setItem(
-      "calendar-view-mode",
-      isListView ? "list" : "calendar"
-    );
-  }, [isListView]);
+  // Scheduling preferences from backend
+  const [schedulingStartTime, setSchedulingStartTime] =
+    useState(initialStartTime);
+  const [schedulingTimeGap, setSchedulingTimeGap] = useState(initialTimeGap);
+
+  // Update scheduling preferences on the backend
+  const updateSchedulingPrefs = async (startTime: string, timeGap: number) => {
+    const previousStartTime = schedulingStartTime;
+    const previousTimeGap = schedulingTimeGap;
+
+    setSchedulingStartTime(startTime);
+    setSchedulingTimeGap(timeGap);
+
+    try {
+      const response = await fetch("/api/user/scheduling-preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ startTime, timeGap }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save preferences");
+      }
+
+      toast.success("Scheduling preferences updated");
+    } catch (error) {
+      console.error("Failed to update scheduling preferences:", error);
+      toast.error("Failed to save scheduling preferences");
+      // Rollback state on error
+      setSchedulingStartTime(previousStartTime);
+      setSchedulingTimeGap(previousTimeGap);
+    }
+  };
 
   // Drag selection state
   const [isDragging, setIsDragging] = useState(false);
@@ -614,9 +868,18 @@ export function CategoriesPageClient({
     totalPosts: number;
     postsPerDay: number;
     days: number;
+    startTime: string;
+    timeGapMinutes: number;
   }) => {
+    console.log("handleSchedulePosts called with params:", params);
     const startDate = params.specificDate || new Date();
+    console.log("startDate:", startDate);
     const postsToCreate: ScheduledPost[] = [];
+
+    // Parse start time (default to 10:00 if parsing fails)
+    const timeParts = params.startTime.split(":").map(Number);
+    const startHour = timeParts[0] ?? 10;
+    const startMinute = timeParts[1] ?? 0;
 
     // Calculate posts per category
     const postsByCategory: {
@@ -638,38 +901,167 @@ export function CategoriesPageClient({
       }
     }
 
+    // Helper to get existing posts on a specific day (including newly created ones)
+    const getExistingPostsOnDay = (date: Date): Date[] => {
+      const dayStart = new Date(date);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(date);
+      dayEnd.setHours(23, 59, 59, 999);
+
+      // Get existing posts from state (ensure Date objects)
+      const existingTimes = scheduledPosts
+        .map((p) => {
+          const d =
+            p.scheduledDate instanceof Date
+              ? p.scheduledDate
+              : new Date(p.scheduledDate);
+          return d;
+        })
+        .filter((d) => d >= dayStart && d <= dayEnd);
+
+      // Also include posts we're creating in this batch
+      const newTimes = postsToCreate
+        .filter((p) => p.scheduledDate >= dayStart && p.scheduledDate <= dayEnd)
+        .map((p) => p.scheduledDate);
+
+      return [...existingTimes, ...newTimes];
+    };
+
     // Distribute posts across days with interleaved categories
     let postIndex = 0;
     let currentCategoryIndex = 0;
+    let currentDay = 0;
+    let currentDate = addDays(startDate, currentDay);
+    let postsCreatedToday = 0; // Track posts CREATED in this batch, not total existing
+    let shouldStop = false;
 
-    for (let day = 0; day < params.days; day++) {
-      const currentDate = addDays(startDate, day);
-      for (let i = 0; i < params.postsPerDay; i++) {
-        // Find next category with remaining posts (round-robin)
-        let attempts = 0;
-        while (attempts < postsByCategory.length) {
-          const catIdx = currentCategoryIndex % postsByCategory.length;
-          if (postsByCategory[catIdx].count > 0) {
-            const cat = postsByCategory[catIdx];
-            postsToCreate.push({
-              id: `scheduled-${Date.now()}-${postIndex}`,
-              title: "Generating...",
-              content: "",
-              categoryId: cat.categoryId,
-              categoryName: cat.categoryName,
-              categoryColor: cat.categoryColor,
-              scheduledDate: currentDate,
-              status: "generating",
-            });
-            postsByCategory[catIdx].count--;
-            currentCategoryIndex++;
-            break;
-          }
-          currentCategoryIndex++;
-          attempts++;
+    while (
+      postIndex < params.totalPosts &&
+      currentDay < params.days * 10 &&
+      !shouldStop
+    ) {
+      // Check if we've created enough posts for this day, move to next day (but not for single date mode)
+      if (postsCreatedToday >= params.postsPerDay) {
+        if (params.dateRange === "date") {
+          // Single date mode - stop scheduling, don't overflow to next day
+          break;
         }
-        postIndex++;
+        currentDay++;
+        currentDate = addDays(startDate, currentDay);
+        postsCreatedToday = 0; // Reset for new day
       }
+
+      // Find next category with remaining posts (round-robin)
+      let foundCategory = false;
+      let attempts = 0;
+
+      while (attempts < postsByCategory.length) {
+        const catIdx = currentCategoryIndex % postsByCategory.length;
+        if (postsByCategory[catIdx].count > 0) {
+          const cat = postsByCategory[catIdx];
+
+          // Get existing posts on this day to determine base time
+          const existingTimesOnDay = getExistingPostsOnDay(currentDate);
+
+          let scheduledDateTime: Date;
+
+          if (existingTimesOnDay.length === 0) {
+            // No existing posts, start at the configured start time
+            scheduledDateTime = new Date(
+              currentDate.getFullYear(),
+              currentDate.getMonth(),
+              currentDate.getDate(),
+              startHour,
+              startMinute,
+              0,
+              0
+            );
+          } else {
+            // Find latest post time and add time gap
+            const latestTime = new Date(
+              Math.max(...existingTimesOnDay.map((d) => d.getTime()))
+            );
+
+            // Check if adding time gap would overflow past 23:00 or into next day
+            const latestHour = latestTime.getHours();
+            const latestMinute = latestTime.getMinutes();
+            const newTotalMinutes =
+              latestHour * 60 + latestMinute + params.timeGapMinutes;
+
+            if (newTotalMinutes >= 23 * 60) {
+              if (params.dateRange === "date") {
+                // Single date mode - stop scheduling, don't overflow to next day
+                shouldStop = true;
+                break;
+              }
+              // Would overflow past 23:00, move to next day at start time
+              currentDay++;
+              currentDate = addDays(startDate, currentDay);
+              postsCreatedToday = 0; // Reset for new day
+              // Create fresh date for next day at start time
+              scheduledDateTime = new Date(
+                currentDate.getFullYear(),
+                currentDate.getMonth(),
+                currentDate.getDate(),
+                startHour,
+                startMinute,
+                0,
+                0
+              );
+            } else {
+              scheduledDateTime = new Date(latestTime);
+              scheduledDateTime.setMinutes(
+                scheduledDateTime.getMinutes() + params.timeGapMinutes
+              );
+            }
+          }
+
+          postsToCreate.push({
+            id: `scheduled-${Date.now()}-${postIndex}`,
+            title: "Generating...",
+            content: "",
+            categoryId: cat.categoryId,
+            categoryName: cat.categoryName,
+            categoryColor: cat.categoryColor,
+            scheduledDate: scheduledDateTime,
+            status: "generating",
+          });
+          postsByCategory[catIdx].count--;
+          currentCategoryIndex++;
+          postIndex++;
+          postsCreatedToday++;
+          foundCategory = true;
+          break;
+        }
+        currentCategoryIndex++;
+        attempts++;
+      }
+
+      // Only move to next day if no category found (all posts scheduled)
+      // Time overflow is already handled above when checking >= 23:00
+      if (!foundCategory) break;
+    }
+
+    // Check if any posts were created
+    if (postsToCreate.length === 0) {
+      if (params.dateRange === "date") {
+        toast.error(
+          "No posts could be scheduled - the selected date may already be full or have no available time slots"
+        );
+      } else {
+        toast.error("No posts could be scheduled");
+      }
+      return;
+    }
+
+    // Validate all posts have valid dates
+    const invalidPosts = postsToCreate.filter(
+      (p) => !p.scheduledDate || !(p.scheduledDate instanceof Date)
+    );
+    if (invalidPosts.length > 0) {
+      console.error("Invalid posts found:", invalidPosts);
+      toast.error("Failed to schedule posts - invalid date");
+      return;
     }
 
     // First, save placeholder posts to database immediately
@@ -679,6 +1071,8 @@ export function CategoriesPageClient({
       scheduledDate: p.scheduledDate.toISOString(),
     }));
 
+    console.log("Scheduling posts:", postsPayload);
+
     try {
       const scheduleResponse = await fetch("/api/posts/schedule", {
         method: "POST",
@@ -687,7 +1081,13 @@ export function CategoriesPageClient({
       });
 
       if (!scheduleResponse.ok) {
-        throw new Error("Failed to save posts");
+        const errorData = await scheduleResponse.json().catch(() => ({}));
+        console.error(
+          "Schedule API error:",
+          scheduleResponse.status,
+          errorData
+        );
+        throw new Error(errorData.error || "Failed to save posts");
       }
 
       const { posts: savedPosts } = await scheduleResponse.json();
@@ -715,6 +1115,89 @@ export function CategoriesPageClient({
     categoryName: string;
     categoryColor: string;
   }) => {
+    // Check if this is from week view (has specific hour set) vs monthly view (midnight)
+    const isWeekViewClick =
+      params.date.getHours() > 0 || params.date.getMinutes() > 0;
+
+    let scheduledDateTime: Date;
+
+    if (isWeekViewClick) {
+      // Week view: use exact clicked time slot, no overflow logic
+      scheduledDateTime = new Date(params.date);
+    } else {
+      // Monthly view or date scheduling: use overflow logic
+      // Get existing posts on the same day
+      const postsOnSameDay = scheduledPosts
+        .map((p) => ({
+          ...p,
+          scheduledDate:
+            p.scheduledDate instanceof Date
+              ? p.scheduledDate
+              : new Date(p.scheduledDate),
+        }))
+        .filter((p) => {
+          return (
+            p.scheduledDate.getFullYear() === params.date.getFullYear() &&
+            p.scheduledDate.getMonth() === params.date.getMonth() &&
+            p.scheduledDate.getDate() === params.date.getDate()
+          );
+        });
+
+      // Parse start time (default to 10:00)
+      const timeParts = schedulingStartTime.split(":").map(Number);
+      const startHour = timeParts[0] ?? 10;
+      const startMinute = timeParts[1] ?? 0;
+
+      let targetDate = params.date;
+
+      if (postsOnSameDay.length === 0) {
+        // No existing posts, start at configured start time
+        scheduledDateTime = new Date(
+          targetDate.getFullYear(),
+          targetDate.getMonth(),
+          targetDate.getDate(),
+          startHour,
+          startMinute,
+          0,
+          0
+        );
+      } else {
+        // Find latest post time
+        const latestTime = new Date(
+          Math.max(...postsOnSameDay.map((p) => p.scheduledDate.getTime()))
+        );
+        const latestHour = latestTime.getHours();
+        const latestMinute = latestTime.getMinutes();
+        const newTotalMinutes =
+          latestHour * 60 + latestMinute + schedulingTimeGap;
+
+        if (newTotalMinutes >= 23 * 60) {
+          // Would overflow past 23:00, move to next day at start time
+          targetDate = addDays(params.date, 1);
+          scheduledDateTime = new Date(
+            targetDate.getFullYear(),
+            targetDate.getMonth(),
+            targetDate.getDate(),
+            startHour,
+            startMinute,
+            0,
+            0
+          );
+        } else {
+          // Add time gap to latest post
+          scheduledDateTime = new Date(
+            targetDate.getFullYear(),
+            targetDate.getMonth(),
+            targetDate.getDate(),
+            Math.floor(newTotalMinutes / 60),
+            newTotalMinutes % 60,
+            0,
+            0
+          );
+        }
+      }
+    }
+
     const postToCreate: ScheduledPost = {
       id: `scheduled-${Date.now()}`,
       title: "Generating...",
@@ -722,7 +1205,7 @@ export function CategoriesPageClient({
       categoryId: params.categoryId,
       categoryName: params.categoryName,
       categoryColor: params.categoryColor,
-      scheduledDate: params.date,
+      scheduledDate: scheduledDateTime,
       status: "generating",
     };
 
@@ -735,7 +1218,7 @@ export function CategoriesPageClient({
             {
               categoryId: params.categoryId,
               categoryName: params.categoryName,
-              scheduledDate: params.date.toISOString(),
+              scheduledDate: scheduledDateTime.toISOString(),
             },
           ],
         }),
@@ -776,6 +1259,7 @@ export function CategoriesPageClient({
       .update({
         title: updatedPost.title,
         content: updatedPost.content,
+        scheduled_date: updatedPost.scheduledDate.toISOString(),
       })
       .eq("id", updatedPost.id);
 
@@ -842,31 +1326,35 @@ export function CategoriesPageClient({
       return;
     }
 
-    // Preserve time from original date, only change the date part
-    const newDate = new Date(date);
-    const originalDate = new Date(post.scheduledDate);
-    newDate.setHours(
-      originalDate.getHours(),
-      originalDate.getMinutes(),
-      originalDate.getSeconds(),
-      originalDate.getMilliseconds()
-    );
+    // Check if this is from week view (has specific hour set) vs monthly view (midnight)
+    const isWeekViewDrop = date.getHours() > 0 || date.getMinutes() > 0;
+
+    let newDate: Date;
+    if (isWeekViewDrop) {
+      // Week view: use the exact time from the dropped slot
+      newDate = new Date(date);
+    } else {
+      // Monthly view: preserve time from original date, only change the date part
+      newDate = new Date(date);
+      const originalDate = new Date(post.scheduledDate);
+      newDate.setHours(
+        originalDate.getHours(),
+        originalDate.getMinutes(),
+        originalDate.getSeconds(),
+        originalDate.getMilliseconds()
+      );
+    }
 
     // Update local state
     setScheduledPosts((prev) =>
       prev.map((p) => (p.id === postId ? { ...p, scheduledDate: newDate } : p))
     );
 
-    // Update database - use date string format to avoid timezone issues
-    const year = newDate.getFullYear();
-    const month = String(newDate.getMonth() + 1).padStart(2, "0");
-    const day = String(newDate.getDate()).padStart(2, "0");
-    const dateStr = `${year}-${month}-${day}`;
-
+    // Update database - use ISO string to preserve time for week view drops
     const supabase = createClient();
     await supabase
       .from("generated_posts")
-      .update({ scheduled_date: dateStr })
+      .update({ scheduled_date: newDate.toISOString() })
       .eq("id", postId);
   };
 
@@ -1176,24 +1664,7 @@ export function CategoriesPageClient({
           <div className="p-3 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <CalendarDatePagination />
-              <div className="flex items-center border rounded-md">
-                <Button
-                  variant={isListView ? "ghost" : "secondary"}
-                  size="icon"
-                  className="h-8 w-8 rounded-r-none"
-                  onClick={() => setIsListView(false)}
-                >
-                  <CalendarDays className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant={isListView ? "secondary" : "ghost"}
-                  size="icon"
-                  className="h-8 w-8 rounded-l-none"
-                  onClick={() => setIsListView(true)}
-                >
-                  <List className="h-4 w-4" />
-                </Button>
-              </div>
+              <CalendarViewSelector />
             </div>
 
             <div className="flex items-center gap-2">
@@ -1226,221 +1697,28 @@ export function CategoriesPageClient({
               </Button>
             </div>
           </div>
-          {!isListView && <CalendarHeader />}
-          {isListView ? (
-            <ListView
-              posts={scheduledPosts}
-              onPostClick={handlePostClick}
-              onDeletePost={handleDeletePost}
-              isDarkMode={isDarkMode}
-            />
-          ) : (
-            <div
-              ref={calendarRef}
-              className="flex-1 min-h-0 relative select-none flex flex-col"
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-            >
-              <CalendarBody
-                items={scheduledPosts}
-                getItemDate={(post) => post.scheduledDate}
-                onDayDrop={handlePostDrop}
-                onDayClick={(date) => {
-                  setSinglePostDate(date);
-                  setSinglePostDialogOpen(true);
-                }}
-                renderItems={(posts) => (
-                  <div className="flex flex-col gap-1">
-                    {posts.slice(0, 3).map((post) => (
-                      <div
-                        key={post.id}
-                        draggable={post.status !== "published"}
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                        }}
-                        onDragStart={(e) => {
-                          if (post.status === "published") {
-                            e.preventDefault();
-                            return;
-                          }
-                          e.dataTransfer.setData("text/plain", post.id);
-                          e.dataTransfer.effectAllowed = "move";
-                          setIsDraggingPost(true);
-                        }}
-                        onDragEnd={() => {
-                          setIsDraggingPost(false);
-                        }}
-                        ref={(el) => {
-                          if (el) postRefs.current.set(post.id, el);
-                          else postRefs.current.delete(post.id);
-                        }}
-                        onClick={(e) => {
-                          if (isDragging) return;
-                          if (e.shiftKey || selectedPostIds.size > 0) {
-                            handleTogglePostSelection(post.id);
-                          } else {
-                            handlePostClick(post);
-                          }
-                        }}
-                        className={`cursor-pointer ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${selectedPostIds.has(post.id) ? "ring-2 ring-primary rounded" : ""}`}
-                      >
-                        <CalendarItem
-                          className={`rounded px-2 py-1 text-xs ${post.status === "published" ? "opacity-60" : ""}`}
-                          style={{
-                            backgroundColor: isDarkMode
-                              ? darkenColor(
-                                  post.categoryColor ||
-                                    (post.status === "generating"
-                                      ? "#f59e0b"
-                                      : "#10b981"),
-                                  0.7
-                                )
-                              : lightenColor(
-                                  post.categoryColor ||
-                                    (post.status === "generating"
-                                      ? "#f59e0b"
-                                      : "#10b981"),
-                                  0.85
-                                ),
-                            color: isDarkMode
-                              ? lightenColor(
-                                  post.categoryColor ||
-                                    (post.status === "generating"
-                                      ? "#f59e0b"
-                                      : "#10b981"),
-                                  0.6
-                                )
-                              : darkenColor(
-                                  post.categoryColor ||
-                                    (post.status === "generating"
-                                      ? "#f59e0b"
-                                      : "#10b981"),
-                                  0.3
-                                ),
-                          }}
-                        >
-                          {post.status === "published" && (
-                            <span className="text-green-600">✓</span>
-                          )}
-                          <span
-                            className={`truncate font-medium ${post.status !== "published" && post.scheduledDate < new Date(new Date().setHours(0, 0, 0, 0)) ? "line-through opacity-60" : ""}`}
-                          >
-                            {post.status === "generating"
-                              ? "Generating..."
-                              : post.title}
-                          </span>
-                        </CalendarItem>
-                      </div>
-                    ))}
-                    {posts.length > 3 && (
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <button
-                            className="block text-muted-foreground text-xs hover:text-foreground cursor-pointer"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            +{posts.length - 3} more
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent align="start" className="w-64 p-2">
-                          <div className="font-medium text-sm mb-2">
-                            {posts[0]?.scheduledDate.toLocaleDateString(
-                              "en-US",
-                              {
-                                weekday: "short",
-                                day: "numeric",
-                              }
-                            )}
-                          </div>
-                          <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
-                            {posts.map((post) => (
-                              <div
-                                key={post.id}
-                                draggable={post.status !== "published"}
-                                onMouseDown={(e) => {
-                                  e.stopPropagation();
-                                }}
-                                onDragStart={(e) => {
-                                  if (post.status === "published") {
-                                    e.preventDefault();
-                                    return;
-                                  }
-                                  e.dataTransfer.setData("text/plain", post.id);
-                                  e.dataTransfer.effectAllowed = "move";
-                                  setIsDraggingPost(true);
-                                }}
-                                onDragEnd={() => {
-                                  setIsDraggingPost(false);
-                                }}
-                                className={`rounded px-2 py-1.5 text-xs cursor-pointer hover:opacity-80 ${post.status !== "published" ? "active:cursor-grabbing" : ""} ${post.status === "published" ? "opacity-60" : ""}`}
-                                style={{
-                                  backgroundColor: isDarkMode
-                                    ? darkenColor(
-                                        post.categoryColor ||
-                                          (post.status === "generating"
-                                            ? "#f59e0b"
-                                            : "#10b981"),
-                                        0.7
-                                      )
-                                    : lightenColor(
-                                        post.categoryColor ||
-                                          (post.status === "generating"
-                                            ? "#f59e0b"
-                                            : "#10b981"),
-                                        0.85
-                                      ),
-                                  color: isDarkMode
-                                    ? lightenColor(
-                                        post.categoryColor ||
-                                          (post.status === "generating"
-                                            ? "#f59e0b"
-                                            : "#10b981"),
-                                        0.9
-                                      )
-                                    : darkenColor(
-                                        post.categoryColor ||
-                                          (post.status === "generating"
-                                            ? "#f59e0b"
-                                            : "#10b981"),
-                                        0.3
-                                      ),
-                                }}
-                                onClick={() => handlePostClick(post)}
-                              >
-                                {post.status === "published" && (
-                                  <span className="text-green-600">✓ </span>
-                                )}
-                                <span
-                                  className={`font-medium truncate block ${post.status !== "published" && post.scheduledDate < new Date(new Date().setHours(0, 0, 0, 0)) ? "line-through opacity-60" : ""}`}
-                                >
-                                  {post.status === "generating"
-                                    ? "Generating..."
-                                    : post.title}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </PopoverContent>
-                      </Popover>
-                    )}
-                  </div>
-                )}
-              />
-              {/* Selection rectangle overlay */}
-              {isDragging && dragStart && dragEnd && (
-                <div
-                  className="absolute border-2 border-primary bg-primary/10 pointer-events-none z-50"
-                  style={{
-                    left: Math.min(dragStart.x, dragEnd.x),
-                    top: Math.min(dragStart.y, dragEnd.y),
-                    width: Math.abs(dragEnd.x - dragStart.x),
-                    height: Math.abs(dragEnd.y - dragStart.y),
-                  }}
-                />
-              )}
-            </div>
-          )}
+          <CalendarViewContent
+            scheduledPosts={scheduledPosts}
+            isDarkMode={isDarkMode}
+            calendarRef={calendarRef}
+            postRefs={postRefs}
+            isDragging={isDragging}
+            selectedPostIds={selectedPostIds}
+            setIsDraggingPost={setIsDraggingPost}
+            handleMouseDown={handleMouseDown}
+            handleMouseMove={handleMouseMove}
+            handleMouseUp={handleMouseUp}
+            handlePostClick={handlePostClick}
+            handleDeletePost={handleDeletePost}
+            handleTogglePostSelection={handleTogglePostSelection}
+            handlePostDrop={handlePostDrop}
+            onDayClick={(date) => {
+              setSinglePostDate(date);
+              setSinglePostDialogOpen(true);
+            }}
+            dragStart={dragStart}
+            dragEnd={dragEnd}
+          />
         </CalendarProvider>
       </div>
 
@@ -1596,6 +1874,9 @@ export function CategoriesPageClient({
         onOpenChange={setScheduleDialogOpen}
         categories={categories}
         dailyPostsGoal={dailyPostsGoal}
+        initialStartTime={schedulingStartTime}
+        initialTimeGap={schedulingTimeGap}
+        onSchedulingPrefsChange={updateSchedulingPrefs}
         onSchedule={handleSchedulePosts}
       />
 
@@ -1613,6 +1894,8 @@ export function CategoriesPageClient({
         open={postEditDialogOpen}
         onOpenChange={setPostEditDialogOpen}
         post={selectedPost}
+        allPosts={scheduledPosts}
+        schedulingTimeGap={schedulingTimeGap}
         onSave={handleSavePost}
         onRegenerate={handleRegeneratePost}
         onGenerateImage={handleGenerateImage}

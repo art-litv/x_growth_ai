@@ -5,7 +5,13 @@ import {
   getDaysInMonth,
   isSameDay,
   startOfDay,
+  startOfWeek,
+  endOfWeek,
+  addDays,
+  addWeeks,
+  subWeeks,
   isBefore,
+  format,
 } from "date-fns";
 import { atom, useAtom } from "jotai";
 import {
@@ -23,6 +29,7 @@ import {
   useContext,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,9 +56,52 @@ const monthAtom = atom<CalendarState["month"]>(
   new Date().getMonth() as CalendarState["month"]
 );
 const yearAtom = atom<CalendarState["year"]>(new Date().getFullYear());
+const weekViewDateAtom = atom<Date>(new Date());
+
+export type CalendarViewMode = "month" | "week" | "agenda";
+
+export const useWeekViewDate = () => useAtom(weekViewDateAtom);
+
+const subscribe = (callback: () => void) => {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+};
+
+const getSnapshot = (): CalendarViewMode => {
+  try {
+    const stored = localStorage.getItem("calendar-view-mode");
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (["month", "week", "agenda"].includes(parsed)) return parsed;
+    }
+  } catch {}
+  return "month";
+};
+
+const getServerSnapshot = (): CalendarViewMode => "month";
 
 export const useCalendarMonth = () => useAtom(monthAtom);
 export const useCalendarYear = () => useAtom(yearAtom);
+
+export const useCalendarViewMode = (): [
+  CalendarViewMode,
+  (mode: CalendarViewMode) => void,
+] => {
+  const viewMode = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getServerSnapshot
+  );
+
+  const setViewMode = useCallback((mode: CalendarViewMode) => {
+    localStorage.setItem("calendar-view-mode", JSON.stringify(mode));
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: "calendar-view-mode" })
+    );
+  }, []);
+
+  return [viewMode, setViewMode];
+};
 
 type CalendarContextProps = {
   locale: Intl.LocalesArgument;
@@ -236,9 +286,11 @@ export const CalendarBody = <T,>({
   const itemsByDay = useMemo(() => {
     const result: { [day: number]: T[] } = {};
     for (let day = 1; day <= daysInMonth; day++) {
-      result[day] = items.filter((item) => {
-        return isSameDay(getItemDate(item), new Date(year, month, day));
-      });
+      result[day] = items
+        .filter((item) => {
+          return isSameDay(getItemDate(item), new Date(year, month, day));
+        })
+        .sort((a, b) => getItemDate(a).getTime() - getItemDate(b).getTime());
     }
     return result;
   }, [items, getItemDate, daysInMonth, year, month]);
@@ -327,6 +379,209 @@ export const CalendarBody = <T,>({
   );
 };
 
+const HOUR_HEIGHT = 60;
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+
+export type CalendarWeekBodyProps<T> = {
+  items: T[];
+  getItemDate: (item: T) => Date;
+  renderItem: (item: T) => ReactNode;
+  onTimeSlotClick?: (date: Date) => void;
+  onTimeSlotDrop?: (date: Date, dataTransfer: DataTransfer) => void;
+};
+
+export const CalendarWeekBody = <T,>({
+  items,
+  getItemDate,
+  renderItem,
+  onTimeSlotClick,
+  onTimeSlotDrop,
+}: CalendarWeekBodyProps<T>) => {
+  const [weekViewDate] = useWeekViewDate();
+  const { startDay, locale } = useContext(CalendarContext);
+
+  const weekStart = useMemo(() => {
+    return startOfWeek(weekViewDate, {
+      weekStartsOn: startDay as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+    });
+  }, [weekViewDate, startDay]);
+
+  const weekDays = useMemo(() => {
+    return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  }, [weekStart]);
+
+  const itemsByDayAndHour = useMemo(() => {
+    const result: Map<string, T[]> = new Map();
+
+    items.forEach((item) => {
+      const itemDate = getItemDate(item);
+      weekDays.forEach((day) => {
+        if (isSameDay(itemDate, day)) {
+          const hour = itemDate.getHours();
+          const key = `${format(day, "yyyy-MM-dd")}-${hour}`;
+          const existing = result.get(key) || [];
+          existing.push(item);
+          result.set(key, existing);
+        }
+      });
+    });
+
+    return result;
+  }, [items, getItemDate, weekDays]);
+
+  const daysHeader = useMemo(() => {
+    return weekDays.map((day) => ({
+      date: day,
+      dayName: new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
+        day
+      ),
+      dayNumber: day.getDate(),
+      isToday: isSameDay(day, new Date()),
+    }));
+  }, [weekDays, locale]);
+
+  return (
+    <div className="flex flex-col flex-1 overflow-hidden">
+      {/* Scrollable time grid with header */}
+      <div
+        className="flex-1 overflow-y-auto overflow-x-hidden"
+        style={{ scrollbarGutter: "stable" }}
+      >
+        {/* Week header with days - inside scrollable area */}
+        <div className="flex shrink-0 border-b sticky top-0 bg-background z-10">
+          <div className="w-[60px] shrink-0 border-r" />
+          <div className="flex-1 grid grid-cols-7">
+            {daysHeader.map(({ date, dayName, dayNumber, isToday }, index) => (
+              <div
+                key={date.toISOString()}
+                className={cn(
+                  "p-3 text-center border-r bg-background",
+                  index === 6 && "border-r-0",
+                  isToday && "bg-primary/5"
+                )}
+              >
+                <div className="text-sm font-medium text-neutral-400">
+                  {dayName}
+                </div>
+                <div
+                  className={cn(
+                    "text-lg font-semibold mt-1",
+                    isToday && "text-primary"
+                  )}
+                >
+                  {dayNumber}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        {HOURS.map((hour) => (
+          <div key={hour} className="flex">
+            {/* Time label */}
+            <div
+              className="w-[60px] shrink-0 p-1 text-xs text-muted-foreground text-right pr-2 border-r border-b bg-background"
+              style={{ height: HOUR_HEIGHT }}
+            >
+              {format(new Date(2000, 0, 1, hour), "HH:mm")}
+            </div>
+
+            {/* Day columns for this hour */}
+            <div className="flex-1 grid grid-cols-7">
+              {weekDays.map((day, index) => {
+                const key = `${format(day, "yyyy-MM-dd")}-${hour}`;
+                const itemsInSlot = itemsByDayAndHour.get(key) || [];
+                const slotDate = new Date(day);
+                slotDate.setHours(hour, 0, 0, 0);
+                const isPast = isBefore(slotDate, new Date());
+                const isToday = isSameDay(day, new Date());
+
+                return (
+                  <div
+                    key={key}
+                    className={cn(
+                      "group relative border-r border-b p-0.5",
+                      index === 6 && "border-r-0",
+                      isToday && "bg-primary/5",
+                      isPast && "bg-muted/30"
+                    )}
+                    style={{ height: HOUR_HEIGHT }}
+                    onClick={() => {
+                      if (!isPast && onTimeSlotClick) {
+                        onTimeSlotClick(slotDate);
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      if (!isPast && onTimeSlotDrop) {
+                        e.preventDefault();
+                        e.currentTarget.classList.add("bg-primary/10");
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      e.currentTarget.classList.remove("bg-primary/10");
+                    }}
+                    onDrop={(e) => {
+                      if (!isPast && onTimeSlotDrop) {
+                        e.preventDefault();
+                        e.currentTarget.classList.remove("bg-primary/10");
+                        onTimeSlotDrop(slotDate, e.dataTransfer);
+                      }
+                    }}
+                  >
+                    {!isPast && onTimeSlotClick && (
+                      <button
+                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/90 cursor-pointer z-10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onTimeSlotClick(slotDate);
+                        }}
+                      >
+                        <Plus className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                    <div className="flex flex-col gap-0.5 overflow-hidden h-full">
+                      {itemsInSlot.slice(0, 2).map((item, idx) => (
+                        <div key={idx} className="min-h-0">
+                          {renderItem(item)}
+                        </div>
+                      ))}
+                      {itemsInSlot.length > 2 && (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <button
+                              className="text-muted-foreground text-xs hover:text-foreground cursor-pointer text-left"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              +{itemsInSlot.length - 2} more
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="start"
+                            className="w-64 p-2 z-50"
+                          >
+                            <div className="font-medium text-sm mb-2">
+                              {format(slotDate, "EEE, MMM d")} at{" "}
+                              {format(slotDate, "HH:mm")}
+                            </div>
+                            <div className="flex flex-col gap-1 max-h-60 overflow-y-auto">
+                              {itemsInSlot.map((item, idx) => (
+                                <div key={idx}>{renderItem(item)}</div>
+                              ))}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 export type CalendarDatePickerProps = {
   className?: string;
   children: ReactNode;
@@ -339,72 +594,6 @@ export const CalendarDatePicker = ({
   <div className={cn("flex items-center gap-1", className)}>{children}</div>
 );
 
-export type CalendarMonthPickerProps = {
-  className?: string;
-};
-
-export const CalendarMonthPicker = ({
-  className,
-}: CalendarMonthPickerProps) => {
-  const [month, setMonth] = useCalendarMonth();
-  const { locale } = useContext(CalendarContext);
-
-  // Memoize month data to avoid recalculating date formatting
-  const monthData = useMemo(() => {
-    return monthsForLocale(locale).map((month, index) => ({
-      value: index.toString(),
-      label: month,
-    }));
-  }, [locale]);
-
-  return (
-    <Combobox
-      className={className}
-      data={monthData}
-      labels={{
-        button: "Select month",
-        empty: "No month found",
-        search: "Search month",
-      }}
-      setValue={(value) =>
-        setMonth(Number.parseInt(value) as CalendarState["month"])
-      }
-      value={month.toString()}
-    />
-  );
-};
-
-export type CalendarYearPickerProps = {
-  className?: string;
-  start: number;
-  end: number;
-};
-
-export const CalendarYearPicker = ({
-  className,
-  start,
-  end,
-}: CalendarYearPickerProps) => {
-  const [year, setYear] = useCalendarYear();
-
-  return (
-    <Combobox
-      className={className}
-      data={Array.from({ length: end - start + 1 }, (_, i) => ({
-        value: (start + i).toString(),
-        label: (start + i).toString(),
-      }))}
-      labels={{
-        button: "Select year",
-        empty: "No year found",
-        search: "Search year",
-      }}
-      setValue={(value) => setYear(Number.parseInt(value))}
-      value={year.toString()}
-    />
-  );
-};
-
 export type CalendarDatePaginationProps = {
   className?: string;
 };
@@ -414,7 +603,9 @@ export const CalendarDatePagination = ({
 }: CalendarDatePaginationProps) => {
   const [month, setMonth] = useCalendarMonth();
   const [year, setYear] = useCalendarYear();
-  const { locale } = useContext(CalendarContext);
+  const [viewMode] = useCalendarViewMode();
+  const [weekViewDate, setWeekViewDate] = useWeekViewDate();
+  const { locale, startDay } = useContext(CalendarContext);
 
   const handlePreviousMonth = useCallback(() => {
     if (month === 0) {
@@ -434,31 +625,93 @@ export const CalendarDatePagination = ({
     }
   }, [month, year, setMonth, setYear]);
 
+  const handlePreviousWeek = useCallback(() => {
+    const newDate = subWeeks(weekViewDate, 1);
+    setWeekViewDate(newDate);
+  }, [weekViewDate, setWeekViewDate]);
+
+  const handleNextWeek = useCallback(() => {
+    const newDate = addWeeks(weekViewDate, 1);
+    setWeekViewDate(newDate);
+  }, [weekViewDate, setWeekViewDate]);
+
   const handleToday = useCallback(() => {
     const now = new Date();
     setMonth(now.getMonth() as CalendarState["month"]);
     setYear(now.getFullYear());
-  }, [setMonth, setYear]);
+    setWeekViewDate(now);
+  }, [setMonth, setYear, setWeekViewDate]);
 
   const monthName = useMemo(() => {
     return monthsForLocale(locale)[month];
   }, [locale, month]);
+
+  const weekRange = useMemo(() => {
+    if (viewMode !== "week") return null;
+    const weekStart = startOfWeek(weekViewDate, {
+      weekStartsOn: startDay as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+    });
+    const weekEnd = endOfWeek(weekViewDate, {
+      weekStartsOn: startDay as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+    });
+    return { start: weekStart, end: weekEnd };
+  }, [viewMode, weekViewDate, startDay]);
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <Button onClick={handleToday} variant="outline" size="sm">
         Today
       </Button>
-      <Button onClick={handlePreviousMonth} size="icon" variant="ghost">
+      <Button
+        onClick={viewMode === "week" ? handlePreviousWeek : handlePreviousMonth}
+        size="icon"
+        variant="ghost"
+      >
         <ChevronLeftIcon size={16} />
       </Button>
-      <Button onClick={handleNextMonth} size="icon" variant="ghost">
+      <Button
+        onClick={viewMode === "week" ? handleNextWeek : handleNextMonth}
+        size="icon"
+        variant="ghost"
+      >
         <ChevronRightIcon size={16} />
       </Button>
       <span className="text-lg font-bold capitalize">
-        {monthName} {year}
+        {viewMode === "week" && weekRange
+          ? `${format(weekRange.start, "MMM d")} - ${format(weekRange.end, "MMM d, yyyy")}`
+          : `${monthName} ${year}`}
       </span>
     </div>
+  );
+};
+
+export type CalendarViewSelectorProps = {
+  className?: string;
+};
+
+export const CalendarViewSelector = ({
+  className,
+}: CalendarViewSelectorProps) => {
+  const [viewMode, setViewMode] = useCalendarViewMode();
+
+  const viewOptions = [
+    { value: "month", label: "Month" },
+    { value: "week", label: "Week" },
+    { value: "agenda", label: "Agenda" },
+  ];
+
+  return (
+    <Combobox
+      className={cn("w-28", className)}
+      data={viewOptions}
+      labels={{
+        button: "View",
+        empty: "No view found",
+        search: "Search view",
+      }}
+      setValue={(value) => setViewMode(value as CalendarViewMode)}
+      value={viewMode}
+    />
   );
 };
 

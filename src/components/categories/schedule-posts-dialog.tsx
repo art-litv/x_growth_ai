@@ -11,7 +11,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { X } from "lucide-react";
+import { X, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
 import { format, addDays, startOfDay } from "date-fns";
 import {
@@ -34,6 +34,9 @@ interface SchedulePostsDialogProps {
   onOpenChange: (open: boolean) => void;
   categories: Category[];
   dailyPostsGoal: number;
+  initialStartTime: string;
+  initialTimeGap: number;
+  onSchedulingPrefsChange: (startTime: string, timeGap: number) => void;
   onSchedule: (params: {
     dateRange: DateRangeType;
     specificDate: Date | null;
@@ -41,6 +44,8 @@ interface SchedulePostsDialogProps {
     totalPosts: number;
     postsPerDay: number;
     days: number;
+    startTime: string;
+    timeGapMinutes: number;
   }) => Promise<void>;
 }
 
@@ -49,6 +54,9 @@ export function SchedulePostsDialog({
   onOpenChange,
   categories,
   dailyPostsGoal,
+  initialStartTime,
+  initialTimeGap,
+  onSchedulingPrefsChange,
   onSchedule,
 }: SchedulePostsDialogProps) {
   const [dateRange, setDateRange] = useState<DateRangeType>("date");
@@ -58,6 +66,16 @@ export function SchedulePostsDialog({
   const [selectedCategories, setSelectedCategories] = useState<
     CategoryDistribution[]
   >([]);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Use global preferences directly - they're already synced via localStorage
+  const handleStartTimeChange = (value: string) => {
+    onSchedulingPrefsChange(value, initialTimeGap);
+  };
+
+  const handleTimeGapChange = (value: number) => {
+    onSchedulingPrefsChange(initialStartTime, value);
+  };
 
   const today = format(new Date(), "yyyy-MM-dd");
 
@@ -191,6 +209,8 @@ export function SchedulePostsDialog({
       totalPosts,
       postsPerDay,
       days,
+      startTime: initialStartTime,
+      timeGapMinutes: initialTimeGap,
     };
 
     onOpenChange(false);
@@ -326,6 +346,57 @@ export function SchedulePostsDialog({
               })}
             </div>
           )}
+
+          {/* Advanced Settings */}
+          <div className="space-y-3">
+            <button
+              type="button"
+              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+            >
+              {showAdvanced ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
+              Advanced settings
+            </button>
+
+            {showAdvanced && (
+              <div className="space-y-3 p-3 border rounded-md bg-muted/30">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="start-time">Start time</Label>
+                    <Input
+                      id="start-time"
+                      type="time"
+                      value={initialStartTime}
+                      onChange={(e) => handleStartTimeChange(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      First post of each day
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="time-gap">Time gap (minutes)</Label>
+                    <Input
+                      id="time-gap"
+                      type="number"
+                      min={5}
+                      max={480}
+                      value={initialTimeGap}
+                      onChange={(e) =>
+                        handleTimeGapChange(Number(e.target.value))
+                      }
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Between same-day posts
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Submit */}
           <div className="flex justify-end gap-2 pt-2">

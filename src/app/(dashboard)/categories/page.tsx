@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { getCategories } from "@/lib/supabase/queries/categories";
 import { CategoriesPageClient } from "@/components/categories/categories-page-client";
 
+// Disable caching to always fetch fresh user preferences
+export const dynamic = "force-dynamic";
+
 export default async function CategoriesPage() {
   const supabase = await createClient();
 
@@ -25,6 +28,13 @@ export default async function CategoriesPage() {
     .from("user_settings")
     .select("daily_posts_goal")
     .eq("user_id", user.id)
+    .single();
+
+  // Get user scheduling preferences
+  const { data: userData } = await supabase
+    .from("users")
+    .select("scheduling_start_time, scheduling_time_gap")
+    .eq("id", user.id)
     .single();
 
   // Get scheduled posts with their categories
@@ -115,6 +125,8 @@ export default async function CategoriesPage() {
       globalKeywords={keywords || []}
       dailyPostsGoal={settings?.daily_posts_goal || 2}
       initialScheduledPosts={initialScheduledPosts}
+      schedulingStartTime={userData?.scheduling_start_time || "10:00"}
+      schedulingTimeGap={userData?.scheduling_time_gap || 60}
     />
   );
 }

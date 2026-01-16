@@ -57,6 +57,8 @@ interface PostEditDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   post: ScheduledPost | null;
+  allPosts: ScheduledPost[];
+  schedulingTimeGap: number;
   onSave: (post: ScheduledPost) => void;
   onRegenerate: (post: ScheduledPost) => Promise<void>;
   onGenerateImage: (post: ScheduledPost) => Promise<void>;
@@ -68,6 +70,8 @@ export function PostEditDialog({
   open,
   onOpenChange,
   post,
+  allPosts,
+  schedulingTimeGap,
   onSave,
   onRegenerate,
   onGenerateImage,
@@ -76,6 +80,11 @@ export function PostEditDialog({
 }: PostEditDialogProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [scheduledTime, setScheduledTime] = useState("10:00");
+  const [originalTime, setOriginalTime] = useState("10:00");
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const [timeWarning, setTimeWarning] = useState<string | null>(null);
+  const [warningConfirmed, setWarningConfirmed] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
@@ -83,18 +92,137 @@ export function PostEditDialog({
 
   useEffect(() => {
     if (post) {
+      const time = format(post.scheduledDate, "HH:mm");
       setTitle(post.title);
       setContent(post.content);
+      setScheduledTime(time);
+      setOriginalTime(time);
+      setTimeError(null);
+      setTimeWarning(null);
+      setWarningConfirmed(false);
     }
   }, [post]);
+
+  // Check for time conflicts when time changes
+  const checkTimeConflict = (time: string): string | null => {
+    if (!post) return null;
+
+    const [hours, minutes] = time.split(":").map(Number);
+    const newScheduledDate = new Date(post.scheduledDate);
+    newScheduledDate.setHours(hours, minutes, 0, 0);
+
+    // Check if any other post on the same day has the same time
+    const conflict = allPosts.find((p) => {
+      if (p.id === post.id) return false; // Skip current post
+
+      // Check if same day
+      const sameDay =
+        p.scheduledDate.getFullYear() === newScheduledDate.getFullYear() &&
+        p.scheduledDate.getMonth() === newScheduledDate.getMonth() &&
+        p.scheduledDate.getDate() === newScheduledDate.getDate();
+
+      if (!sameDay) return false;
+
+      // Check if same time (hour and minute)
+      return (
+        p.scheduledDate.getHours() === hours &&
+        p.scheduledDate.getMinutes() === minutes
+      );
+    });
+
+    return conflict ? `Time conflicts with "${conflict.title}"` : null;
+  };
+
+  // Check if time gap is less than configured gap from closest post on same day
+  const checkTimeGapWarning = (time: string): string | null => {
+    if (!post) return null;
+
+    const [hours, minutes] = time.split(":").map(Number);
+    const newTimeMinutes = hours * 60 + minutes;
+
+    const postsOnSameDay = allPosts.filter((p) => {
+      if (p.id === post.id) return false;
+      const pDate =
+        p.scheduledDate instanceof Date
+          ? p.scheduledDate
+          : new Date(p.scheduledDate);
+      return (
+        pDate.getFullYear() === post.scheduledDate.getFullYear() &&
+        pDate.getMonth() === post.scheduledDate.getMonth() &&
+        pDate.getDate() === post.scheduledDate.getDate()
+      );
+    });
+
+    // Find closest post that comes BEFORE the new time
+    let closestPost: ScheduledPost | null = null;
+    let smallestGap = Infinity;
+
+    for (const p of postsOnSameDay) {
+      const pDate =
+        p.scheduledDate instanceof Date
+          ? p.scheduledDate
+          : new Date(p.scheduledDate);
+      const pTimeMinutes = pDate.getHours() * 60 + pDate.getMinutes();
+
+      // Only consider posts that come BEFORE the new time
+      if (pTimeMinutes < newTimeMinutes) {
+        const gap = newTimeMinutes - pTimeMinutes;
+        if (gap < smallestGap) {
+          smallestGap = gap;
+          closestPost = p;
+        }
+      }
+    }
+
+    // Check if gap is less than configured scheduling gap
+    if (closestPost && smallestGap < schedulingTimeGap) {
+      return `This time is ${smallestGap} minutes from the previous post, which is shorter than your configured ${schedulingTimeGap}-minute gap.`;
+    }
+
+    return null;
+  };
+
+  const handleTimeChange = (newTime: string) => {
+    setScheduledTime(newTime);
+    setTimeError(checkTimeConflict(newTime));
+    // Only show warning if time changed from original
+    if (newTime !== originalTime) {
+      setTimeWarning(checkTimeGapWarning(newTime));
+    } else {
+      setTimeWarning(null);
+    }
+    setWarningConfirmed(false);
+  };
 
   if (!post) return null;
 
   const handleSave = () => {
+    // Check for time conflict before saving
+    const conflict = checkTimeConflict(scheduledTime);
+    if (conflict) {
+      setTimeError(conflict);
+      return;
+    }
+
+    // Check for time gap warning - only if time was changed from original
+    if (scheduledTime !== originalTime) {
+      const warning = checkTimeGapWarning(scheduledTime);
+      if (warning && !warningConfirmed) {
+        setTimeWarning(warning);
+        return;
+      }
+    }
+
+    // Parse the new time and update the scheduled date
+    const [hours, minutes] = scheduledTime.split(":").map(Number);
+    const newScheduledDate = new Date(post.scheduledDate);
+    newScheduledDate.setHours(hours, minutes, 0, 0);
+
     onSave({
       ...post,
       title,
       content,
+      scheduledDate: newScheduledDate,
     });
     onOpenChange(false);
   };
@@ -157,6 +285,22 @@ export function PostEditDialog({
         </DialogHeader>
 
         <div className="space-y-4">
+          {/* Scheduled Time */}
+          <div className="space-y-2">
+            <Label htmlFor="post-time">Scheduled Time</Label>
+            <Input
+              id="post-time"
+              type="time"
+              value={scheduledTime}
+              onChange={(e) => handleTimeChange(e.target.value)}
+              disabled={isDisabled}
+              className={`w-32 ${timeError ? "border-destructive" : ""}`}
+            />
+            {timeError && (
+              <p className="text-sm text-destructive">{timeError}</p>
+            )}
+          </div>
+
           {/* Category */}
           <div className="space-y-2">
             <Label>Category</Label>
@@ -199,6 +343,26 @@ export function PostEditDialog({
               {content.length} / 280 characters
             </p>
           </div>
+
+          {/* Time Gap Warning */}
+          {timeWarning && !timeError && (
+            <div className="space-y-2 p-3 rounded-md bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800">
+              <p className="text-sm text-amber-600 dark:text-amber-400">
+                {timeWarning}
+              </p>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={warningConfirmed}
+                  onChange={(e) => setWarningConfirmed(e.target.checked)}
+                  className="h-4 w-4 rounded border-amber-500 text-amber-600 focus:ring-amber-500"
+                />
+                <span className="text-sm text-muted-foreground">
+                  I understand and want to schedule at this time anyway
+                </span>
+              </label>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex items-center justify-between pt-2">

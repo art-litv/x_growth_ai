@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       title: "",
       content: "",
       status: "draft",
-      scheduled_date: p.scheduledDate.split("T")[0],
+      scheduled_date: p.scheduledDate,
       tags: [],
     }));
 
@@ -60,8 +60,9 @@ export async function POST(request: Request) {
       .select();
 
     if (error) {
+      console.error("Failed to insert posts:", error);
       return NextResponse.json(
-        { error: "Failed to create posts" },
+        { error: "Failed to create posts", details: error.message },
         { status: 500 }
       );
     }
