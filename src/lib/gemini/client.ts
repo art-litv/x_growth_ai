@@ -18,8 +18,8 @@ export async function generateSinglePostWithGemini(
 
   const lengthGuidance =
     characterLimit > 280
-      ? `- (A MUST) You can write longer posts (up to ${characterLimit.toLocaleString()} characters) - take advantage of this for detailed insights`
-      : `- (A MUST) Keep posts concise (under ${characterLimit} characters)`;
+      ? `- (A MUST) You can write longer posts (up to ${characterLimit.toLocaleString()} characters MAX) - take advantage of this for detailed insights`
+      : `- (A MUST) Keep posts concise (SPECIFICALLY under ${characterLimit} characters)`;
 
   const systemPrompt = `${customPrompt}\n\nBest practices for X posts:
 ${lengthGuidance}
