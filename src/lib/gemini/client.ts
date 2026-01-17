@@ -7,7 +7,7 @@ export async function generateSinglePostWithGemini(
   examplePosts: string[],
   tags: string[],
   previousPosts: string[] = [],
-  characterLimit: number = 280
+  characterLimit: number = 280,
 ): Promise<{ title: string; content: string }> {
   const previousContext =
     previousPosts.length > 0
@@ -32,12 +32,15 @@ ${lengthGuidance}
   const userPrompt = `Based on these trending/recent posts as inspiration:\n\n${examplePosts
     .map((p, i) => `${i + 1}. ${p}`)
     .join(
-      "\n\n"
+      "\n\n",
     )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn ONLY valid JSON in this exact format: { "title": "...", "content": "..." }`;
 
   const response = await ai.models.generateContent({
     model: "gemini-3-pro-preview",
     contents: `${systemPrompt}\n\n${userPrompt}`,
+    config: {
+      systemInstruction: systemPrompt,
+    },
   });
 
   const text = response.text || '{"title":"","content":""}';
@@ -51,7 +54,7 @@ ${lengthGuidance}
 
 export async function generateImageWithGemini(
   prompt: string,
-  postContent?: string
+  postContent?: string,
 ): Promise<string> {
   const imagePrompt = postContent
     ? `Create an engaging social media image for this post: "${postContent}". Style: ${

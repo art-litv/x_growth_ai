@@ -160,19 +160,19 @@ function ListView({
       acc[dateKey].push(post);
       return acc;
     },
-    {} as Record<string, ScheduledPost[]>
+    {} as Record<string, ScheduledPost[]>,
   );
 
   // Sort posts within each day by scheduled time
   Object.keys(postsByDay).forEach((dateKey) => {
     postsByDay[dateKey].sort(
-      (a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime()
+      (a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime(),
     );
   });
 
   // Sort days
   const sortedDays = Object.keys(postsByDay).sort(
-    (a, b) => new Date(a).getTime() - new Date(b).getTime()
+    (a, b) => new Date(a).getTime() - new Date(b).getTime(),
   );
 
   if (sortedDays.length === 0) {
@@ -216,14 +216,14 @@ function ListView({
                             (post.status === "generating"
                               ? "#f59e0b"
                               : "#10b981"),
-                          0.7
+                          0.7,
                         )
                       : lightenColor(
                           post.categoryColor ||
                             (post.status === "generating"
                               ? "#f59e0b"
                               : "#10b981"),
-                          0.85
+                          0.85,
                         ),
                     color: isDarkMode
                       ? lightenColor(
@@ -231,14 +231,14 @@ function ListView({
                             (post.status === "generating"
                               ? "#f59e0b"
                               : "#10b981"),
-                          0.7
+                          0.7,
                         )
                       : darkenColor(
                           post.categoryColor ||
                             (post.status === "generating"
                               ? "#f59e0b"
                               : "#10b981"),
-                          0.3
+                          0.3,
                         ),
                   }}
                   onClick={() => onPostClick(post)}
@@ -356,7 +356,7 @@ function CalendarViewContent({
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
-    () => false
+    () => false,
   );
 
   if (!mounted) {
@@ -400,23 +400,23 @@ function CalendarViewContent({
             ? darkenColor(
                 post.categoryColor ||
                   (post.status === "generating" ? "#f59e0b" : "#10b981"),
-                0.7
+                0.7,
               )
             : lightenColor(
                 post.categoryColor ||
                   (post.status === "generating" ? "#f59e0b" : "#10b981"),
-                0.85
+                0.85,
               ),
           color: isDarkMode
             ? lightenColor(
                 post.categoryColor ||
                   (post.status === "generating" ? "#f59e0b" : "#10b981"),
-                0.6
+                0.6,
               )
             : darkenColor(
                 post.categoryColor ||
                   (post.status === "generating" ? "#f59e0b" : "#10b981"),
-                0.3
+                0.3,
               ),
         }}
       >
@@ -537,7 +537,7 @@ export function CategoriesPageClient({
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
-    null
+    null,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
@@ -551,12 +551,12 @@ export function CategoriesPageClient({
         post.scheduledDate instanceof Date
           ? post.scheduledDate
           : new Date(post.scheduledDate),
-    }))
+    })),
   );
   const [selectedPost, setSelectedPost] = useState<ScheduledPost | null>(null);
   const [postEditDialogOpen, setPostEditDialogOpen] = useState(false);
   const [selectedPostIds, setSelectedPostIds] = useState<Set<string>>(
-    new Set()
+    new Set(),
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
@@ -598,7 +598,7 @@ export function CategoriesPageClient({
   const [isDragging, setIsDragging] = useState(false);
   const [isDraggingPost, setIsDraggingPost] = useState(false);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(
-    null
+    null,
   );
   const [dragEnd, setDragEnd] = useState<{ x: number; y: number } | null>(null);
   const calendarRef = useRef<HTMLDivElement>(null);
@@ -659,10 +659,10 @@ export function CategoriesPageClient({
                       ? ("generated" as const)
                       : post.status,
                   }
-                : post
-            )
+                : post,
+            ),
           );
-        }
+        },
       )
       .subscribe();
 
@@ -692,7 +692,7 @@ export function CategoriesPageClient({
     setSelectedKeywordIds(
       category.category_keywords
         .filter((ck) => ck.keyword)
-        .map((ck) => ck.keyword!.id)
+        .map((ck) => ck.keyword!.id),
     );
     setDialogOpen(true);
   };
@@ -701,7 +701,7 @@ export function CategoriesPageClient({
     setSelectedKeywordIds((prev) =>
       prev.includes(keywordId)
         ? prev.filter((id) => id !== keywordId)
-        : [...prev, keywordId]
+        : [...prev, keywordId],
     );
   };
 
@@ -733,10 +733,10 @@ export function CategoriesPageClient({
           .map((ck) => ck.keyword!.id);
 
         const toRemove = existingKeywordIds.filter(
-          (id) => !selectedKeywordIds.includes(id)
+          (id) => !selectedKeywordIds.includes(id),
         );
         const toAdd = selectedKeywordIds.filter(
-          (id) => !existingKeywordIds.includes(id)
+          (id) => !existingKeywordIds.includes(id),
         );
 
         // Remove keywords
@@ -769,8 +769,8 @@ export function CategoriesPageClient({
                     keyword: globalKeywords.find((k) => k.id === id) || null,
                   })),
                 }
-              : c
-          )
+              : c,
+          ),
         );
 
         toast.success("Category updated");
@@ -826,7 +826,7 @@ export function CategoriesPageClient({
       toast.error(
         editingCategory
           ? "Failed to update category"
-          : "Failed to create category"
+          : "Failed to create category",
       );
       console.error(error);
     } finally {
@@ -974,12 +974,12 @@ export function CategoriesPageClient({
               startHour,
               startMinute,
               0,
-              0
+              0,
             );
           } else {
             // Find latest post time and add time gap
             const latestTime = new Date(
-              Math.max(...existingTimesOnDay.map((d) => d.getTime()))
+              Math.max(...existingTimesOnDay.map((d) => d.getTime())),
             );
 
             // Check if adding time gap would overflow past 23:00 or into next day
@@ -1006,12 +1006,12 @@ export function CategoriesPageClient({
                 startHour,
                 startMinute,
                 0,
-                0
+                0,
               );
             } else {
               scheduledDateTime = new Date(latestTime);
               scheduledDateTime.setMinutes(
-                scheduledDateTime.getMinutes() + params.timeGapMinutes
+                scheduledDateTime.getMinutes() + params.timeGapMinutes,
               );
             }
           }
@@ -1046,7 +1046,7 @@ export function CategoriesPageClient({
     if (postsToCreate.length === 0) {
       if (params.dateRange === "date") {
         toast.error(
-          "No posts could be scheduled - the selected date may already be full or have no available time slots"
+          "No posts could be scheduled - the selected date may already be full or have no available time slots",
         );
       } else {
         toast.error("No posts could be scheduled");
@@ -1056,7 +1056,7 @@ export function CategoriesPageClient({
 
     // Validate all posts have valid dates
     const invalidPosts = postsToCreate.filter(
-      (p) => !p.scheduledDate || !(p.scheduledDate instanceof Date)
+      (p) => !p.scheduledDate || !(p.scheduledDate instanceof Date),
     );
     if (invalidPosts.length > 0) {
       console.error("Invalid posts found:", invalidPosts);
@@ -1071,8 +1071,6 @@ export function CategoriesPageClient({
       scheduledDate: p.scheduledDate.toISOString(),
     }));
 
-    console.log("Scheduling posts:", postsPayload);
-
     try {
       const scheduleResponse = await fetch("/api/posts/schedule", {
         method: "POST",
@@ -1085,7 +1083,7 @@ export function CategoriesPageClient({
         console.error(
           "Schedule API error:",
           scheduleResponse.status,
-          errorData
+          errorData,
         );
         throw new Error(errorData.error || "Failed to save posts");
       }
@@ -1159,12 +1157,12 @@ export function CategoriesPageClient({
           startHour,
           startMinute,
           0,
-          0
+          0,
         );
       } else {
         // Find latest post time
         const latestTime = new Date(
-          Math.max(...postsOnSameDay.map((p) => p.scheduledDate.getTime()))
+          Math.max(...postsOnSameDay.map((p) => p.scheduledDate.getTime())),
         );
         const latestHour = latestTime.getHours();
         const latestMinute = latestTime.getMinutes();
@@ -1181,7 +1179,7 @@ export function CategoriesPageClient({
             startHour,
             startMinute,
             0,
-            0
+            0,
           );
         } else {
           // Add time gap to latest post
@@ -1192,7 +1190,7 @@ export function CategoriesPageClient({
             Math.floor(newTotalMinutes / 60),
             newTotalMinutes % 60,
             0,
-            0
+            0,
           );
         }
       }
@@ -1251,7 +1249,7 @@ export function CategoriesPageClient({
 
   const handleSavePost = async (updatedPost: ScheduledPost) => {
     setScheduledPosts((prev) =>
-      prev.map((p) => (p.id === updatedPost.id ? updatedPost : p))
+      prev.map((p) => (p.id === updatedPost.id ? updatedPost : p)),
     );
 
     await supabase
@@ -1307,7 +1305,7 @@ export function CategoriesPageClient({
   const handlePostDrop = async (
     _day: number,
     date: Date,
-    dataTransfer: DataTransfer
+    dataTransfer: DataTransfer,
   ) => {
     const postId = dataTransfer.getData("text/plain");
     if (!postId) return;
@@ -1341,13 +1339,13 @@ export function CategoriesPageClient({
         originalDate.getHours(),
         originalDate.getMinutes(),
         originalDate.getSeconds(),
-        originalDate.getMilliseconds()
+        originalDate.getMilliseconds(),
       );
     }
 
     // Update local state
     setScheduledPosts((prev) =>
-      prev.map((p) => (p.id === postId ? { ...p, scheduledDate: newDate } : p))
+      prev.map((p) => (p.id === postId ? { ...p, scheduledDate: newDate } : p)),
     );
 
     // Update database - use ISO string to preserve time for week view drops
@@ -1370,7 +1368,7 @@ export function CategoriesPageClient({
       setDragEnd({ x: e.clientX - rect.left, y: e.clientY - rect.top });
       setIsDragging(true);
     },
-    [isDraggingPost]
+    [isDraggingPost],
   );
 
   const handleMouseMove = useCallback(
@@ -1379,7 +1377,7 @@ export function CategoriesPageClient({
       const rect = calendarRef.current.getBoundingClientRect();
       setDragEnd({ x: e.clientX - rect.left, y: e.clientY - rect.top });
     },
-    [isDragging]
+    [isDragging],
   );
 
   const handleMouseUp = useCallback(() => {
@@ -1444,7 +1442,7 @@ export function CategoriesPageClient({
         postsByDay.forEach((postIds) => {
           const visiblePosts = postIds.slice(0, 3);
           const allVisibleSelected = visiblePosts.every((id) =>
-            newSelected.has(id)
+            newSelected.has(id),
           );
           if (allVisibleSelected && visiblePosts.length > 0) {
             // Select all posts for this day
@@ -1488,8 +1486,8 @@ export function CategoriesPageClient({
               title: "Regenerating...",
               content: "",
             }
-          : p
-      )
+          : p,
+      ),
     );
     setPostEditDialogOpen(false);
 
@@ -1542,8 +1540,8 @@ export function CategoriesPageClient({
                           title: newTitle,
                           content: newContent,
                         }
-                      : p
-                  )
+                      : p,
+                  ),
                 );
                 setSelectedPost((prev) =>
                   prev?.id === post.id
@@ -1553,7 +1551,7 @@ export function CategoriesPageClient({
                         title: newTitle,
                         content: newContent,
                       }
-                    : prev
+                    : prev,
                 );
                 toast.success("Post regenerated!");
               }
@@ -1575,8 +1573,8 @@ export function CategoriesPageClient({
                 status: "generated" as const,
                 title: "Regeneration failed",
               }
-            : p
-        )
+            : p,
+        ),
       );
     }
   };
@@ -1606,10 +1604,10 @@ export function CategoriesPageClient({
           .eq("id", post.id);
 
         setScheduledPosts((prev) =>
-          prev.map((p) => (p.id === post.id ? { ...p, imageUrl } : p))
+          prev.map((p) => (p.id === post.id ? { ...p, imageUrl } : p)),
         );
         setSelectedPost((prev) =>
-          prev?.id === post.id ? { ...prev, imageUrl } : prev
+          prev?.id === post.id ? { ...prev, imageUrl } : prev,
         );
         toast.success("Image generated!");
       } else {
@@ -1642,11 +1640,11 @@ export function CategoriesPageClient({
       // Update local state AFTER successful API call
       setScheduledPosts((prev) =>
         prev.map((p) =>
-          p.id === postId ? { ...p, status: "published" as const } : p
-        )
+          p.id === postId ? { ...p, status: "published" as const } : p,
+        ),
       );
       setSelectedPost((prev) =>
-        prev?.id === postId ? { ...prev, status: "published" as const } : prev
+        prev?.id === postId ? { ...prev, status: "published" as const } : prev,
       );
 
       toast.success("Post marked as published!");
