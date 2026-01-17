@@ -13,10 +13,8 @@ interface TwitterSetupStepProps {
 }
 
 export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
-  const [apiKey, setApiKey] = useState("");
   const [profileUrl, setProfileUrl] = useState("");
   const [isValidating, setIsValidating] = useState(false);
-  const [isApiKeyValid, setIsApiKeyValid] = useState(false);
   const [profileData, setProfileData] = useState<{
     username: string;
     name: string;
@@ -41,10 +39,6 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
       .eq("id", user.id)
       .single();
 
-    if (data?.twitter_api_key) {
-      setApiKey(data.twitter_api_key);
-      setIsApiKeyValid(true);
-    }
     if (data?.twitter_username) {
       setProfileUrl(`https://x.com/${data.twitter_username}`);
     }
@@ -67,26 +61,20 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
   };
 
   const validateAndFetchProfile = async () => {
-    if (!apiKey.trim()) {
-      toast.error("Please enter your Twitter API key");
-      return;
-    }
-
     const username = extractUsername(profileUrl);
     if (!username) {
       toast.error(
-        "Please enter a valid Twitter profile URL (e.g., https://x.com/username)"
+        "Please enter a valid Twitter profile URL (e.g., https://x.com/username)",
       );
       return;
     }
 
     setIsValidating(true);
     try {
-      // Fetch profile using the API key
       const response = await fetch("/api/twitter/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey, username }),
+        body: JSON.stringify({ username }),
       });
 
       if (!response.ok) {
@@ -104,13 +92,11 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
         await supabase
           .from("users")
           .update({
-            twitter_api_key: apiKey,
             twitter_username: data.username,
           })
           .eq("id", user.id);
       }
 
-      setIsApiKeyValid(true);
       setProfileData({
         username: data.username,
         name: data.name,
@@ -121,9 +107,8 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
       toast.success("Profile fetched successfully!");
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to validate"
+        error instanceof Error ? error.message : "Failed to validate",
       );
-      setIsApiKeyValid(false);
       setProfileData(null);
     } finally {
       setIsValidating(false);
@@ -158,21 +143,6 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
 
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="apiKey">Twitter API Key</Label>
-          <Input
-            id="apiKey"
-            type="password"
-            placeholder="Enter your API key..."
-            value={apiKey}
-            onChange={(e) => {
-              setApiKey(e.target.value);
-              setIsApiKeyValid(false);
-              setProfileData(null);
-            }}
-          />
-        </div>
-
-        <div className="space-y-2">
           <Label htmlFor="profileUrl">Your Twitter Profile URL</Label>
           <Input
             id="profileUrl"
@@ -191,7 +161,7 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
 
         <Button
           onClick={validateAndFetchProfile}
-          disabled={isValidating || !apiKey.trim() || !profileUrl.trim()}
+          disabled={isValidating || !profileUrl.trim()}
           className="w-full"
         >
           {isValidating ? (

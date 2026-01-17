@@ -4,12 +4,12 @@ const TWITTER_API_BASE = "https://api.twitterapi.io";
 
 export async function POST(request: Request) {
   try {
-    const { apiKey, username } = await request.json();
+    const { username } = await request.json();
 
-    if (!apiKey || !username) {
+    if (!username) {
       return NextResponse.json(
-        { error: "API key and username are required" },
-        { status: 400 }
+        { error: "Username is required" },
+        { status: 400 },
       );
     }
 
@@ -19,19 +19,16 @@ export async function POST(request: Request) {
 
     const response = await fetch(url.toString(), {
       headers: {
-        "X-API-Key": apiKey,
+        "X-API-Key": process.env.TWITTER_API_KEY || "",
         "Content-Type": "application/json",
       },
     });
 
     if (!response.ok) {
-      if (response.status === 401) {
-        return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
-      }
       if (response.status === 404) {
         return NextResponse.json(
           { error: "Twitter user not found" },
-          { status: 404 }
+          { status: 404 },
         );
       }
       throw new Error("Failed to fetch profile");
@@ -55,7 +52,7 @@ export async function POST(request: Request) {
     console.error("Failed to fetch Twitter profile:", error);
     return NextResponse.json(
       { error: "Failed to fetch profile. Please check your API key." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
