@@ -26,6 +26,7 @@ import {
   CalendarPlus,
   Trash2,
   CalendarX2,
+  History,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -48,6 +49,7 @@ import { CategoriesDrawer } from "./categories-drawer";
 import { SchedulePostsDialog } from "./schedule-posts-dialog";
 import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
+import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
 import { type CategoryDistribution } from "./multi-range-slider";
 import {
   CalendarProvider,
@@ -540,6 +542,7 @@ export function CategoriesPageClient({
     null,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [singlePostDialogOpen, setSinglePostDialogOpen] = useState(false);
   const [singlePostDate, setSinglePostDate] = useState<Date>(new Date());
@@ -559,6 +562,14 @@ export function CategoriesPageClient({
     new Set(),
   );
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+
+  const [timeConflictDialogOpen, setTimeConflictDialogOpen] = useState(false);
+  const [conflictData, setConflictData] = useState<{
+    postId: string;
+    targetDate: Date;
+    conflictingPost: ScheduledPost;
+    newTime: string;
+  } | null>(null);
 
   // Scheduling preferences from backend
   const [schedulingStartTime, setSchedulingStartTime] =
@@ -1072,10 +1083,31 @@ export function CategoriesPageClient({
     }));
 
     try {
+      // Calculate date range for schedule run metadata
+      const scheduledDates = postsToCreate.map((p) => p.scheduledDate);
+      const dateRangeStart =
+        scheduledDates.length > 0
+          ? new Date(Math.min(...scheduledDates.map((d) => d.getTime())))
+          : null;
+      const dateRangeEnd =
+        scheduledDates.length > 0
+          ? new Date(Math.max(...scheduledDates.map((d) => d.getTime())))
+          : null;
+
       const scheduleResponse = await fetch("/api/posts/schedule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ posts: postsPayload }),
+        body: JSON.stringify({
+          posts: postsPayload,
+          scheduleRunMetadata: {
+            dateRangeStart: dateRangeStart?.toISOString().split("T")[0],
+            dateRangeEnd: dateRangeEnd?.toISOString().split("T")[0],
+            categories: params.categories.map((c) => c.categoryName),
+            startTime: params.startTime,
+            timeGap: params.timeGapMinutes,
+            postsPerDay: params.postsPerDay,
+          },
+        }),
       });
 
       if (!scheduleResponse.ok) {
@@ -1208,6 +1240,7 @@ export function CategoriesPageClient({
     };
 
     try {
+      const dateStr = scheduledDateTime.toISOString().split("T")[0];
       const scheduleResponse = await fetch("/api/posts/schedule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1219,6 +1252,14 @@ export function CategoriesPageClient({
               scheduledDate: scheduledDateTime.toISOString(),
             },
           ],
+          scheduleRunMetadata: {
+            dateRangeStart: dateStr,
+            dateRangeEnd: dateStr,
+            categories: [params.categoryName],
+            startTime: scheduledDateTime.toTimeString().slice(0, 5),
+            timeGap: schedulingTimeGap,
+            postsPerDay: 1,
+          },
         }),
       });
 
@@ -1343,6 +1384,38 @@ export function CategoriesPageClient({
       );
     }
 
+    // Check for time conflict - find posts at the exact same time on the target date
+    const conflictingPost = scheduledPosts.find((p) => {
+      if (p.id === postId) return false; // Skip the post being moved
+      const pDate = new Date(p.scheduledDate);
+      return (
+        pDate.getFullYear() === newDate.getFullYear() &&
+        pDate.getMonth() === newDate.getMonth() &&
+        pDate.getDate() === newDate.getDate() &&
+        pDate.getHours() === newDate.getHours() &&
+        pDate.getMinutes() === newDate.getMinutes()
+      );
+    });
+
+    if (conflictingPost) {
+      // Show conflict dialog
+      const currentTime = `${String(newDate.getHours()).padStart(2, "0")}:${String(newDate.getMinutes()).padStart(2, "0")}`;
+      setConflictData({
+        postId,
+        targetDate: newDate,
+        conflictingPost,
+        newTime: currentTime,
+      });
+      setTimeConflictDialogOpen(true);
+      return;
+    }
+
+    // No conflict - proceed with the move
+    await movePostToDate(postId, newDate);
+  };
+
+  // Helper function to move post to a new date
+  const movePostToDate = async (postId: string, newDate: Date) => {
     // Update local state
     setScheduledPosts((prev) =>
       prev.map((p) => (p.id === postId ? { ...p, scheduledDate: newDate } : p)),
@@ -1354,6 +1427,38 @@ export function CategoriesPageClient({
       .from("generated_posts")
       .update({ scheduled_date: newDate.toISOString() })
       .eq("id", postId);
+  };
+
+  // Handle conflict resolution - move post with new time
+  const handleConflictResolve = async () => {
+    if (!conflictData) return;
+
+    const [hours, minutes] = conflictData.newTime.split(":").map(Number);
+    const newDate = new Date(conflictData.targetDate);
+    newDate.setHours(hours, minutes, 0, 0);
+
+    // Check if the new time still conflicts
+    const stillConflicts = scheduledPosts.some((p) => {
+      if (p.id === conflictData.postId) return false;
+      const pDate = new Date(p.scheduledDate);
+      return (
+        pDate.getFullYear() === newDate.getFullYear() &&
+        pDate.getMonth() === newDate.getMonth() &&
+        pDate.getDate() === newDate.getDate() &&
+        pDate.getHours() === newDate.getHours() &&
+        pDate.getMinutes() === newDate.getMinutes()
+      );
+    });
+
+    if (stillConflicts) {
+      toast.error("Selected time still conflicts with another post");
+      return;
+    }
+
+    await movePostToDate(conflictData.postId, newDate);
+    setTimeConflictDialogOpen(false);
+    setConflictData(null);
+    toast.success("Post moved successfully");
   };
 
   // Drag selection handlers
@@ -1685,6 +1790,13 @@ export function CategoriesPageClient({
                   </Button>
                 </div>
               )}
+              <Button
+                variant="outline"
+                onClick={() => setHistoryDrawerOpen(true)}
+              >
+                <History className="h-4 w-4 mr-2" />
+                History
+              </Button>
               <Button variant="outline" onClick={() => setDrawerOpen(true)}>
                 <Layers className="h-4 w-4 mr-2" />
                 Topics
@@ -1925,6 +2037,73 @@ export function CategoriesPageClient({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Time Conflict Dialog */}
+      <Dialog
+        open={timeConflictDialogOpen}
+        onOpenChange={(open) => {
+          setTimeConflictDialogOpen(open);
+          if (!open) setConflictData(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Time Conflict</DialogTitle>
+          </DialogHeader>
+          {conflictData && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                There is already a post scheduled at{" "}
+                <span className="font-medium text-foreground">
+                  {conflictData.targetDate.toLocaleTimeString("en-US", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>{" "}
+                on this day
+              </p>
+              <div className="space-y-2">
+                <Label htmlFor="newTime">
+                  Select a new time for your post:
+                </Label>
+                <Input
+                  id="newTime"
+                  type="time"
+                  value={conflictData.newTime}
+                  onChange={(e) =>
+                    setConflictData((prev) =>
+                      prev ? { ...prev, newTime: e.target.value } : null,
+                    )
+                  }
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setTimeConflictDialogOpen(false);
+                    setConflictData(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button onClick={handleConflictResolve}>Move Post</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Scheduling History Drawer */}
+      <SchedulingHistoryDrawer
+        open={historyDrawerOpen}
+        onOpenChange={setHistoryDrawerOpen}
+        categories={categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          color: c.color,
+        }))}
+      />
     </div>
   );
 }

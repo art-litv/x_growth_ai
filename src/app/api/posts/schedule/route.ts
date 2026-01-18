@@ -7,16 +7,26 @@ interface ScheduledPostRequest {
   scheduledDate: string;
 }
 
+interface ScheduleRunMetadata {
+  dateRangeStart?: string;
+  dateRangeEnd?: string;
+  categories?: string[];
+  startTime?: string;
+  timeGap?: number;
+  postsPerDay?: number;
+}
+
 export async function POST(request: Request) {
   try {
-    const { posts } = (await request.json()) as {
+    const { posts, scheduleRunMetadata } = (await request.json()) as {
       posts: ScheduledPostRequest[];
+      scheduleRunMetadata?: ScheduleRunMetadata;
     };
 
     if (!posts || posts.length === 0) {
       return NextResponse.json(
         { error: "Posts array is required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -29,6 +39,52 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Create initial posts snapshot (preserved even if posts are deleted before generation)
+    // The cron job will update each entry with title/content after generation
+    const initialSnapshot = posts.map((p, index) => ({
+      id: `pending-${index}`,
+      title: "",
+      content: "",
+      category_id: p.categoryId,
+      category_name: p.categoryName,
+      scheduled_date: p.scheduledDate,
+      status: "pending",
+    }));
+
+    // Create a schedule run to track this batch
+    const { data: scheduleRun, error: runError } = await supabase
+      .from("schedule_runs")
+      .insert({
+        user_id: user.id,
+        total_posts: posts.length,
+        date_range_start: scheduleRunMetadata?.dateRangeStart || null,
+        date_range_end: scheduleRunMetadata?.dateRangeEnd || null,
+        categories: scheduleRunMetadata?.categories || [],
+        start_time: scheduleRunMetadata?.startTime || null,
+        time_gap: scheduleRunMetadata?.timeGap || null,
+        posts_per_day: scheduleRunMetadata?.postsPerDay || null,
+      })
+      .select()
+      .single();
+
+    if (runError) {
+      console.error("Failed to create schedule run:", runError);
+      return NextResponse.json(
+        { error: "Failed to create schedule run" },
+        { status: 500 },
+      );
+    }
+
+    // Update posts_snapshot separately (TypeScript types don't include this column yet)
+    const { error: snapshotError } = await supabase
+      .from("schedule_runs")
+      .update({ posts_snapshot: initialSnapshot } as Record<string, unknown>)
+      .eq("id", scheduleRun.id);
+
+    if (snapshotError) {
+      console.error("Failed to save posts snapshot:", snapshotError);
+    }
+
     // Insert scheduled posts immediately with draft status
     const postsToInsert = posts.map((p) => ({
       user_id: user.id,
@@ -38,6 +94,7 @@ export async function POST(request: Request) {
       status: "draft",
       scheduled_date: p.scheduledDate,
       tags: [],
+      schedule_run_id: scheduleRun.id,
     }));
 
     // Use type assertion for new columns
@@ -63,7 +120,7 @@ export async function POST(request: Request) {
       console.error("Failed to insert posts:", error);
       return NextResponse.json(
         { error: "Failed to create posts", details: error.message },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -78,7 +135,7 @@ export async function POST(request: Request) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ postIds }),
     }).catch((e) =>
-      console.error("[schedule] Failed to trigger generation:", e)
+      console.error("[schedule] Failed to trigger generation:", e),
     );
 
     return NextResponse.json({ posts: insertedPosts });
@@ -86,7 +143,7 @@ export async function POST(request: Request) {
     console.error("Failed to schedule posts:", error);
     return NextResponse.json(
       { error: "Failed to schedule posts" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

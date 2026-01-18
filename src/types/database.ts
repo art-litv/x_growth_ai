@@ -137,6 +137,7 @@ export type Database = {
           user_id: string;
           scheduled_date: string | null;
           category_id: string | null;
+          schedule_run_id: string | null;
         };
         Insert: {
           content: string;
@@ -153,6 +154,7 @@ export type Database = {
           user_id: string;
           scheduled_date?: string | null;
           category_id?: string | null;
+          schedule_run_id?: string | null;
         };
         Update: {
           content?: string;
@@ -169,6 +171,7 @@ export type Database = {
           user_id?: string;
           scheduled_date?: string | null;
           category_id?: string | null;
+          schedule_run_id?: string | null;
         };
         Relationships: [
           {
@@ -180,6 +183,60 @@ export type Database = {
           },
           {
             foreignKeyName: "generated_posts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "generated_posts_schedule_run_id_fkey";
+            columns: ["schedule_run_id"];
+            isOneToOne: false;
+            referencedRelation: "schedule_runs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      schedule_runs: {
+        Row: {
+          id: string;
+          user_id: string;
+          created_at: string | null;
+          total_posts: number;
+          date_range_start: string | null;
+          date_range_end: string | null;
+          categories: string[] | null;
+          start_time: string | null;
+          time_gap: number | null;
+          posts_per_day: number | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          created_at?: string | null;
+          total_posts?: number;
+          date_range_start?: string | null;
+          date_range_end?: string | null;
+          categories?: string[] | null;
+          start_time?: string | null;
+          time_gap?: number | null;
+          posts_per_day?: number | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          created_at?: string | null;
+          total_posts?: number;
+          date_range_start?: string | null;
+          date_range_end?: string | null;
+          categories?: string[] | null;
+          start_time?: string | null;
+          time_gap?: number | null;
+          posts_per_day?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "schedule_runs_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "users";

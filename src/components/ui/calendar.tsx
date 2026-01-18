@@ -53,7 +53,7 @@ export type CalendarState = {
 };
 
 const monthAtom = atom<CalendarState["month"]>(
-  new Date().getMonth() as CalendarState["month"]
+  new Date().getMonth() as CalendarState["month"],
 );
 const yearAtom = atom<CalendarState["year"]>(new Date().getFullYear());
 const weekViewDateAtom = atom<Date>(new Date());
@@ -90,13 +90,13 @@ export const useCalendarViewMode = (): [
   const viewMode = useSyncExternalStore(
     subscribe,
     getSnapshot,
-    getServerSnapshot
+    getServerSnapshot,
   );
 
   const setViewMode = useCallback((mode: CalendarViewMode) => {
     localStorage.setItem("calendar-view-mode", JSON.stringify(mode));
     window.dispatchEvent(
-      new StorageEvent("storage", { key: "calendar-view-mode" })
+      new StorageEvent("storage", { key: "calendar-view-mode" }),
     );
   }, []);
 
@@ -130,26 +130,26 @@ type ComboboxProps = {
 
 export const monthsForLocale = (
   localeName: Intl.LocalesArgument,
-  monthFormat: Intl.DateTimeFormatOptions["month"] = "long"
+  monthFormat: Intl.DateTimeFormatOptions["month"] = "long",
 ) => {
   const format = new Intl.DateTimeFormat(localeName, { month: monthFormat })
     .format;
 
   return [...new Array(12).keys()].map((m) =>
-    format(new Date(Date.UTC(2021, m, 2)))
+    format(new Date(Date.UTC(2021, m, 2))),
   );
 };
 
 export const daysForLocale = (
   locale: Intl.LocalesArgument,
-  startDay: number
+  startDay: number,
 ) => {
   const weekdays: string[] = [];
   const baseDate = new Date(2024, 0, startDay);
 
   for (let i = 0; i < 7; i++) {
     weekdays.push(
-      new Intl.DateTimeFormat(locale, { weekday: "short" }).format(baseDate)
+      new Intl.DateTimeFormat(locale, { weekday: "short" }).format(baseDate),
     );
     baseDate.setDate(baseDate.getDate() + 1);
   }
@@ -197,7 +197,9 @@ const Combobox = ({
                   className="capitalize"
                   key={item.value}
                   onSelect={(currentValue) => {
-                    setValue(currentValue === value ? "" : currentValue);
+                    if (currentValue !== value) {
+                      setValue(currentValue);
+                    }
                     setOpen(false);
                   }}
                   value={item.value}
@@ -205,7 +207,7 @@ const Combobox = ({
                   <Check
                     className={cn(
                       "mr-2 h-4 w-4",
-                      value === item.value ? "opacity-100" : "opacity-0"
+                      value === item.value ? "opacity-100" : "opacity-0",
                     )}
                   />
                   {item.label}
@@ -250,15 +252,15 @@ export const CalendarBody = <T,>({
 
   const currentMonthDate = useMemo(
     () => new Date(year, month, 1),
-    [year, month]
+    [year, month],
   );
   const daysInMonth = useMemo(
     () => getDaysInMonth(currentMonthDate),
-    [currentMonthDate]
+    [currentMonthDate],
   );
   const firstDay = useMemo(
     () => (getDay(currentMonthDate) - startDay + 7) % 7,
-    [currentMonthDate, startDay]
+    [currentMonthDate, startDay],
   );
 
   const prevMonthData = useMemo(() => {
@@ -267,7 +269,7 @@ export const CalendarBody = <T,>({
     const prevMonthDays = getDaysInMonth(new Date(prevMonthYear, prevMonth, 1));
     const prevMonthDaysArray = Array.from(
       { length: prevMonthDays },
-      (_, i) => i + 1
+      (_, i) => i + 1,
     );
     return { prevMonthDays, prevMonthDaysArray };
   }, [month, year]);
@@ -278,7 +280,7 @@ export const CalendarBody = <T,>({
     const nextMonthDays = getDaysInMonth(new Date(nextMonthYear, nextMonth, 1));
     const nextMonthDaysArray = Array.from(
       { length: nextMonthDays },
-      (_, i) => i + 1
+      (_, i) => i + 1,
     );
     return { nextMonthDaysArray };
   }, [month, year]);
@@ -342,7 +344,7 @@ export const CalendarBody = <T,>({
           </button>
         )}
         {renderItems(itemsForDay, day, date)}
-      </div>
+      </div>,
     );
   }
 
@@ -368,7 +370,7 @@ export const CalendarBody = <T,>({
         <div
           className={cn(
             "relative overflow-hidden border-t border-r min-h-0",
-            index % 7 === 6 && "border-r-0"
+            index % 7 === 6 && "border-r-0",
           )}
           key={index}
         >
@@ -433,7 +435,7 @@ export const CalendarWeekBody = <T,>({
     return weekDays.map((day) => ({
       date: day,
       dayName: new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
-        day
+        day,
       ),
       dayNumber: day.getDate(),
       isToday: isSameDay(day, new Date()),
@@ -457,7 +459,7 @@ export const CalendarWeekBody = <T,>({
                 className={cn(
                   "p-3 text-center border-r bg-background",
                   index === 6 && "border-r-0",
-                  isToday && "bg-primary/5"
+                  isToday && "bg-primary/5",
                 )}
               >
                 <div className="text-sm font-medium text-neutral-400">
@@ -466,7 +468,7 @@ export const CalendarWeekBody = <T,>({
                 <div
                   className={cn(
                     "text-lg font-semibold mt-1",
-                    isToday && "text-primary"
+                    isToday && "text-primary",
                   )}
                 >
                   {dayNumber}
@@ -502,7 +504,7 @@ export const CalendarWeekBody = <T,>({
                       "group relative border-r border-b p-0.5",
                       index === 6 && "border-r-0",
                       isToday && "bg-primary/5",
-                      isPast && "bg-muted/30"
+                      isPast && "bg-muted/30",
                     )}
                     style={{ height: HOUR_HEIGHT }}
                     onClick={() => {
@@ -760,7 +762,7 @@ export const CalendarItem = memo(
     <div className={cn("flex items-center gap-2", className)} style={style}>
       {children}
     </div>
-  )
+  ),
 );
 
 CalendarItem.displayName = "CalendarItem";
@@ -782,7 +784,7 @@ export const CalendarProvider = ({
     <div
       className={cn(
         "relative flex flex-col border rounded-lg overflow-hidden",
-        className
+        className,
       )}
     >
       {children}

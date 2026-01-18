@@ -7,14 +7,14 @@ import { createTwitterClient } from "@/lib/twitter/client";
 export async function POST(request: Request) {
   const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 
   const apiKey = process.env.TWITTER_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
       { error: "Twitter API key not configured" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -29,14 +29,14 @@ export async function POST(request: Request) {
     if (postIds.length > 0) {
       const { data, error } = await supabase
         .from("generated_posts")
-        .select("id, user_id, category_id, scheduled_date")
+        .select("id, user_id, category_id, scheduled_date, schedule_run_id")
         .in("id", postIds);
       if (error) throw error;
       pendingPosts = data;
     } else {
       const { data, error } = await supabase
         .from("generated_posts")
-        .select("id, user_id, category_id, scheduled_date")
+        .select("id, user_id, category_id, scheduled_date, schedule_run_id")
         .eq("status", "draft")
         .or("title.is.null,title.eq.")
         .limit(50);
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
               category_followers (
                 twitter_username
               )
-            `
+            `,
             )
             .eq("id", post.category_id)
             .single();
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
             try {
               const twitterPosts = await twitter.getTrendingByKeyword(
                 keyword,
-                5
+                5,
               );
               examplePosts.push(...twitterPosts.map((p) => p.text));
             } catch {}
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
             try {
               const twitterPosts = await twitter.getUserTimeline(
                 follower.twitter_username,
-                2
+                2,
               );
               examplePosts.push(...twitterPosts.map((p) => p.text));
             } catch {}
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
           categoryData.examplePosts.slice(0, 20),
           categoryData.keywords,
           [], // No previous content tracking in cron
-          characterLimit
+          characterLimit,
         );
 
         // Update the post in database
@@ -176,13 +176,71 @@ export async function POST(request: Request) {
         if (updateError) {
           console.error(
             `[generate-posts] Failed to update post ${post.id}:`,
-            updateError
+            updateError,
           );
         } else {
           console.log(
-            `[generate-posts] Generated post ${post.id}: "${generatedPost.title?.slice(0, 50)}..."`
+            `[generate-posts] Generated post ${post.id}: "${generatedPost.title?.slice(0, 50)}..."`,
           );
           generatedCount++;
+
+          // Save snapshot to schedule_runs for history (preserved even if post is deleted)
+          if (post.schedule_run_id) {
+            const postSnapshot = {
+              id: post.id,
+              title: generatedPost.title,
+              content: generatedPost.content,
+              category_id: post.category_id,
+              category_name: categoryData.name,
+              scheduled_date: post.scheduled_date,
+            };
+
+            // Get current snapshot and replace the pending entry for this post
+            const { data: run } = await supabase
+              .from("schedule_runs")
+              .select("*")
+              .eq("id", post.schedule_run_id)
+              .single();
+
+            interface SnapshotEntry {
+              id: string;
+              scheduled_date: string | null;
+              category_id: string | null;
+            }
+            const runData = run as typeof run & {
+              posts_snapshot?: SnapshotEntry[];
+            };
+            const currentSnapshot = runData?.posts_snapshot || [];
+            // Find matching entry by scheduled_date and category_id (initial snapshot has pending-X id)
+            const existingIndex = currentSnapshot.findIndex(
+              (p) =>
+                p.scheduled_date === post.scheduled_date &&
+                p.category_id === post.category_id,
+            );
+            if (existingIndex !== -1) {
+              // Replace the pending entry with generated data
+              currentSnapshot[existingIndex] = postSnapshot;
+            } else {
+              // Fallback: add if not found (shouldn't happen normally)
+              currentSnapshot.push(postSnapshot);
+            }
+
+            // Update posts_snapshot (column added via migration)
+            const { error: snapshotUpdateError } = await supabase
+              .from("schedule_runs")
+              .update({ posts_snapshot: currentSnapshot } as Record<
+                string,
+                unknown
+              >)
+              .eq("id", post.schedule_run_id);
+
+            if (snapshotUpdateError) {
+              console.error(
+                `[generate-posts] Failed to update snapshot:`,
+                snapshotUpdateError,
+              );
+            }
+          }
         }
       } catch (e) {
         console.error(`[generate-posts] Error generating post ${post.id}:`, e);
