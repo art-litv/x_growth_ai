@@ -272,7 +272,7 @@ export function SchedulingHistoryDrawer({
                 <p>No scheduling runs found</p>
               </div>
             ) : (
-              <div className="flex flex-col gap-2 py-4">
+              <div className="flex flex-col gap-2 my-4 overflow-y-auto max-h-[75vh]">
                 {runs.map((run) => (
                   <div
                     key={run.id}

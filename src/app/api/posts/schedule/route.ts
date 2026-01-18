@@ -14,6 +14,9 @@ interface ScheduleRunMetadata {
   startTime?: string;
   timeGap?: number;
   postsPerDay?: number;
+  voiceStyleId?: string;
+  voiceStylePrompt?: string;
+  authorUsername?: string;
 }
 
 export async function POST(request: Request) {
@@ -75,10 +78,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // Update posts_snapshot separately (TypeScript types don't include this column yet)
+    // Update posts_snapshot and voice style fields separately (TypeScript types don't include these columns yet)
     const { error: snapshotError } = await supabase
       .from("schedule_runs")
-      .update({ posts_snapshot: initialSnapshot } as Record<string, unknown>)
+      .update({
+        posts_snapshot: initialSnapshot,
+        voice_style_id: scheduleRunMetadata?.voiceStyleId || null,
+        voice_style_prompt: scheduleRunMetadata?.voiceStylePrompt || null,
+        author_username: scheduleRunMetadata?.authorUsername || null,
+      } as Record<string, unknown>)
       .eq("id", scheduleRun.id);
 
     if (snapshotError) {

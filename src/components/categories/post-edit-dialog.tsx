@@ -22,6 +22,7 @@ import {
   Download,
   Image,
   Check,
+  Pencil,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -40,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { format } from "date-fns";
+import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 
 interface ScheduledPost {
   id: string;
@@ -51,6 +53,8 @@ interface ScheduledPost {
   imageUrl?: string | null;
   scheduledDate: Date;
   status: "generating" | "generated" | "published";
+  voiceStyleId?: string | null;
+  authorUsername?: string | null;
 }
 
 interface PostEditDialogProps {
@@ -89,6 +93,10 @@ export function PostEditDialog({
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
+  const [aiEditDialogOpen, setAiEditDialogOpen] = useState(false);
+  const [aiEditInstruction, setAiEditInstruction] = useState("");
+  const [isAiEditing, setIsAiEditing] = useState(false);
+  const [contentHovered, setContentHovered] = useState(false);
 
   useEffect(() => {
     if (post) {
@@ -315,6 +323,31 @@ export function PostEditDialog({
             </div>
           </div>
 
+          {/* Voice Style and Author */}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Tone of Voice</Label>
+              <Input
+                value={
+                  VOICE_STYLES.find((s) => s.id === post.voiceStyleId)?.name ||
+                  "Default"
+                }
+                disabled
+                className="text-muted-foreground"
+              />
+            </div>
+            {post.voiceStyleId === "author" && post.authorUsername && (
+              <div className="space-y-2">
+                <Label>Author</Label>
+                <Input
+                  value={`@${post.authorUsername}`}
+                  disabled
+                  className="text-muted-foreground"
+                />
+              </div>
+            )}
+          </div>
+
           {/* Title */}
           <div className="space-y-2">
             <Label htmlFor="post-title">Title</Label>
@@ -330,15 +363,33 @@ export function PostEditDialog({
           {/* Content */}
           <div className="space-y-2">
             <Label htmlFor="post-content">Content</Label>
-            <Textarea
-              id="post-content"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Write your post content..."
-              rows={8}
-              disabled={isDisabled}
-              className="resize-none max-h-[240px] overflow-y-auto"
-            />
+            <div
+              className="relative"
+              onMouseEnter={() => setContentHovered(true)}
+              onMouseLeave={() => setContentHovered(false)}
+            >
+              <Textarea
+                id="post-content"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Write your post content..."
+                rows={8}
+                disabled={isDisabled}
+                className="resize-none max-h-[240px] overflow-y-auto pr-10"
+              />
+              {contentHovered && !isDisabled && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  className="absolute bottom-2 right-2 h-7 w-7 opacity-80 hover:opacity-100"
+                  onClick={() => setAiEditDialogOpen(true)}
+                  title="Edit with AI"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
             <p className="text-xs text-muted-foreground text-right">
               {content.length} / 280 characters
             </p>
@@ -436,7 +487,7 @@ export function PostEditDialog({
                     const tweetText = encodeURIComponent(content);
                     window.open(
                       `https://twitter.com/intent/tweet?text=${tweetText}`,
-                      "_blank"
+                      "_blank",
                     );
                     setPublishConfirmOpen(true);
                   }}
@@ -520,6 +571,88 @@ export function PostEditDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* AI Edit Dialog */}
+      <Dialog
+        open={aiEditDialogOpen}
+        onOpenChange={(open) => {
+          setAiEditDialogOpen(open);
+          if (!open) setAiEditInstruction("");
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" />
+              Edit with AI
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="ai-instruction">
+                What would you like to change?
+              </Label>
+              <Textarea
+                id="ai-instruction"
+                value={aiEditInstruction}
+                onChange={(e) => setAiEditInstruction(e.target.value)}
+                placeholder="e.g., Make it more casual, add emojis, shorten it, make it more engaging..."
+                rows={3}
+                className="resize-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setAiEditDialogOpen(false);
+                  setAiEditInstruction("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={async () => {
+                  if (!aiEditInstruction.trim()) return;
+                  setIsAiEditing(true);
+                  try {
+                    const response = await fetch("/api/posts/ai-edit", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        content,
+                        instruction: aiEditInstruction,
+                      }),
+                    });
+                    if (!response.ok) throw new Error("Failed to edit content");
+                    const data = await response.json();
+                    setContent(data.content);
+                    setAiEditDialogOpen(false);
+                    setAiEditInstruction("");
+                  } catch (error) {
+                    console.error("AI edit failed:", error);
+                  } finally {
+                    setIsAiEditing(false);
+                  }
+                }}
+                disabled={!aiEditInstruction.trim() || isAiEditing}
+              >
+                {isAiEditing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Editing...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    Apply Changes
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

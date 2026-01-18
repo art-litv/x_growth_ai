@@ -47,6 +47,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { CategoriesDrawer } from "./categories-drawer";
 import { SchedulePostsDialog } from "./schedule-posts-dialog";
+import type { VoiceStyle } from "@/lib/constants/voice-styles";
 import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
 import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
@@ -119,6 +120,8 @@ interface ScheduledPost {
   imageUrl?: string | null;
   scheduledDate: Date;
   status: "generating" | "generated" | "published";
+  voiceStyleId?: string | null;
+  authorUsername?: string | null;
 }
 
 interface CategoriesPageClientProps {
@@ -881,6 +884,8 @@ export function CategoriesPageClient({
     days: number;
     startTime: string;
     timeGapMinutes: number;
+    voiceStyle: VoiceStyle;
+    authorUsername?: string;
   }) => {
     console.log("handleSchedulePosts called with params:", params);
     const startDate = params.specificDate || new Date();
@@ -1036,6 +1041,8 @@ export function CategoriesPageClient({
             categoryColor: cat.categoryColor,
             scheduledDate: scheduledDateTime,
             status: "generating",
+            voiceStyleId: params.voiceStyle.id,
+            authorUsername: params.authorUsername || null,
           });
           postsByCategory[catIdx].count--;
           currentCategoryIndex++;
@@ -1106,6 +1113,9 @@ export function CategoriesPageClient({
             startTime: params.startTime,
             timeGap: params.timeGapMinutes,
             postsPerDay: params.postsPerDay,
+            voiceStyleId: params.voiceStyle.id,
+            voiceStylePrompt: params.voiceStyle.prompt,
+            authorUsername: params.authorUsername,
           },
         }),
       });

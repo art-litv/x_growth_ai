@@ -10,7 +10,7 @@ export async function POST(request: Request) {
     if (!keywords || !Array.isArray(keywords) || keywords.length === 0) {
       return NextResponse.json(
         { error: "Keywords are required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -27,12 +27,11 @@ export async function POST(request: Request) {
     if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
-    // Try user search first, fallback to tweet search
-    const keyword = keywords[0];
+    // Search for accounts using multiple keywords
     let accounts: {
       id: string;
       username: string;
@@ -40,73 +39,69 @@ export async function POST(request: Request) {
       avatar: string;
       description: string;
     }[] = [];
+    const seenIds = new Set<string>();
 
-    // Try user search endpoint
-    const userSearchUrl = new URL(`${TWITTER_API_BASE}/twitter/user/search`);
-    userSearchUrl.searchParams.append("keyword", keyword);
+    // Try each keyword (up to 3)
+    for (const keyword of keywords.slice(0, 3)) {
+      // Try user search endpoint first
+      const userSearchUrl = new URL(`${TWITTER_API_BASE}/twitter/user/search`);
+      userSearchUrl.searchParams.append("keyword", keyword);
 
-    const userResponse = await fetch(userSearchUrl.toString(), {
-      headers: { "X-API-Key": apiKey },
-    });
+      try {
+        const userResponse = await fetch(userSearchUrl.toString(), {
+          headers: { "X-API-Key": apiKey },
+        });
 
-    const userData2 = await userResponse.json();
+        const userData2 = await userResponse.json();
 
-    if (userResponse.ok && userData2.users?.length > 0) {
-      accounts = userData2.users.map(
-        (u: {
-          id: string;
-          userName: string;
-          name: string;
-          profilePicture: string;
-          description: string;
-        }) => ({
-          id: u.id,
-          username: u.userName,
-          name: u.name,
-          avatar: u.profilePicture,
-          description: u.description,
-        })
-      );
-    } else {
-      // Fallback: search popular tweets and extract authors
-      console.log("User search failed, falling back to tweet search");
-      const tweetSearchUrl = new URL(
-        `${TWITTER_API_BASE}/twitter/tweet/advanced_search`
-      );
-      tweetSearchUrl.searchParams.append("query", `${keyword} min_faves:100`);
-      tweetSearchUrl.searchParams.append("queryType", "Top");
+        if (userResponse.ok && userData2.users?.length > 0) {
+          for (const u of userData2.users) {
+            if (!seenIds.has(u.id)) {
+              seenIds.add(u.id);
+              accounts.push({
+                id: u.id,
+                username: u.userName,
+                name: u.name,
+                avatar: u.profilePicture,
+                description: u.description,
+              });
+            }
+          }
+        }
+      } catch (e) {
+        console.error(`User search failed for keyword ${keyword}:`, e);
+      }
 
-      const tweetResponse = await fetch(tweetSearchUrl.toString(), {
-        headers: { "X-API-Key": apiKey },
-      });
+      // Also search popular tweets and extract authors
+      try {
+        const tweetSearchUrl = new URL(
+          `${TWITTER_API_BASE}/twitter/tweet/advanced_search`,
+        );
+        tweetSearchUrl.searchParams.append("query", `${keyword} min_faves:50`);
+        tweetSearchUrl.searchParams.append("queryType", "Top");
 
-      const tweetData = await tweetResponse.json();
+        const tweetResponse = await fetch(tweetSearchUrl.toString(), {
+          headers: { "X-API-Key": apiKey },
+        });
 
-      if (tweetResponse.ok && tweetData.tweets?.length > 0) {
-        const seenIds = new Set<string>();
-        accounts = tweetData.tweets
-          .filter((t: { author?: { id: string } }) => {
-            if (!t.author || seenIds.has(t.author.id)) return false;
-            seenIds.add(t.author.id);
-            return true;
-          })
-          .map(
-            (t: {
-              author: {
-                id: string;
-                userName: string;
-                name: string;
-                profilePicture: string;
-                description: string;
-              };
-            }) => ({
-              id: t.author.id,
-              username: t.author.userName,
-              name: t.author.name,
-              avatar: t.author.profilePicture,
-              description: t.author.description,
-            })
-          );
+        const tweetData = await tweetResponse.json();
+
+        if (tweetResponse.ok && tweetData.tweets?.length > 0) {
+          for (const t of tweetData.tweets) {
+            if (t.author && !seenIds.has(t.author.id)) {
+              seenIds.add(t.author.id);
+              accounts.push({
+                id: t.author.id,
+                username: t.author.userName,
+                name: t.author.name,
+                avatar: t.author.profilePicture,
+                description: t.author.description,
+              });
+            }
+          }
+        }
+      } catch (e) {
+        console.error(`Tweet search failed for keyword ${keyword}:`, e);
       }
     }
 
@@ -117,7 +112,7 @@ export async function POST(request: Request) {
     console.error("Failed to search popular accounts:", error);
     return NextResponse.json(
       { error: "Failed to search popular accounts" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

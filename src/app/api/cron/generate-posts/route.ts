@@ -64,10 +64,65 @@ export async function POST(request: Request) {
       }
     >();
 
+    // Cache for schedule run data (voice style, author)
+    const scheduleRunCache = new Map<
+      string,
+      {
+        voiceStylePrompt: string | null;
+        authorUsername: string | null;
+        authorPosts: string[];
+      }
+    >();
+
     for (const post of pendingPosts) {
       try {
         if (!post.category_id) {
           continue;
+        }
+
+        // Fetch schedule run data for voice style and author
+        let scheduleRunData = post.schedule_run_id
+          ? scheduleRunCache.get(post.schedule_run_id)
+          : null;
+        if (post.schedule_run_id && !scheduleRunData) {
+          const { data: scheduleRun } = await supabase
+            .from("schedule_runs")
+            .select("*")
+            .eq("id", post.schedule_run_id)
+            .single();
+
+          interface ScheduleRunWithExtras {
+            voice_style_prompt?: string | null;
+            author_username?: string | null;
+          }
+          const runData = scheduleRun as ScheduleRunWithExtras | null;
+
+          let authorPosts: string[] = [];
+          if (runData?.author_username) {
+            try {
+              const authorTweets = await twitter.getUserTimeline(
+                runData.author_username,
+                15,
+              );
+              authorPosts = authorTweets
+                .filter(
+                  (t) => !t.text.startsWith("RT @") && !t.text.startsWith("@"),
+                )
+                .map((t) => t.text);
+            } catch (e) {
+              console.error(
+                `[generate-posts] Failed to fetch author posts for ${runData.author_username}:`,
+                e,
+              );
+            }
+          }
+
+          scheduleRunData = {
+            voiceStylePrompt: runData?.voice_style_prompt || null,
+            authorUsername: runData?.author_username || null,
+            authorPosts,
+          };
+          scheduleRunCache.set(post.schedule_run_id, scheduleRunData);
         }
 
         let categoryData = categoryCache.get(post.category_id);
@@ -154,10 +209,27 @@ export async function POST(request: Request) {
           fullPrompt = `Category: ${categoryData.name}\nDescription: ${categoryData.description}\n\n${basePrompt}`;
         }
 
+        // Add voice style prompt if available
+        if (scheduleRunData?.voiceStylePrompt) {
+          fullPrompt = `${scheduleRunData.voiceStylePrompt}\n\n${fullPrompt}`;
+        }
+
+        // Use author posts if available, otherwise use category example posts
+        const examplePostsToUse = scheduleRunData?.authorPosts?.length
+          ? scheduleRunData.authorPosts
+          : categoryData.examplePosts;
+
+        // Add author style instruction if using author posts
+        const authorInstruction =
+          scheduleRunData?.authorUsername &&
+          scheduleRunData?.authorPosts?.length
+            ? `\n\nIMPORTANT: Study the writing style, tone, and patterns from the example posts by @${scheduleRunData.authorUsername}. Your generated post should closely match their unique voice and style.`
+            : "";
+
         // Generate the post
         const generatedPost = await generateSinglePostWithGemini(
-          fullPrompt,
-          categoryData.examplePosts.slice(0, 20),
+          fullPrompt + authorInstruction,
+          examplePostsToUse.slice(0, 20),
           categoryData.keywords,
           [], // No previous content tracking in cron
           characterLimit,

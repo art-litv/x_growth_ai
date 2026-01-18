@@ -11,7 +11,27 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { X, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  X,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  User,
+  Loader2,
+} from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  VOICE_STYLES,
+  DEFAULT_VOICE_STYLE,
+  type VoiceStyle,
+} from "@/lib/constants/voice-styles";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { format, addDays, startOfDay } from "date-fns";
 import {
@@ -28,6 +48,14 @@ interface Category {
 }
 
 type DateRangeType = "date" | "week" | "month";
+
+interface Author {
+  id: string;
+  username: string;
+  name: string;
+  avatar?: string;
+  description?: string;
+}
 
 interface SchedulePostsDialogProps {
   open: boolean;
@@ -46,6 +74,8 @@ interface SchedulePostsDialogProps {
     days: number;
     startTime: string;
     timeGapMinutes: number;
+    voiceStyle: VoiceStyle;
+    authorUsername?: string;
   }) => Promise<void>;
 }
 
@@ -61,12 +91,64 @@ export function SchedulePostsDialog({
 }: SchedulePostsDialogProps) {
   const [dateRange, setDateRange] = useState<DateRangeType>("date");
   const [specificDate, setSpecificDate] = useState<string>(
-    format(new Date(), "yyyy-MM-dd")
+    format(new Date(), "yyyy-MM-dd"),
   );
   const [selectedCategories, setSelectedCategories] = useState<
     CategoryDistribution[]
   >([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(DEFAULT_VOICE_STYLE);
+  const [authorSource, setAuthorSource] = useState<"following" | "recommended">(
+    "following",
+  );
+  const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
+  const [followingList, setFollowingList] = useState<Author[]>([]);
+  const [recommendedAuthors, setRecommendedAuthors] = useState<Author[]>([]);
+  const [loadingAuthors, setLoadingAuthors] = useState(false);
+  const [authorDialogOpen, setAuthorDialogOpen] = useState(false);
+
+  // Fetch following list when dialog opens with following source
+  useEffect(() => {
+    if (
+      authorDialogOpen &&
+      authorSource === "following" &&
+      followingList.length === 0
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLoadingAuthors(true);
+      fetch("/api/twitter/following")
+        .then((res) => res.json())
+        .then((data) => {
+          setFollowingList(data.following || []);
+        })
+        .catch(console.error)
+        .finally(() => setLoadingAuthors(false));
+    }
+  }, [authorDialogOpen, authorSource, followingList.length]);
+
+  // Fetch recommended authors when dialog opens with recommended source
+  useEffect(() => {
+    if (
+      authorDialogOpen &&
+      authorSource === "recommended" &&
+      selectedCategories.length > 0
+    ) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLoadingAuthors(true);
+      const keywords = selectedCategories.map((c) => c.categoryName);
+      fetch("/api/twitter/popular-accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keywords }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          setRecommendedAuthors(data.accounts || []);
+        })
+        .catch(console.error)
+        .finally(() => setLoadingAuthors(false));
+    }
+  }, [authorDialogOpen, authorSource, selectedCategories]);
 
   // Use global preferences directly - they're already synced via localStorage
   const handleStartTimeChange = (value: string) => {
@@ -114,7 +196,7 @@ export function SchedulePostsDialog({
 
       return percentages;
     },
-    [totalPosts]
+    [totalPosts],
   );
 
   // Reset distribution when totalPosts changes (date range switch)
@@ -126,7 +208,7 @@ export function SchedulePostsDialog({
         prev.map((c, i) => ({
           ...c,
           percentage: percentages[i],
-        }))
+        })),
       );
     }
   }, [totalPosts]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -161,7 +243,7 @@ export function SchedulePostsDialog({
           // Add category if under limit
           if (prev.length >= maxCategories) {
             toast.error(
-              `Maximum ${maxCategories} categories for ${totalPosts} posts`
+              `Maximum ${maxCategories} categories for ${totalPosts} posts`,
             );
             return prev;
           }
@@ -185,19 +267,25 @@ export function SchedulePostsDialog({
         }
       });
     },
-    [maxCategories, totalPosts, calculateDistribution]
+    [maxCategories, totalPosts, calculateDistribution],
   );
 
   const handleDistributionChange = useCallback(
     (newDistribution: CategoryDistribution[]) => {
       setSelectedCategories(newDistribution);
     },
-    []
+    [],
   );
 
   const handleSubmit = () => {
     if (selectedCategories.length === 0) {
       toast.error("Please select at least one category");
+      return;
+    }
+
+    // Validate author selection for author style
+    if (voiceStyle.isAuthorStyle && !selectedAuthor) {
+      toast.error("Please select an author for Author Style");
       return;
     }
 
@@ -211,11 +299,15 @@ export function SchedulePostsDialog({
       days,
       startTime: initialStartTime,
       timeGapMinutes: initialTimeGap,
+      voiceStyle,
+      authorUsername: selectedAuthor?.username,
     };
 
     onOpenChange(false);
     setSelectedCategories([]);
     setDateRange("date");
+    setVoiceStyle(DEFAULT_VOICE_STYLE);
+    setSelectedAuthor(null);
 
     // Start generation after closing (don't await)
     onSchedule(params).catch((error) => {
@@ -296,7 +388,7 @@ export function SchedulePostsDialog({
               <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 border rounded-md">
                 {categories.map((category) => {
                   const isSelected = selectedCategories.some(
-                    (c) => c.categoryId === category.id
+                    (c) => c.categoryId === category.id,
                   );
                   return (
                     <Badge
@@ -332,7 +424,7 @@ export function SchedulePostsDialog({
               <p className="text-sm font-medium">Posts breakdown:</p>
               {selectedCategories.map((cat) => {
                 const postsForCategory = Math.round(
-                  (cat.percentage / 100) * totalPosts
+                  (cat.percentage / 100) * totalPosts,
                 );
                 return (
                   <p
@@ -346,6 +438,197 @@ export function SchedulePostsDialog({
               })}
             </div>
           )}
+
+          {/* Voice Style Selection (only show when category selected) */}
+          {selectedCategories.length > 0 && (
+            <div className="space-y-2">
+              <Label>Style of Voice</Label>
+              <div className="flex gap-2">
+                <Select
+                  value={voiceStyle.id}
+                  onValueChange={(id) => {
+                    const style = VOICE_STYLES.find((s) => s.id === id);
+                    if (style) {
+                      setVoiceStyle(style);
+                      if (!style.isAuthorStyle) {
+                        setSelectedAuthor(null);
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    className={voiceStyle.isAuthorStyle ? "flex-1" : "w-full"}
+                  >
+                    <SelectValue placeholder="Select voice style" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VOICE_STYLES.map((style) => (
+                      <SelectItem
+                        key={style.id}
+                        value={style.id}
+                        className={cn(style.isAuthorStyle && "font-semibold")}
+                      >
+                        <div className="flex items-center gap-2">
+                          {style.isAuthorStyle && (
+                            <Sparkles className="h-3 w-3 text-amber-500" />
+                          )}
+                          <span>{style.name}</span>
+                          {style.isDefault && (
+                            <span className="text-xs text-muted-foreground">
+                              (default)
+                            </span>
+                          )}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                {/* Author Select (only visible for Author Style) */}
+                {voiceStyle.isAuthorStyle && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={cn(
+                      "min-w-[180px] justify-start gap-2",
+                      selectedAuthor && "border-amber-500",
+                    )}
+                    onClick={() => setAuthorDialogOpen(true)}
+                  >
+                    {selectedAuthor ? (
+                      <>
+                        <User className="h-4 w-4" />
+                        <span className="truncate">
+                          @{selectedAuthor.username}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-4 w-4 text-amber-500" />
+                        <span>Select Author</span>
+                      </>
+                    )}
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {voiceStyle.description}
+              </p>
+            </div>
+          )}
+
+          {/* Author Selection Dialog */}
+          <Dialog open={authorDialogOpen} onOpenChange={setAuthorDialogOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 text-amber-500" />
+                  Select Author to Copy Style
+                </DialogTitle>
+              </DialogHeader>
+
+              <div className="space-y-4">
+                {/* Source Toggle */}
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant={
+                      authorSource === "following" ? "default" : "outline"
+                    }
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setAuthorSource("following")}
+                  >
+                    Your Followings
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={
+                      authorSource === "recommended" ? "default" : "outline"
+                    }
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setAuthorSource("recommended")}
+                    disabled={selectedCategories.length === 0}
+                  >
+                    Recommended
+                  </Button>
+                </div>
+                {authorSource === "recommended" &&
+                  selectedCategories.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Select categories first to get recommendations
+                    </p>
+                  )}
+
+                {/* Author List */}
+                {loadingAuthors ? (
+                  <div className="flex items-center justify-center py-8">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : (
+                  <div className="max-h-[300px] overflow-y-auto space-y-1">
+                    {(authorSource === "following"
+                      ? followingList
+                      : recommendedAuthors
+                    ).map((author) => (
+                      <button
+                        key={author.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedAuthor(author);
+                          setAuthorDialogOpen(false);
+                        }}
+                        className={cn(
+                          "w-full flex items-center gap-3 p-3 rounded-md text-left transition-colors",
+                          selectedAuthor?.id === author.id
+                            ? "bg-primary text-primary-foreground"
+                            : "hover:bg-muted",
+                        )}
+                      >
+                        {author.avatar ? (
+                          <img
+                            src={author.avatar}
+                            alt={author.name}
+                            className="w-10 h-10 rounded-full"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                            <User className="h-5 w-5" />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">
+                            {author.name}
+                          </p>
+                          <p
+                            className={cn(
+                              "text-xs truncate",
+                              selectedAuthor?.id === author.id
+                                ? "text-primary-foreground/70"
+                                : "text-muted-foreground",
+                            )}
+                          >
+                            @{author.username}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                    {(authorSource === "following"
+                      ? followingList
+                      : recommendedAuthors
+                    ).length === 0 && (
+                      <p className="text-sm text-muted-foreground text-center py-8">
+                        {authorSource === "following"
+                          ? "No accounts found in your following list"
+                          : "No recommended authors found"}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
 
           {/* Advanced Settings */}
           <div className="space-y-3">

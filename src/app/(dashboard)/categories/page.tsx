@@ -45,8 +45,12 @@ export default async function CategoriesPage() {
     content: string;
     categoryId: string;
     categoryName: string;
+    categoryColor?: string | null;
+    imageUrl?: string | null;
     scheduledDate: Date;
     status: "generating" | "generated" | "published";
+    voiceStyleId?: string | null;
+    authorUsername?: string | null;
   }[] = [];
 
   try {
@@ -61,8 +65,9 @@ export default async function CategoriesPage() {
         scheduled_date,
         category_id,
         image_url,
-        categories (name, color)
-      `
+        categories (name, color),
+        schedule_runs (voice_style_id, author_username)
+      `,
       )
       .eq("user_id", user.id)
       .not("scheduled_date", "is", null)
@@ -80,6 +85,10 @@ export default async function CategoriesPage() {
           category_id: string;
           image_url: string | null;
           categories: { name: string; color: string | null } | null;
+          schedule_runs: {
+            voice_style_id: string | null;
+            author_username: string | null;
+          } | null;
         };
         // Posts with empty title are still being generating
         const isGenerating = !p.title || p.title === "";
@@ -99,6 +108,8 @@ export default async function CategoriesPage() {
           imageUrl: p.image_url || null,
           scheduledDate: new Date(p.scheduled_date),
           status,
+          voiceStyleId: p.schedule_runs?.voice_style_id || null,
+          authorUsername: p.schedule_runs?.author_username || null,
         } as {
           id: string;
           title: string;
@@ -109,13 +120,15 @@ export default async function CategoriesPage() {
           imageUrl: string | null;
           scheduledDate: Date;
           status: "generating" | "generated" | "published";
+          voiceStyleId: string | null;
+          authorUsername: string | null;
         };
-      }
+      },
     );
   } catch (e) {
     console.error(
       "Failed to fetch scheduled posts (migration may be needed):",
-      e
+      e,
     );
   }
 
