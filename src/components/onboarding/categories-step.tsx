@@ -3,21 +3,15 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Loader2, Plus, X, Users, Tags } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
+import {
+  TopicDialog,
+  type TopicFormData,
+  type Keyword,
+} from "@/components/topics/topic-dialog";
+import { TopicCard } from "@/components/topics/topic-card";
 
 interface CategoriesStepProps {
   onNext: () => void;
@@ -27,43 +21,19 @@ interface CategoriesStepProps {
 interface Category {
   id: string;
   name: string;
+  description: string | null;
+  color: string | null;
+  default_tone_of_voice: string | null;
   keywords: { id: string; keyword: string }[];
-  followers: { twitter_user_id: string; twitter_username: string }[];
-}
-
-interface Keyword {
-  id: string;
-  keyword: string;
-}
-
-interface FollowingAccount {
-  id: string;
-  username: string;
-  name: string;
-  avatar: string;
-  description: string;
 }
 
 export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [keywords, setKeywords] = useState<Keyword[]>([]);
-  const [newCategoryName, setNewCategoryName] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [followingList, setFollowingList] = useState<FollowingAccount[]>([]);
-  const [popularAccounts, setPopularAccounts] = useState<FollowingAccount[]>(
-    []
-  );
-  const [isLoadingFollowing, setIsLoadingFollowing] = useState(false);
-  const [isLoadingPopular, setIsLoadingPopular] = useState(false);
-  const [followingDialogOpen, setFollowingDialogOpen] = useState(false);
-  const [noFollowsFound, setNoFollowsFound] = useState(false);
-  const [selectedCategoryForFollowers, setSelectedCategoryForFollowers] =
-    useState<Category | null>(null);
+  const [isLoading] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const supabase = createClient();
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const loadData = async () => {
     const {
@@ -80,9 +50,8 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
         *,
         category_keywords (
           keyword:keywords (id, keyword)
-        ),
-        category_followers (twitter_user_id, twitter_username)
-      `
+        )
+      `,
         )
         .eq("user_id", user.id),
     ]);
@@ -92,173 +61,130 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
       const mapped = categoriesRes.data.map((c) => ({
         id: c.id,
         name: c.name,
-        keywords:
-          c.category_keywords
-            ?.map((ck: { keyword: Keyword }) => ck.keyword)
-            .filter(Boolean) || [],
-        followers: c.category_followers || [],
+        description: c.description,
+        color: c.color,
+        default_tone_of_voice: c.default_tone_of_voice,
+        keywords: (c.category_keywords
+          ?.map((ck: { keyword: Keyword | null }) => ck.keyword)
+          .filter((k): k is Keyword => k !== null) || []) as {
+          id: string;
+          keyword: string;
+        }[],
       }));
       setCategories(mapped);
     }
   };
 
-  const addCategory = async () => {
-    if (!newCategoryName.trim()) return;
+  useEffect(() => {
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  const handleCreateTopic = async (data: TopicFormData) => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return;
 
-    const { data, error } = await supabase
+    const { data: newCategory, error } = await supabase
       .from("categories")
-      .insert({ user_id: user.id, name: newCategoryName.trim() })
+      .insert({
+        user_id: user.id,
+        name: data.name,
+        description: data.description || null,
+        color: data.color,
+        default_tone_of_voice: data.defaultToneOfVoice,
+      })
       .select()
       .single();
 
     if (error) {
-      toast.error("Failed to create category");
-      return;
+      toast.error("Failed to create topic");
+      throw error;
     }
 
-    setCategories([...categories, { ...data, keywords: [], followers: [] }]);
-    setNewCategoryName("");
-  };
-
-  const deleteCategory = async (categoryId: string) => {
-    await supabase.from("categories").delete().eq("id", categoryId);
-    setCategories(categories.filter((c) => c.id !== categoryId));
-  };
-
-  const toggleKeyword = async (category: Category, keyword: Keyword) => {
-    const hasKeyword = category.keywords.some((k) => k.id === keyword.id);
-
-    if (hasKeyword) {
+    // Add keywords
+    for (const keywordId of data.selectedKeywordIds) {
       await supabase
         .from("category_keywords")
-        .delete()
-        .eq("category_id", category.id)
-        .eq("keyword_id", keyword.id);
-    } else {
-      await supabase
-        .from("category_keywords")
-        .insert({ category_id: category.id, keyword_id: keyword.id });
+        .insert({ category_id: newCategory.id, keyword_id: keywordId });
     }
 
+    toast.success("Topic created");
     await loadData();
   };
 
-  const loadFollowingList = async (category: Category) => {
-    setIsLoadingFollowing(true);
-    setNoFollowsFound(false);
-    setPopularAccounts([]);
+  const handleEditTopic = async (data: TopicFormData) => {
+    if (!editingCategory) return;
 
-    try {
-      const response = await fetch("/api/twitter/following");
-      if (!response.ok) throw new Error("Failed to fetch following");
+    const { error } = await supabase
+      .from("categories")
+      .update({
+        name: data.name,
+        description: data.description || null,
+        color: data.color,
+        default_tone_of_voice: data.defaultToneOfVoice,
+      })
+      .eq("id", editingCategory.id);
 
-      const data = await response.json();
-      const following = data.following || [];
-      setFollowingList(following);
-
-      // If no follows found, fetch popular accounts based on category keywords
-      if (following.length === 0 && category.keywords.length > 0) {
-        setNoFollowsFound(true);
-        await loadPopularAccounts(category.keywords.map((k) => k.keyword));
-      }
-    } catch (error) {
-      toast.error("Failed to load your following list");
-      console.error(error);
-      // On error, also try to load popular accounts
-      if (category.keywords.length > 0) {
-        setNoFollowsFound(true);
-        await loadPopularAccounts(category.keywords.map((k) => k.keyword));
-      }
-    } finally {
-      setIsLoadingFollowing(false);
+    if (error) {
+      toast.error("Failed to update topic");
+      throw error;
     }
-  };
 
-  const loadPopularAccounts = async (keywords: string[]) => {
-    if (keywords.length === 0) return;
-
-    setIsLoadingPopular(true);
-    try {
-      const response = await fetch("/api/twitter/popular-accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keywords }),
-      });
-
-      if (!response.ok) throw new Error("Failed to fetch popular accounts");
-
-      const data = await response.json();
-      setPopularAccounts(data.accounts || []);
-    } catch (error) {
-      console.error("Failed to load popular accounts:", error);
-    } finally {
-      setIsLoadingPopular(false);
-    }
-  };
-
-  const openFollowersDialog = (category: Category) => {
-    setSelectedCategoryForFollowers(category);
-    setFollowingDialogOpen(true);
-    setFollowingList([]);
-    setPopularAccounts([]);
-    setNoFollowsFound(false);
-    loadFollowingList(category);
-  };
-
-  const toggleFollower = async (account: FollowingAccount) => {
-    if (!selectedCategoryForFollowers) return;
-
-    const category = selectedCategoryForFollowers;
-    const isFollowed = category.followers.some(
-      (f) => f.twitter_user_id === account.id
+    // Update keywords
+    const existingKeywordIds = editingCategory.keywords.map((k) => k.id);
+    const toRemove = existingKeywordIds.filter(
+      (id) => !data.selectedKeywordIds.includes(id),
+    );
+    const toAdd = data.selectedKeywordIds.filter(
+      (id) => !existingKeywordIds.includes(id),
     );
 
-    if (isFollowed) {
+    for (const keywordId of toRemove) {
       await supabase
-        .from("category_followers")
+        .from("category_keywords")
         .delete()
-        .eq("category_id", category.id)
-        .eq("twitter_user_id", account.id);
-    } else {
-      await supabase.from("category_followers").insert({
-        category_id: category.id,
-        twitter_user_id: account.id,
-        twitter_username: account.username,
-        twitter_display_name: account.name,
-        twitter_avatar_url: account.avatar,
-      });
+        .eq("category_id", editingCategory.id)
+        .eq("keyword_id", keywordId);
     }
 
+    for (const keywordId of toAdd) {
+      await supabase
+        .from("category_keywords")
+        .insert({ category_id: editingCategory.id, keyword_id: keywordId });
+    }
+
+    toast.success("Topic updated");
+    setEditingCategory(null);
     await loadData();
-    // Update selectedCategoryForFollowers with new data
-    const updated = categories.find((c) => c.id === category.id);
-    if (updated) setSelectedCategoryForFollowers(updated);
   };
 
-  const removeFollower = async (category: Category, twitterUserId: string) => {
-    await supabase
-      .from("category_followers")
-      .delete()
-      .eq("category_id", category.id)
-      .eq("twitter_user_id", twitterUserId);
+  const handleDeleteTopic = async (topic: Category) => {
+    await supabase.from("categories").delete().eq("id", topic.id);
+    setCategories(categories.filter((c) => c.id !== topic.id));
+    toast.success("Topic deleted");
+  };
 
-    await loadData();
+  const openCreateDialog = () => {
+    setEditingCategory(null);
+    setDialogOpen(true);
+  };
+
+  const openEditDialog = (category: Category) => {
+    setEditingCategory(category);
+    setDialogOpen(true);
   };
 
   const handleNext = () => {
     if (categories.length === 0) {
-      toast.error("Please create at least one category");
+      toast.error("Please create at least one topic");
       return;
     }
 
     const hasKeywords = categories.every((c) => c.keywords.length > 0);
     if (!hasKeywords) {
-      toast.error("Each category needs at least one keyword");
+      toast.error("Each topic needs at least one tag");
       return;
     }
 
@@ -267,177 +193,38 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex gap-2">
-        <Input
-          placeholder="Category name (e.g., Startup, Tech)..."
-          value={newCategoryName}
-          onChange={(e) => setNewCategoryName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addCategory()}
-        />
-        <Button onClick={addCategory}>
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-muted-foreground">
+          Create topics to organize your content generation.
+        </p>
+        <Button onClick={openCreateDialog}>
           <Plus className="h-4 w-4 mr-2" />
-          Add
+          Add Topic
         </Button>
       </div>
 
-      <ScrollArea className="h-[300px]">
+      <ScrollArea className="h-[320px]">
         <div className="space-y-3">
-          {categories.map((category) => (
-            <Card key={category.id}>
-              <CardHeader className="py-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base">{category.name}</CardTitle>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => deleteCategory(category.id)}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="py-2 space-y-3">
-                <div>
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                    <Tags className="h-4 w-4" />
-                    Keywords ({category.keywords.length})
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {keywords.map((keyword) => {
-                      const isSelected = category.keywords.some(
-                        (k) => k.id === keyword.id
-                      );
-                      return (
-                        <Badge
-                          key={keyword.id}
-                          variant={isSelected ? "default" : "outline"}
-                          className="cursor-pointer"
-                          onClick={() => toggleKeyword(category, keyword)}
-                        >
-                          {keyword.keyword}
-                        </Badge>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                    <Users className="h-4 w-4" />
-                    Followed Accounts ({category.followers.length})
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    {category.followers.map((f) => (
-                      <Badge key={f.twitter_user_id} variant="secondary">
-                        @{f.twitter_username}
-                        <button
-                          onClick={() =>
-                            removeFollower(category, f.twitter_user_id)
-                          }
-                          className="ml-1"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </Badge>
-                    ))}
-                    <Dialog
-                      open={
-                        followingDialogOpen &&
-                        selectedCategoryForFollowers?.id === category.id
-                      }
-                      onOpenChange={(open) => {
-                        if (open) {
-                          openFollowersDialog(category);
-                        } else {
-                          setFollowingDialogOpen(false);
-                        }
-                      }}
-                    >
-                      <DialogTrigger asChild>
-                        <Badge variant="outline" className="cursor-pointer">
-                          <Plus className="h-3 w-3 mr-1" />
-                          Select
-                        </Badge>
-                      </DialogTrigger>
-                      <DialogContent className="max-w-md">
-                        <DialogHeader>
-                          <DialogTitle>Select Accounts to Follow</DialogTitle>
-                        </DialogHeader>
-                        {isLoadingFollowing || isLoadingPopular ? (
-                          <div className="flex items-center justify-center py-8">
-                            <Loader2 className="h-6 w-6 animate-spin" />
-                            <span className="ml-2">
-                              {isLoadingFollowing
-                                ? "Loading your following list..."
-                                : "Finding popular accounts for your keywords..."}
-                            </span>
-                          </div>
-                        ) : followingList.length === 0 &&
-                          popularAccounts.length === 0 ? (
-                          <div className="py-8 text-center text-muted-foreground">
-                            No accounts found. Make sure your Twitter API is
-                            configured and you have keywords selected for this
-                            category.
-                          </div>
-                        ) : (
-                          <ScrollArea className="h-[300px] pr-4">
-                            <div className="space-y-2">
-                              {noFollowsFound && popularAccounts.length > 0 && (
-                                <div className="p-3 mb-3 rounded-lg bg-muted text-sm text-muted-foreground">
-                                  We couldn&apos;t find relevant accounts from
-                                  your following list. Here are popular accounts
-                                  based on your keywords:
-                                </div>
-                              )}
-                              {(followingList.length > 0
-                                ? followingList
-                                : popularAccounts
-                              ).map((account) => {
-                                const isSelected = category.followers.some(
-                                  (f) => f.twitter_user_id === account.id
-                                );
-                                return (
-                                  <div
-                                    key={account.id}
-                                    className={`flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-accent ${
-                                      isSelected ? "bg-accent" : ""
-                                    }`}
-                                    onClick={() => toggleFollower(account)}
-                                  >
-                                    <Checkbox checked={isSelected} />
-                                    <Avatar className="h-8 w-8">
-                                      <AvatarImage src={account.avatar} />
-                                      <AvatarFallback>
-                                        {account.username[0].toUpperCase()}
-                                      </AvatarFallback>
-                                    </Avatar>
-                                    <div className="flex-1 min-w-0">
-                                      <p className="text-sm font-medium truncate">
-                                        {account.name}
-                                      </p>
-                                      <p className="text-xs text-muted-foreground truncate">
-                                        @{account.username}
-                                      </p>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </ScrollArea>
-                        )}
-                        <Button
-                          onClick={() => setFollowingDialogOpen(false)}
-                          className="w-full"
-                        >
-                          Done
-                        </Button>
-                      </DialogContent>
-                    </Dialog>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+          {categories.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <p>No topics yet. Create your first topic to get started.</p>
+            </div>
+          ) : (
+            categories.map((category) => (
+              <TopicCard
+                key={category.id}
+                topic={{
+                  id: category.id,
+                  name: category.name,
+                  description: category.description,
+                  color: category.color,
+                  keywords: category.keywords,
+                }}
+                onEdit={() => openEditDialog(category)}
+                onDelete={() => handleDeleteTopic(category)}
+              />
+            ))
+          )}
         </div>
       </ScrollArea>
 
@@ -450,6 +237,25 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
           Continue
         </Button>
       </div>
+
+      <TopicDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        mode={editingCategory ? "edit" : "create"}
+        initialData={
+          editingCategory
+            ? {
+                name: editingCategory.name,
+                description: editingCategory.description || "",
+                color: editingCategory.color || "#3b82f6",
+                defaultToneOfVoice: editingCategory.default_tone_of_voice,
+                selectedKeywordIds: editingCategory.keywords.map((k) => k.id),
+              }
+            : undefined
+        }
+        keywords={keywords}
+        onSubmit={editingCategory ? handleEditTopic : handleCreateTopic}
+      />
     </div>
   );
 }

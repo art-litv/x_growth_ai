@@ -10,16 +10,25 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { COLORS } from "./multi-range-slider";
+import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 
 interface Category {
   id: string;
   name: string;
   description: string | null;
   color: string | null;
+  default_tone_of_voice: string | null;
 }
 
 interface ScheduleSinglePostDialogProps {
@@ -32,6 +41,7 @@ interface ScheduleSinglePostDialogProps {
     categoryId: string;
     categoryName: string;
     categoryColor: string;
+    voiceStyleId?: string;
   }) => Promise<void>;
 }
 
@@ -43,10 +53,20 @@ export function ScheduleSinglePostDialog({
   onSchedule,
 }: ScheduleSinglePostDialogProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
-    null
+    null,
   );
+  const [selectedVoiceStyleId, setSelectedVoiceStyleId] = useState<
+    string | null
+  >(null);
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
+
+  const handleCategorySelect = (categoryId: string) => {
+    setSelectedCategoryId(categoryId);
+    const category = categories.find((c) => c.id === categoryId);
+    // Use category's default tone, or fall back to "professional"
+    setSelectedVoiceStyleId(category?.default_tone_of_voice || "professional");
+  };
 
   const handleSubmit = () => {
     if (!selectedCategory) {
@@ -59,10 +79,12 @@ export function ScheduleSinglePostDialog({
       categoryId: selectedCategory.id,
       categoryName: selectedCategory.name,
       categoryColor: selectedCategory.color || COLORS[0],
+      voiceStyleId: selectedVoiceStyleId || undefined,
     };
 
     onOpenChange(false);
     setSelectedCategoryId(null);
+    setSelectedVoiceStyleId(null);
 
     onSchedule(params).catch((error) => {
       console.error(error);
@@ -74,6 +96,7 @@ export function ScheduleSinglePostDialog({
     onOpenChange(newOpen);
     if (!newOpen) {
       setSelectedCategoryId(null);
+      setSelectedVoiceStyleId(null);
     }
   };
 
@@ -104,7 +127,7 @@ export function ScheduleSinglePostDialog({
                       key={category.id}
                       variant={isSelected ? "default" : "outline"}
                       className="cursor-pointer"
-                      onClick={() => setSelectedCategoryId(category.id)}
+                      onClick={() => handleCategorySelect(category.id)}
                     >
                       {category.name}
                       {isSelected && <Check className="h-3 w-3 ml-1" />}
@@ -114,6 +137,35 @@ export function ScheduleSinglePostDialog({
               </div>
             )}
           </div>
+
+          {/* Tone of Voice Selection - only shown when category is selected */}
+          {selectedCategory && (
+            <div className="space-y-2">
+              <Label>Tone of Voice</Label>
+              <Select
+                value={selectedVoiceStyleId || ""}
+                onValueChange={(value) =>
+                  setSelectedVoiceStyleId(value || null)
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select tone..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {VOICE_STYLES.filter((s) => !s.isAuthorStyle).map((style) => (
+                    <SelectItem key={style.id} value={style.id}>
+                      {style.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {selectedCategory.default_tone_of_voice
+                  ? "Using category default. Change if needed."
+                  : "Optional: Select a tone for this post."}
+              </p>
+            </div>
+          )}
 
           {/* Submit */}
           <div className="flex justify-end gap-2 pt-2">

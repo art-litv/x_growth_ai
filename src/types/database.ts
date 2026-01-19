@@ -13,6 +13,7 @@ export type Database = {
         Row: {
           color: string | null;
           created_at: string | null;
+          default_tone_of_voice: string | null;
           description: string | null;
           id: string;
           name: string;
@@ -22,6 +23,7 @@ export type Database = {
         Insert: {
           color?: string | null;
           created_at?: string | null;
+          default_tone_of_voice?: string | null;
           description?: string | null;
           id?: string;
           name: string;
@@ -31,6 +33,7 @@ export type Database = {
         Update: {
           color?: string | null;
           created_at?: string | null;
+          default_tone_of_voice?: string | null;
           description?: string | null;
           id?: string;
           name?: string;

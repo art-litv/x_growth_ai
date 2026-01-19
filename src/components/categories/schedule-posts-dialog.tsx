@@ -45,6 +45,7 @@ interface Category {
   name: string;
   description: string | null;
   color: string | null;
+  default_tone_of_voice: string | null;
 }
 
 type DateRangeType = "date" | "week" | "month";
@@ -74,7 +75,7 @@ interface SchedulePostsDialogProps {
     days: number;
     startTime: string;
     timeGapMinutes: number;
-    voiceStyle: VoiceStyle;
+    voiceStyle?: VoiceStyle;
     authorUsername?: string;
   }) => Promise<void>;
 }
@@ -149,6 +150,20 @@ export function SchedulePostsDialog({
         .finally(() => setLoadingAuthors(false));
     }
   }, [authorDialogOpen, authorSource, selectedCategories]);
+
+  // Update voice style when single category is selected
+  useEffect(() => {
+    if (selectedCategories.length === 1) {
+      const selectedCat = selectedCategories[0];
+      const category = categories.find((c) => c.id === selectedCat.categoryId);
+      const defaultTone = category?.default_tone_of_voice || "professional";
+      const style = VOICE_STYLES.find((s) => s.id === defaultTone);
+      if (style) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setVoiceStyle(style);
+      }
+    }
+  }, [selectedCategories, categories]);
 
   // Use global preferences directly - they're already synced via localStorage
   const handleStartTimeChange = (value: string) => {
@@ -377,12 +392,12 @@ export function SchedulePostsDialog({
           {/* Categories Selection */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Categories</Label>
+              <Label>Topics</Label>
             </div>
 
             {categories.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No categories available. Create categories first.
+                No topics available. Create topics first.
               </p>
             ) : (
               <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 border rounded-md">
@@ -439,8 +454,8 @@ export function SchedulePostsDialog({
             </div>
           )}
 
-          {/* Voice Style Selection (only show when category selected) */}
-          {selectedCategories.length > 0 && (
+          {/* Voice Style Selection (only show when exactly one category selected) */}
+          {selectedCategories.length === 1 && (
             <div className="space-y-2">
               <Label>Style of Voice</Label>
               <div className="flex gap-2">

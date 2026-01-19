@@ -18,6 +18,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2,
@@ -27,6 +34,9 @@ import {
   Trash2,
   CalendarX2,
   History,
+  Search,
+  ChevronsUpDown,
+  Check,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -47,7 +57,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { CategoriesDrawer } from "./categories-drawer";
 import { SchedulePostsDialog } from "./schedule-posts-dialog";
-import type { VoiceStyle } from "@/lib/constants/voice-styles";
+import { VOICE_STYLES, type VoiceStyle } from "@/lib/constants/voice-styles";
 import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
 import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
@@ -106,6 +116,7 @@ interface Category {
   name: string;
   description: string | null;
   color: string | null;
+  default_tone_of_voice: string | null;
   category_keywords: CategoryKeyword[];
   category_followers: { id: string; twitter_username: string }[];
 }
@@ -131,6 +142,103 @@ interface CategoriesPageClientProps {
   initialScheduledPosts?: ScheduledPost[];
   schedulingStartTime: string;
   schedulingTimeGap: number;
+}
+
+// Tags MultiSelect Component with search
+function TagsMultiSelect({
+  keywords,
+  selectedIds,
+  onToggle,
+}: {
+  keywords: Keyword[];
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredKeywords = keywords.filter((k) =>
+    k.keyword.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
+
+  const selectedKeywords = keywords.filter((k) => selectedIds.includes(k.id));
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex min-h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <div className="flex flex-wrap gap-1 flex-1">
+            {selectedKeywords.length === 0 ? (
+              <span className="text-muted-foreground">Select tags...</span>
+            ) : (
+              selectedKeywords.map((keyword) => (
+                <Badge
+                  key={keyword.id}
+                  variant="secondary"
+                  className="text-xs"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggle(keyword.id);
+                  }}
+                >
+                  {keyword.keyword}
+                  <X className="h-3 w-3 ml-1 cursor-pointer" />
+                </Badge>
+              ))
+            )}
+          </div>
+          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50 ml-2" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[300px] p-0" align="start">
+        <div className="p-2 border-b">
+          <div className="flex items-center gap-2 px-2">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search tags..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+        </div>
+        <div className="max-h-48 overflow-y-auto p-1">
+          {filteredKeywords.length === 0 ? (
+            <p className="text-sm text-muted-foreground p-2 text-center">
+              No tags found
+            </p>
+          ) : (
+            filteredKeywords.map((keyword) => {
+              const isSelected = selectedIds.includes(keyword.id);
+              return (
+                <button
+                  key={keyword.id}
+                  type="button"
+                  onClick={() => onToggle(keyword.id)}
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent cursor-pointer"
+                >
+                  <div
+                    className={`flex h-4 w-4 items-center justify-center rounded-sm border ${
+                      isSelected
+                        ? "bg-primary border-primary text-primary-foreground"
+                        : "border-input"
+                    }`}
+                  >
+                    {isSelected && <Check className="h-3 w-3" />}
+                  </div>
+                  {keyword.keyword}
+                </button>
+              );
+            })
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 // List View Component
@@ -622,6 +730,9 @@ export function CategoriesPageClient({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [color, setColor] = useState("");
+  const [defaultToneOfVoice, setDefaultToneOfVoice] = useState<string | null>(
+    null,
+  );
   const [selectedKeywordIds, setSelectedKeywordIds] = useState<string[]>([]);
 
   const PRESET_COLORS = [
@@ -689,6 +800,7 @@ export function CategoriesPageClient({
     setName("");
     setDescription("");
     setColor(getRandomColor());
+    setDefaultToneOfVoice("professional");
     setSelectedKeywordIds([]);
     setEditingCategory(null);
   };
@@ -703,6 +815,7 @@ export function CategoriesPageClient({
     setName(category.name);
     setDescription(category.description || "");
     setColor(category.color || getRandomColor());
+    setDefaultToneOfVoice(category.default_tone_of_voice);
     setSelectedKeywordIds(
       category.category_keywords
         .filter((ck) => ck.keyword)
@@ -735,6 +848,7 @@ export function CategoriesPageClient({
             name: name.trim(),
             description: description.trim() || null,
             color,
+            default_tone_of_voice: defaultToneOfVoice,
             updated_at: new Date().toISOString(),
           })
           .eq("id", editingCategory.id);
@@ -778,6 +892,7 @@ export function CategoriesPageClient({
                   name: name.trim(),
                   description: description.trim() || null,
                   color,
+                  default_tone_of_voice: defaultToneOfVoice,
                   category_keywords: selectedKeywordIds.map((id) => ({
                     id: `temp-${id}`,
                     keyword: globalKeywords.find((k) => k.id === id) || null,
@@ -804,6 +919,7 @@ export function CategoriesPageClient({
             name: name.trim(),
             description: description.trim() || null,
             color,
+            default_tone_of_voice: defaultToneOfVoice,
             user_id: authUser.id,
           })
           .select()
@@ -884,7 +1000,7 @@ export function CategoriesPageClient({
     days: number;
     startTime: string;
     timeGapMinutes: number;
-    voiceStyle: VoiceStyle;
+    voiceStyle?: VoiceStyle;
     authorUsername?: string;
   }) => {
     console.log("handleSchedulePosts called with params:", params);
@@ -894,14 +1010,40 @@ export function CategoriesPageClient({
 
     // Parse start time (default to 10:00 if parsing fails)
     const timeParts = params.startTime.split(":").map(Number);
-    const startHour = timeParts[0] ?? 10;
-    const startMinute = timeParts[1] ?? 0;
+    const defaultStartHour = timeParts[0] ?? 10;
+    const defaultStartMinute = timeParts[1] ?? 0;
+
+    // Check if today is past the default start time - if so, use next hour from now for today only
+    const now = new Date();
+    const isToday = (date: Date) =>
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+
+    const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+    const defaultStartMinutes = defaultStartHour * 60 + defaultStartMinute;
+    const isPastDefaultStart = currentTimeMinutes >= defaultStartMinutes;
+
+    // Calculate today's adjusted start time (next full hour from now)
+    const todayStartHour = isPastDefaultStart
+      ? now.getHours() + 1
+      : defaultStartHour;
+    const todayStartMinute = isPastDefaultStart ? 0 : defaultStartMinute;
+
+    // Helper to get start hour/minute for a given date
+    const getStartTimeForDate = (date: Date) => {
+      if (isToday(date) && isPastDefaultStart) {
+        return { hour: todayStartHour, minute: todayStartMinute };
+      }
+      return { hour: defaultStartHour, minute: defaultStartMinute };
+    };
 
     // Calculate posts per category
     const postsByCategory: {
       categoryId: string;
       categoryName: string;
       categoryColor?: string | null;
+      defaultToneOfVoice: string;
       count: number;
     }[] = [];
     for (const cat of params.categories) {
@@ -912,6 +1054,7 @@ export function CategoriesPageClient({
           categoryId: cat.categoryId,
           categoryName: cat.categoryName,
           categoryColor: category?.color,
+          defaultToneOfVoice: category?.default_tone_of_voice || "professional",
           count,
         });
       }
@@ -982,13 +1125,14 @@ export function CategoriesPageClient({
           let scheduledDateTime: Date;
 
           if (existingTimesOnDay.length === 0) {
-            // No existing posts, start at the configured start time
+            // No existing posts, start at the configured start time (adjusted for today if needed)
+            const { hour, minute } = getStartTimeForDate(currentDate);
             scheduledDateTime = new Date(
               currentDate.getFullYear(),
               currentDate.getMonth(),
               currentDate.getDate(),
-              startHour,
-              startMinute,
+              hour,
+              minute,
               0,
               0,
             );
@@ -1014,13 +1158,14 @@ export function CategoriesPageClient({
               currentDay++;
               currentDate = addDays(startDate, currentDay);
               postsCreatedToday = 0; // Reset for new day
-              // Create fresh date for next day at start time
+              // Create fresh date for next day at start time (use default for future days)
+              const { hour, minute } = getStartTimeForDate(currentDate);
               scheduledDateTime = new Date(
                 currentDate.getFullYear(),
                 currentDate.getMonth(),
                 currentDate.getDate(),
-                startHour,
-                startMinute,
+                hour,
+                minute,
                 0,
                 0,
               );
@@ -1032,6 +1177,9 @@ export function CategoriesPageClient({
             }
           }
 
+          // Use provided voiceStyle (single category) or category's default (multiple categories)
+          const voiceStyleId = params.voiceStyle?.id || cat.defaultToneOfVoice;
+
           postsToCreate.push({
             id: `scheduled-${Date.now()}-${postIndex}`,
             title: "Generating...",
@@ -1041,7 +1189,7 @@ export function CategoriesPageClient({
             categoryColor: cat.categoryColor,
             scheduledDate: scheduledDateTime,
             status: "generating",
-            voiceStyleId: params.voiceStyle.id,
+            voiceStyleId,
             authorUsername: params.authorUsername || null,
           });
           postsByCategory[catIdx].count--;
@@ -1113,8 +1261,8 @@ export function CategoriesPageClient({
             startTime: params.startTime,
             timeGap: params.timeGapMinutes,
             postsPerDay: params.postsPerDay,
-            voiceStyleId: params.voiceStyle.id,
-            voiceStylePrompt: params.voiceStyle.prompt,
+            voiceStyleId: params.voiceStyle?.id,
+            voiceStylePrompt: params.voiceStyle?.prompt,
             authorUsername: params.authorUsername,
           },
         }),
@@ -1154,6 +1302,7 @@ export function CategoriesPageClient({
     categoryId: string;
     categoryName: string;
     categoryColor: string;
+    voiceStyleId?: string;
   }) => {
     // Check if this is from week view (has specific hour set) vs monthly view (midnight)
     const isWeekViewClick =
@@ -1185,13 +1334,30 @@ export function CategoriesPageClient({
 
       // Parse start time (default to 10:00)
       const timeParts = schedulingStartTime.split(":").map(Number);
-      const startHour = timeParts[0] ?? 10;
-      const startMinute = timeParts[1] ?? 0;
+      const defaultStartHour = timeParts[0] ?? 10;
+      const defaultStartMinute = timeParts[1] ?? 0;
+
+      // Check if scheduling for today and past default start time
+      const now = new Date();
+      const isToday =
+        params.date.getFullYear() === now.getFullYear() &&
+        params.date.getMonth() === now.getMonth() &&
+        params.date.getDate() === now.getDate();
+
+      const currentTimeMinutes = now.getHours() * 60 + now.getMinutes();
+      const defaultStartMinutes = defaultStartHour * 60 + defaultStartMinute;
+      const isPastDefaultStart = currentTimeMinutes >= defaultStartMinutes;
+
+      // For today, if past default start, use next hour from now
+      const startHour =
+        isToday && isPastDefaultStart ? now.getHours() + 1 : defaultStartHour;
+      const startMinute =
+        isToday && isPastDefaultStart ? 0 : defaultStartMinute;
 
       let targetDate = params.date;
 
       if (postsOnSameDay.length === 0) {
-        // No existing posts, start at configured start time
+        // No existing posts, start at configured start time (adjusted for today if needed)
         scheduledDateTime = new Date(
           targetDate.getFullYear(),
           targetDate.getMonth(),
@@ -1247,6 +1413,7 @@ export function CategoriesPageClient({
       categoryColor: params.categoryColor,
       scheduledDate: scheduledDateTime,
       status: "generating",
+      voiceStyleId: params.voiceStyleId,
     };
 
     try {
@@ -1260,6 +1427,7 @@ export function CategoriesPageClient({
               categoryId: params.categoryId,
               categoryName: params.categoryName,
               scheduledDate: scheduledDateTime.toISOString(),
+              voiceStyleId: params.voiceStyleId,
             },
           ],
           scheduleRunMetadata: {
@@ -1886,10 +2054,33 @@ export function CategoriesPageClient({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe what this topic is about. This will be used in AI prompts for post generation."
                 rows={3}
+                className="max-h-[4.5rem] overflow-y-auto resize-none"
               />
               <p className="text-xs text-muted-foreground">
                 This description will be included in AI prompts when generating
                 posts.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Default Tone of Voice</Label>
+              <Select
+                value={defaultToneOfVoice || ""}
+                onValueChange={(value) => setDefaultToneOfVoice(value || null)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select default tone..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {VOICE_STYLES.filter((s) => !s.isAuthorStyle).map((style) => (
+                    <SelectItem key={style.id} value={style.id}>
+                      {style.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Default tone used when generating posts for this topic.
               </p>
             </div>
 
@@ -1919,25 +2110,11 @@ export function CategoriesPageClient({
                   No tags available. Add tags in Settings first.
                 </p>
               ) : (
-                <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-2 border rounded-md">
-                  {globalKeywords.map((keyword) => (
-                    <Badge
-                      key={keyword.id}
-                      variant={
-                        selectedKeywordIds.includes(keyword.id)
-                          ? "default"
-                          : "outline"
-                      }
-                      className="cursor-pointer"
-                      onClick={() => toggleKeyword(keyword.id)}
-                    >
-                      {keyword.keyword}
-                      {selectedKeywordIds.includes(keyword.id) && (
-                        <X className="h-3 w-3 ml-1" />
-                      )}
-                    </Badge>
-                  ))}
-                </div>
+                <TagsMultiSelect
+                  keywords={globalKeywords}
+                  selectedIds={selectedKeywordIds}
+                  onToggle={toggleKeyword}
+                />
               )}
             </div>
 
@@ -1955,7 +2132,7 @@ export function CategoriesPageClient({
                 {isCreating && (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 )}
-                {editingCategory ? "Save" : "Create post"}
+                {editingCategory ? "Save" : "Create topic"}
               </Button>
             </div>
           </div>

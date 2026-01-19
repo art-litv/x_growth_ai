@@ -35,6 +35,7 @@ interface Category {
   name: string;
   description: string | null;
   color: string | null;
+  default_tone_of_voice: string | null;
   category_keywords: CategoryKeyword[];
   category_followers: { id: string; twitter_username: string }[];
 }
@@ -62,7 +63,7 @@ export function CategoriesDrawer({
     if (!searchQuery.trim()) return categories;
     const query = searchQuery.toLowerCase();
     return categories.filter((category) =>
-      category.name.toLowerCase().includes(query)
+      category.name.toLowerCase().includes(query),
     );
   }, [categories, searchQuery]);
 

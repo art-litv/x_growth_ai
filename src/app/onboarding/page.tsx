@@ -30,7 +30,7 @@ const STEPS = [
   },
   {
     id: "categories",
-    title: "Categories",
+    title: "Content",
     description: "Organize your content strategy",
   },
   {

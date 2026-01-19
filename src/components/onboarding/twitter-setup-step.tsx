@@ -125,22 +125,6 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <p className="text-sm text-muted-foreground">
-          Connect your Twitter account to get started. We&apos;ll use your
-          profile to generate relevant keywords.
-        </p>
-        <a
-          href="https://docs.twitterapi.io"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-        >
-          Get your API key from twitterapi.io
-          <ExternalLink className="h-3 w-3" />
-        </a>
-      </div>
-
       <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="profileUrl">Your Twitter Profile URL</Label>

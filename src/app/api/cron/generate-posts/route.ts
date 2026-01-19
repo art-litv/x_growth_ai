@@ -80,6 +80,20 @@ export async function POST(request: Request) {
           continue;
         }
 
+        // Check if post still exists (user may have deleted it while generating)
+        const { data: existingPost } = await supabase
+          .from("generated_posts")
+          .select("id")
+          .eq("id", post.id)
+          .single();
+
+        if (!existingPost) {
+          console.log(
+            `[generate-posts] Skipping post ${post.id} - deleted by user`,
+          );
+          continue;
+        }
+
         // Fetch schedule run data for voice style and author
         let scheduleRunData = post.schedule_run_id
           ? scheduleRunCache.get(post.schedule_run_id)
