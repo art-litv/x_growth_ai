@@ -43,7 +43,7 @@ export class TwitterClient {
 
   private async request<T>(
     endpoint: string,
-    params?: Record<string, string>
+    params?: Record<string, string>,
   ): Promise<T> {
     const url = new URL(`${TWITTER_API_BASE}${endpoint}`);
     if (params) {
@@ -69,7 +69,7 @@ export class TwitterClient {
 
   private async postRequest<T>(
     endpoint: string,
-    body: Record<string, unknown>
+    body: Record<string, unknown>,
   ): Promise<T> {
     const url = `${TWITTER_API_BASE}${endpoint}`;
 
@@ -97,14 +97,14 @@ export class TwitterClient {
         query,
         queryType: "Latest",
         cursor: "",
-      }
+      },
     );
     return response.tweets?.slice(0, limit) || [];
   }
 
   async getTrendingByKeyword(
     keyword: string,
-    limit = 10
+    limit = 10,
   ): Promise<TwitterPost[]> {
     const response = await this.request<SearchResponse>(
       "/twitter/tweet/advanced_search",
@@ -112,7 +112,7 @@ export class TwitterClient {
         query: `${keyword} min_faves:100`,
         queryType: "Top",
         cursor: "",
-      }
+      },
     );
     return response.tweets?.slice(0, limit) || [];
   }
@@ -123,7 +123,7 @@ export class TwitterClient {
       {
         userName: username,
         cursor: "",
-      }
+      },
     );
     return response.tweets?.slice(0, limit) || [];
   }
@@ -134,7 +134,7 @@ export class TwitterClient {
       {
         userName: username,
         cursor: "",
-      }
+      },
     );
     return response.users || [];
   }
@@ -147,7 +147,7 @@ export class TwitterClient {
   }
 
   async likeTweet(
-    tweetId: string
+    tweetId: string,
   ): Promise<{ status: string; intentUrl: string }> {
     // Disabled - return intent URL instead
     const intentUrl = `https://twitter.com/intent/like?tweet_id=${tweetId}`;
@@ -155,7 +155,7 @@ export class TwitterClient {
   }
 
   async unlikeTweet(
-    tweetId: string
+    tweetId: string,
   ): Promise<{ status: string; intentUrl: string }> {
     // Disabled - return intent URL instead
     const intentUrl = `https://twitter.com/intent/like?tweet_id=${tweetId}`;
@@ -164,7 +164,7 @@ export class TwitterClient {
 
   async replyToTweet(
     tweetId: string,
-    text: string
+    text: string,
   ): Promise<{ status: string; intentUrl: string }> {
     // Disabled - return intent URL instead
     const encodedText = encodeURIComponent(text);
@@ -173,7 +173,7 @@ export class TwitterClient {
   }
 
   async postTweet(
-    text: string
+    text: string,
   ): Promise<{ status: string; intentUrl: string }> {
     // Disabled - return intent URL instead
     const encodedText = encodeURIComponent(text);

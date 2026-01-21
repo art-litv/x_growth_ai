@@ -10,13 +10,11 @@ import { toast } from "sonner";
 
 interface PreferencesStepProps {
   onNext: () => void;
-  onBack: () => void;
   isLoading?: boolean;
 }
 
 export function PreferencesStep({
   onNext,
-  onBack,
   isLoading: externalLoading,
 }: PreferencesStepProps) {
   const [likesGoal, setLikesGoal] = useState(10);
@@ -29,6 +27,7 @@ export function PreferencesStep({
 
   useEffect(() => {
     loadSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadSettings = async () => {
@@ -132,11 +131,8 @@ export function PreferencesStep({
         </div>
       </div>
 
-      <div className="flex justify-between">
-        <Button variant="outline" onClick={onBack}>
-          Back
-        </Button>
-        <Button onClick={handleNext} disabled={isLoading}>
+      <div className="flex justify-end">
+        <Button onClick={handleNext} disabled={isLoading} size="lg">
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
           Complete Setup
         </Button>

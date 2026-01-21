@@ -11,7 +11,7 @@ const TWITTER_API_BASE = "https://api.twitterapi.io";
 export async function GET() {
   const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 
   try {
@@ -26,7 +26,7 @@ export async function GET() {
     if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -34,7 +34,7 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end"
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end",
       );
 
     if (usersError) throw usersError;
@@ -48,13 +48,13 @@ export async function GET() {
 
       const now = new Date();
       const userTime = new Date(
-        now.toLocaleString("en-US", { timeZone: timezone })
+        now.toLocaleString("en-US", { timeZone: timezone }),
       );
       const currentHour = userTime.getHours();
 
       if (currentHour < activeStart || currentHour >= activeEnd) {
         console.log(
-          `Skipping user ${user.id}: outside active hours (${activeStart}:00-${activeEnd}:00, current: ${currentHour}:00 in ${timezone})`
+          `Skipping user ${user.id}: outside active hours (${activeStart}:00-${activeEnd}:00, current: ${currentHour}:00 in ${timezone})`,
         );
         continue;
       }
@@ -109,7 +109,7 @@ async function fetchPostsForUser(
     email: string | null;
     twitter_username: string | null;
   },
-  apiKey: string
+  apiKey: string,
 ) {
   // Get user's keywords from all categories
   const { data: categoryKeywords } = await supabase
@@ -168,11 +168,11 @@ async function fetchPostsForUser(
   // Helper to find which keywords match the tweet content
   const findMatchingKeywords = (
     tweetText: string,
-    searchKeywords: string[]
+    searchKeywords: string[],
   ): string => {
     const lowerText = tweetText.toLowerCase();
     const matched = searchKeywords.filter((kw) =>
-      lowerText.includes(kw.toLowerCase().replace("#", ""))
+      lowerText.includes(kw.toLowerCase().replace("#", "")),
     );
     return matched.length > 0 ? matched.join(", ") : searchKeywords[0];
   };
@@ -183,7 +183,7 @@ async function fetchPostsForUser(
     tweets: any[],
     sourceType: string,
     sourceKeyword: string,
-    searchKeywords?: string[]
+    searchKeywords?: string[],
   ) => {
     for (const tweet of tweets) {
       if (seenIds.has(tweet.id)) continue;
@@ -240,7 +240,7 @@ async function fetchPostsForUser(
 
     try {
       const timelineUrl = new URL(
-        `${TWITTER_API_BASE}/twitter/user/last_tweets`
+        `${TWITTER_API_BASE}/twitter/user/last_tweets`,
       );
       timelineUrl.searchParams.append("userName", randomFollower);
 
@@ -268,7 +268,7 @@ async function fetchPostsForUser(
       const combinedQuery = selectedKeywords.join(" OR ");
 
       const searchUrl = new URL(
-        `${TWITTER_API_BASE}/twitter/tweet/advanced_search`
+        `${TWITTER_API_BASE}/twitter/tweet/advanced_search`,
       );
       searchUrl.searchParams.append("query", combinedQuery);
       searchUrl.searchParams.append("queryType", "Top");
@@ -294,7 +294,7 @@ async function fetchPostsForUser(
       .from("post_queue")
       .insert(postsToAdd)
       .select(
-        "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at"
+        "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at",
       );
 
     if (error) {
@@ -312,7 +312,7 @@ async function fetchPostsForUser(
           NewPostsAvailableEmail({
             postCount: insertedPosts.length,
             repliesUrl: `${baseUrl}/replies`,
-          })
+          }),
         );
 
         // Generate consistent thread ID based on user ID for email threading

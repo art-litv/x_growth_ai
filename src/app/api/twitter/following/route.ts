@@ -18,7 +18,7 @@ export async function GET() {
     if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -32,7 +32,7 @@ export async function GET() {
     if (!userData?.twitter_username) {
       return NextResponse.json(
         { error: "Twitter username not configured" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -52,7 +52,7 @@ export async function GET() {
       console.error("Twitter API error:", response.status);
       return NextResponse.json(
         { error: "Failed to fetch following list" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -78,7 +78,7 @@ export async function GET() {
         name: user.name,
         avatar: user.profilePicture,
         description: user.description,
-      })
+      }),
     );
 
     return NextResponse.json({ following });
@@ -86,7 +86,7 @@ export async function GET() {
     console.error("Failed to fetch following list:", error);
     return NextResponse.json(
       { error: "Failed to fetch following list" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

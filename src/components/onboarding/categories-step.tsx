@@ -15,7 +15,6 @@ import { TopicCard } from "@/components/topics/topic-card";
 
 interface CategoriesStepProps {
   onNext: () => void;
-  onBack: () => void;
 }
 
 interface Category {
@@ -27,7 +26,7 @@ interface Category {
   keywords: { id: string; keyword: string }[];
 }
 
-export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
+export function CategoriesStep({ onNext }: CategoriesStepProps) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [keywords, setKeywords] = useState<Keyword[]>([]);
   const [isLoading] = useState(false);
@@ -228,11 +227,8 @@ export function CategoriesStep({ onNext, onBack }: CategoriesStepProps) {
         </div>
       </ScrollArea>
 
-      <div className="flex justify-between">
-        <Button variant="outline" onClick={onBack}>
-          Back
-        </Button>
-        <Button onClick={handleNext} disabled={isLoading}>
+      <div className="flex justify-end">
+        <Button onClick={handleNext} disabled={isLoading} size="lg">
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
           Continue
         </Button>

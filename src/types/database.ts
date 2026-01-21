@@ -9,6 +9,75 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      twitter_communities: {
+        Row: {
+          id: string;
+          twitter_community_id: string;
+          name: string;
+          description: string | null;
+          member_count: number | null;
+          banner_url: string | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          twitter_community_id: string;
+          name: string;
+          description?: string | null;
+          member_count?: number | null;
+          banner_url?: string | null;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          twitter_community_id?: string;
+          name?: string;
+          description?: string | null;
+          member_count?: number | null;
+          banner_url?: string | null;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
+      user_communities: {
+        Row: {
+          id: string;
+          user_id: string;
+          community_id: string;
+          created_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          community_id: string;
+          created_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          community_id?: string;
+          created_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_communities_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "user_communities_community_id_fkey";
+            columns: ["community_id"];
+            isOneToOne: false;
+            referencedRelation: "twitter_communities";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       categories: {
         Row: {
           color: string | null;
@@ -575,6 +644,11 @@ export type Database = {
           twitter_proxy: string | null;
           twitter_totp_secret: string | null;
           twitter_username: string | null;
+          twitter_id: string | null;
+          twitter_access_token: string | null;
+          twitter_refresh_token: string | null;
+          twitter_oauth_state: string | null;
+          twitter_oauth_verifier: string | null;
           updated_at: string | null;
         };
         Insert: {
@@ -598,6 +672,11 @@ export type Database = {
           twitter_proxy?: string | null;
           twitter_totp_secret?: string | null;
           twitter_username?: string | null;
+          twitter_id?: string | null;
+          twitter_access_token?: string | null;
+          twitter_refresh_token?: string | null;
+          twitter_oauth_state?: string | null;
+          twitter_oauth_verifier?: string | null;
           updated_at?: string | null;
         };
         Update: {
@@ -621,6 +700,11 @@ export type Database = {
           twitter_proxy?: string | null;
           twitter_totp_secret?: string | null;
           twitter_username?: string | null;
+          twitter_id?: string | null;
+          twitter_access_token?: string | null;
+          twitter_refresh_token?: string | null;
+          twitter_oauth_state?: string | null;
+          twitter_oauth_verifier?: string | null;
           updated_at?: string | null;
         };
         Relationships: [];

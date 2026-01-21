@@ -10,13 +10,11 @@ import { toast } from "sonner";
 
 interface KeywordsStepProps {
   onNext: () => void;
-  onBack: () => void;
   profileDescription: string;
 }
 
 export function KeywordsStep({
   onNext,
-  onBack,
   profileDescription,
 }: KeywordsStepProps) {
   const [keywords, setKeywords] = useState<string[]>([]);
@@ -213,13 +211,11 @@ export function KeywordsStep({
         </div>
       </div>
 
-      <div className="flex justify-between">
-        <Button variant="outline" onClick={onBack}>
-          Back
-        </Button>
+      <div className="flex justify-end">
         <Button
           onClick={handleNext}
           disabled={isLoading || keywords.length === 0}
+          size="lg"
         >
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
           Continue
