@@ -3,23 +3,24 @@ import { createTwitterClient } from "@/lib/twitter/client";
 
 export async function POST(request: Request) {
   try {
-    const { apiKey } = await request.json();
+    const { bearerToken } = await request.json();
 
-    if (!apiKey) {
+    const token = bearerToken || process.env.TWITTER_BEARER_TOKEN;
+    if (!token) {
       return NextResponse.json(
-        { error: "API key is required" },
-        { status: 400 }
+        { error: "Bearer token is required" },
+        { status: 400 },
       );
     }
 
-    const client = createTwitterClient(apiKey);
+    const client = createTwitterClient(token);
 
-    // Try to fetch a user to validate the API key
+    // Try to fetch a user to validate the token
     await client.getUserByUsername("twitter");
 
     return NextResponse.json({ valid: true });
   } catch (error) {
-    console.error("API key validation failed:", error);
-    return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
+    console.error("Token validation failed:", error);
+    return NextResponse.json({ error: "Invalid token" }, { status: 401 });
   }
 }

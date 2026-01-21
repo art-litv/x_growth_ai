@@ -10,10 +10,10 @@ export async function POST(request: Request) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 
-  const apiKey = process.env.TWITTER_API_KEY;
-  if (!apiKey) {
+  const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+  if (!bearerToken) {
     return NextResponse.json(
-      { error: "Twitter API key not configured" },
+      { error: "Twitter bearer token not configured" },
       { status: 500 },
     );
   }
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const twitter = createTwitterClient(apiKey);
+    const twitter = createTwitterClient(bearerToken);
     let generatedCount = 0;
 
     const categoryCache = new Map<

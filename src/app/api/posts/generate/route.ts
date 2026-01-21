@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     if (!categoryId || !count) {
       return NextResponse.json(
         { error: "Category ID and count are required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -30,11 +30,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const apiKey = process.env.TWITTER_API_KEY;
-    if (!apiKey) {
+    const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+    if (!bearerToken) {
       return NextResponse.json(
-        { error: "Twitter API key not configured" },
-        { status: 500 }
+        { error: "Twitter bearer token not configured" },
+        { status: 500 },
       );
     }
 
@@ -46,14 +46,14 @@ export async function POST(request: Request) {
     });
 
     // Start async generation process
-    generatePostsAsync(generation.id, user.id, categoryId, count, apiKey);
+    generatePostsAsync(generation.id, user.id, categoryId, count, bearerToken);
 
     return NextResponse.json(generation);
   } catch (error) {
     console.error("Failed to start generation:", error);
     return NextResponse.json(
       { error: "Failed to start generation" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -63,7 +63,7 @@ async function generatePostsAsync(
   userId: string,
   categoryId: string,
   count: number,
-  twitterApiKey: string
+  bearerToken: string,
 ) {
   const supabase = await createClient();
 
@@ -86,7 +86,7 @@ async function generatePostsAsync(
     const customPrompt = settings.post_prompt || "";
 
     // Fetch example posts from Twitter
-    const twitter = createTwitterClient(twitterApiKey);
+    const twitter = createTwitterClient(bearerToken);
     const examplePosts: string[] = [];
 
     // Get trending posts by keywords (50%)
@@ -106,13 +106,13 @@ async function generatePostsAsync(
       try {
         const posts = await twitter.getUserTimeline(
           follower.twitter_username,
-          2
+          2,
         );
         examplePosts.push(...posts.map((p) => p.text));
       } catch (e) {
         console.error(
           `Failed to fetch timeline for ${follower.twitter_username}:`,
-          e
+          e,
         );
       }
     }
@@ -122,7 +122,7 @@ async function generatePostsAsync(
       customPrompt,
       examplePosts.slice(0, 20),
       count,
-      keywords
+      keywords,
     );
 
     // Save generated posts

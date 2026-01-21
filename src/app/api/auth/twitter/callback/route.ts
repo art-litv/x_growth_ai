@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { TwitterApi } from "twitter-api-v2";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -47,51 +48,26 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(redirectUrl);
     }
 
-    // Exchange code for access token
-    const tokenResponse = await fetch(
-      "https://api.twitter.com/2/oauth2/token",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          Authorization: `Basic ${Buffer.from(`${TWITTER_CLIENT_ID}:${TWITTER_CLIENT_SECRET}`).toString("base64")}`,
-        },
-        body: new URLSearchParams({
-          code,
-          grant_type: "authorization_code",
-          client_id: TWITTER_CLIENT_ID,
-          redirect_uri: TWITTER_REDIRECT_URI,
-          code_verifier: userData.twitter_oauth_verifier || "",
-        }),
-      },
-    );
+    // Create Twitter client and exchange code for tokens
+    const client = new TwitterApi({
+      clientId: TWITTER_CLIENT_ID,
+      clientSecret: TWITTER_CLIENT_SECRET,
+    });
 
-    if (!tokenResponse.ok) {
-      const errorData = await tokenResponse.text();
-      console.error("Token exchange failed:", errorData);
-      redirectUrl.searchParams.set("twitter_error", "token_exchange_failed");
-      return NextResponse.redirect(redirectUrl);
-    }
+    const {
+      client: loggedClient,
+      accessToken,
+      refreshToken,
+    } = await client.loginWithOAuth2({
+      code,
+      codeVerifier: userData.twitter_oauth_verifier!,
+      redirectUri: TWITTER_REDIRECT_URI,
+    });
 
-    const tokens = await tokenResponse.json();
-
-    // Fetch user profile from Twitter
-    const profileResponse = await fetch(
-      "https://api.twitter.com/2/users/me?user.fields=description,profile_image_url,public_metrics",
-      {
-        headers: {
-          Authorization: `Bearer ${tokens.access_token}`,
-        },
-      },
-    );
-
-    if (!profileResponse.ok) {
-      redirectUrl.searchParams.set("twitter_error", "profile_fetch_failed");
-      return NextResponse.redirect(redirectUrl);
-    }
-
-    const profileData = await profileResponse.json();
-    const twitterUser = profileData.data;
+    // Fetch user profile
+    const { data: twitterUser } = await loggedClient.v2.me({
+      "user.fields": ["description", "profile_image_url", "public_metrics"],
+    });
 
     // Save Twitter data to user profile
     await supabase
@@ -99,8 +75,8 @@ export async function GET(request: NextRequest) {
       .update({
         twitter_username: twitterUser.username,
         twitter_id: twitterUser.id,
-        twitter_access_token: tokens.access_token,
-        twitter_refresh_token: tokens.refresh_token,
+        twitter_access_token: accessToken,
+        twitter_refresh_token: refreshToken,
         twitter_oauth_state: null,
         twitter_oauth_verifier: null,
       })

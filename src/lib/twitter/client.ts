@@ -1,6 +1,6 @@
-const TWITTER_API_BASE = "https://api.twitterapi.io";
+import { TwitterApi, TweetV2, UserV2 } from "twitter-api-v2";
 
-interface TwitterUser {
+export interface TwitterUser {
   id: string;
   userName: string;
   name: string;
@@ -10,7 +10,7 @@ interface TwitterUser {
   followingCount: number;
 }
 
-interface TwitterPost {
+export interface TwitterPost {
   id: string;
   text: string;
   author: TwitterUser;
@@ -22,166 +22,169 @@ interface TwitterPost {
   media?: { url: string; type: string }[];
 }
 
-interface SearchResponse {
-  tweets: TwitterPost[];
-  cursor?: string;
+function mapUserV2ToTwitterUser(user: UserV2): TwitterUser {
+  return {
+    id: user.id,
+    userName: user.username,
+    name: user.name,
+    profilePicture: user.profile_image_url || "",
+    description: user.description,
+    followersCount: user.public_metrics?.followers_count || 0,
+    followingCount: user.public_metrics?.following_count || 0,
+  };
 }
 
-interface FollowingResponse {
-  users: TwitterUser[];
-  cursor?: string;
+function mapTweetV2ToTwitterPost(tweet: TweetV2, author?: UserV2): TwitterPost {
+  return {
+    id: tweet.id,
+    text: tweet.text,
+    author: author
+      ? mapUserV2ToTwitterUser(author)
+      : {
+          id: tweet.author_id || "",
+          userName: "",
+          name: "",
+          profilePicture: "",
+          followersCount: 0,
+          followingCount: 0,
+        },
+    createdAt: tweet.created_at || new Date().toISOString(),
+    likeCount: tweet.public_metrics?.like_count || 0,
+    retweetCount: tweet.public_metrics?.retweet_count || 0,
+    replyCount: tweet.public_metrics?.reply_count || 0,
+    viewCount: tweet.public_metrics?.impression_count || 0,
+  };
 }
 
 export class TwitterClient {
-  private apiKey: string;
-  private loginCookies?: string;
+  private client: TwitterApi;
+  private userId?: string;
 
-  constructor(apiKey: string, loginCookies?: string) {
-    this.apiKey = apiKey;
-    this.loginCookies = loginCookies;
+  constructor(accessToken: string) {
+    this.client = new TwitterApi(accessToken);
   }
 
-  private async request<T>(
-    endpoint: string,
-    params?: Record<string, string>,
-  ): Promise<T> {
-    const url = new URL(`${TWITTER_API_BASE}${endpoint}`);
-    if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        url.searchParams.append(key, value);
-      });
-    }
-
-    const response = await fetch(url.toString(), {
-      headers: {
-        "X-API-Key": this.apiKey,
-        "Content-Type": "application/json",
-      },
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Twitter API error: ${response.status} - ${error}`);
-    }
-
-    return response.json();
-  }
-
-  private async postRequest<T>(
-    endpoint: string,
-    body: Record<string, unknown>,
-  ): Promise<T> {
-    const url = `${TWITTER_API_BASE}${endpoint}`;
-
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "X-API-Key": this.apiKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Twitter API error: ${response.status} - ${error}`);
-    }
-
-    return response.json();
+  private async getMyUserId(): Promise<string> {
+    if (this.userId) return this.userId;
+    const me = await this.client.v2.me();
+    this.userId = me.data.id;
+    return this.userId;
   }
 
   async searchTweets(query: string, limit = 20): Promise<TwitterPost[]> {
-    const response = await this.request<SearchResponse>(
-      "/twitter/tweet/advanced_search",
-      {
-        query,
-        queryType: "Latest",
-        cursor: "",
-      },
+    const result = await this.client.v2.search(query, {
+      max_results: Math.min(limit, 100),
+      "tweet.fields": ["created_at", "public_metrics", "author_id"],
+      "user.fields": ["profile_image_url", "description", "public_metrics"],
+      expansions: ["author_id"],
+    });
+
+    const users = new Map(result.includes?.users?.map((u) => [u.id, u]));
+    return (
+      result.data?.data?.map((tweet) =>
+        mapTweetV2ToTwitterPost(tweet, users.get(tweet.author_id || "")),
+      ) || []
     );
-    return response.tweets?.slice(0, limit) || [];
   }
 
   async getTrendingByKeyword(
     keyword: string,
     limit = 10,
   ): Promise<TwitterPost[]> {
-    const response = await this.request<SearchResponse>(
-      "/twitter/tweet/advanced_search",
-      {
-        query: `${keyword} min_faves:100`,
-        queryType: "Top",
-        cursor: "",
-      },
-    );
-    return response.tweets?.slice(0, limit) || [];
+    return this.searchTweets(`${keyword} min_faves:100`, limit);
   }
 
   async getUserTimeline(username: string, limit = 10): Promise<TwitterPost[]> {
-    const response = await this.request<{ tweets: TwitterPost[] }>(
-      "/twitter/user/last_tweets",
-      {
-        userName: username,
-        cursor: "",
-      },
+    const user = await this.client.v2.userByUsername(username);
+    if (!user.data) return [];
+
+    const timeline = await this.client.v2.userTimeline(user.data.id, {
+      max_results: Math.min(limit, 100),
+      "tweet.fields": ["created_at", "public_metrics"],
+      "user.fields": ["profile_image_url", "description", "public_metrics"],
+      expansions: ["author_id"],
+    });
+
+    return (
+      timeline.data?.data?.map((tweet) =>
+        mapTweetV2ToTwitterPost(tweet, user.data),
+      ) || []
     );
-    return response.tweets?.slice(0, limit) || [];
   }
 
   async getFollowing(username: string): Promise<TwitterUser[]> {
-    const response = await this.request<FollowingResponse>(
-      "/twitter/user/followings",
-      {
-        userName: username,
-        cursor: "",
-      },
-    );
-    return response.users || [];
+    const user = await this.client.v2.userByUsername(username);
+    if (!user.data) return [];
+
+    const following = await this.client.v2.following(user.data.id, {
+      "user.fields": ["profile_image_url", "description", "public_metrics"],
+    });
+
+    return following.data?.map(mapUserV2ToTwitterUser) || [];
   }
 
   async getUserByUsername(username: string): Promise<TwitterUser> {
-    const response = await this.request<TwitterUser>("/twitter/user/info", {
-      userName: username,
+    const user = await this.client.v2.userByUsername(username, {
+      "user.fields": ["profile_image_url", "description", "public_metrics"],
     });
-    return response;
+    if (!user.data) throw new Error("User not found");
+    return mapUserV2ToTwitterUser(user.data);
   }
 
-  async likeTweet(
-    tweetId: string,
-  ): Promise<{ status: string; intentUrl: string }> {
-    // Disabled - return intent URL instead
-    const intentUrl = `https://twitter.com/intent/like?tweet_id=${tweetId}`;
-    return { status: "disabled", intentUrl };
+  async likeTweet(tweetId: string): Promise<{ liked: boolean }> {
+    const userId = await this.getMyUserId();
+    const result = await this.client.v2.like(userId, tweetId);
+    return { liked: result.data.liked };
   }
 
-  async unlikeTweet(
-    tweetId: string,
-  ): Promise<{ status: string; intentUrl: string }> {
-    // Disabled - return intent URL instead
-    const intentUrl = `https://twitter.com/intent/like?tweet_id=${tweetId}`;
-    return { status: "disabled", intentUrl };
+  async unlikeTweet(tweetId: string): Promise<{ liked: boolean }> {
+    const userId = await this.getMyUserId();
+    const result = await this.client.v2.unlike(userId, tweetId);
+    return { liked: result.data.liked };
   }
 
   async replyToTweet(
     tweetId: string,
     text: string,
-  ): Promise<{ status: string; intentUrl: string }> {
-    // Disabled - return intent URL instead
-    const encodedText = encodeURIComponent(text);
-    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}&in_reply_to=${tweetId}`;
-    return { status: "disabled", intentUrl };
+  ): Promise<{ id: string; text: string }> {
+    const result = await this.client.v2.reply(text, tweetId);
+    return { id: result.data.id, text: result.data.text };
   }
 
-  async postTweet(
-    text: string,
-  ): Promise<{ status: string; intentUrl: string }> {
-    // Disabled - return intent URL instead
-    const encodedText = encodeURIComponent(text);
-    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
-    return { status: "disabled", intentUrl };
+  async postTweet(text: string): Promise<{ id: string; text: string }> {
+    const result = await this.client.v2.tweet(text);
+    return { id: result.data.id, text: result.data.text };
+  }
+
+  async retweet(tweetId: string): Promise<{ retweeted: boolean }> {
+    const userId = await this.getMyUserId();
+    const result = await this.client.v2.retweet(userId, tweetId);
+    return { retweeted: result.data.retweeted };
+  }
+
+  async unretweet(tweetId: string): Promise<{ retweeted: boolean }> {
+    const userId = await this.getMyUserId();
+    const result = await this.client.v2.unretweet(userId, tweetId);
+    return { retweeted: result.data.retweeted };
+  }
+
+  async follow(username: string): Promise<{ following: boolean }> {
+    const userId = await this.getMyUserId();
+    const targetUser = await this.client.v2.userByUsername(username);
+    if (!targetUser.data) throw new Error("User not found");
+    const result = await this.client.v2.follow(userId, targetUser.data.id);
+    return { following: result.data.following };
+  }
+
+  async unfollow(username: string): Promise<{ following: boolean }> {
+    const userId = await this.getMyUserId();
+    const targetUser = await this.client.v2.userByUsername(username);
+    if (!targetUser.data) throw new Error("User not found");
+    const result = await this.client.v2.unfollow(userId, targetUser.data.id);
+    return { following: result.data.following };
   }
 }
 
-export function createTwitterClient(apiKey: string, loginCookies?: string) {
-  return new TwitterClient(apiKey, loginCookies);
+export function createTwitterClient(accessToken: string) {
+  return new TwitterClient(accessToken);
 }

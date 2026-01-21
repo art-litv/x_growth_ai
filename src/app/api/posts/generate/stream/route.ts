@@ -22,7 +22,7 @@ export async function POST(request: Request) {
         if (isClosed) return;
         try {
           controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(data)}\n\n`)
+            encoder.encode(`data: ${JSON.stringify(data)}\n\n`),
           );
         } catch {
           isClosed = true;
@@ -70,9 +70,9 @@ export async function POST(request: Request) {
           return;
         }
 
-        const apiKey = process.env.TWITTER_API_KEY;
-        if (!apiKey) {
-          send({ error: "Twitter API key not configured" });
+        const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+        if (!bearerToken) {
+          send({ error: "Twitter bearer token not configured" });
           closeStream();
           return;
         }
@@ -127,7 +127,7 @@ export async function POST(request: Request) {
           : fullPrompt;
 
         // Fetch example posts from Twitter
-        const twitter = createTwitterClient(apiKey);
+        const twitter = createTwitterClient(bearerToken);
         const examplePosts: string[] = [];
 
         send({ type: "status", message: "Fetching trending posts..." });
@@ -149,13 +149,13 @@ export async function POST(request: Request) {
           try {
             const posts = await twitter.getUserTimeline(
               follower.twitter_username,
-              2
+              2,
             );
             examplePosts.push(...posts.map((p) => p.text));
           } catch (e) {
             console.error(
               `Failed to fetch timeline for ${follower.twitter_username}:`,
-              e
+              e,
             );
           }
         }
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
               examplePosts.slice(0, 20),
               keywords,
               generatedContents,
-              characterLimit
+              characterLimit,
             );
 
             // Generate image if requested
@@ -188,7 +188,7 @@ export async function POST(request: Request) {
                   imagePrompt ||
                     generationPrompt ||
                     "Modern, clean social media graphic",
-                  post.content
+                  post.content,
                 );
               } catch (e) {
                 console.error(`Failed to generate image for post ${i + 1}:`, e);

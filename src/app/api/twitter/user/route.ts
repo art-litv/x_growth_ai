@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     if (!username) {
       return NextResponse.json(
         { error: "Username is required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -23,15 +23,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const apiKey = process.env.TWITTER_API_KEY;
-    if (!apiKey) {
+    const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+    if (!bearerToken) {
       return NextResponse.json(
-        { error: "Twitter API key not configured" },
-        { status: 500 }
+        { error: "Twitter bearer token not configured" },
+        { status: 500 },
       );
     }
 
-    const client = createTwitterClient(apiKey);
+    const client = createTwitterClient(bearerToken);
     const twitterUser = await client.getUserByUsername(username);
 
     return NextResponse.json(twitterUser);
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     console.error("Failed to fetch Twitter user:", error);
     return NextResponse.json(
       { error: "Failed to fetch user" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

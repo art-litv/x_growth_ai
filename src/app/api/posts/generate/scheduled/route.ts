@@ -21,7 +21,7 @@ export async function POST(request: Request) {
         if (isClosed) return;
         try {
           controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(data)}\n\n`)
+            encoder.encode(`data: ${JSON.stringify(data)}\n\n`),
           );
         } catch {
           isClosed = true;
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
         console.log(
           "[generate/scheduled] Received request for",
           posts?.length,
-          "posts"
+          "posts",
         );
 
         if (!posts || posts.length === 0) {
@@ -70,9 +70,9 @@ export async function POST(request: Request) {
           return;
         }
 
-        const apiKey = process.env.TWITTER_API_KEY;
-        if (!apiKey) {
-          send({ error: "Twitter API key not configured" });
+        const bearerToken = process.env.TWITTER_BEARER_TOKEN;
+        if (!bearerToken) {
+          send({ error: "Twitter bearer token not configured" });
           closeStream();
           return;
         }
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
           }
         >();
 
-        const twitter = createTwitterClient(apiKey);
+        const twitter = createTwitterClient(bearerToken);
 
         // Pre-fetch category data
         const uniqueCategoryIds = [...new Set(posts.map((p) => p.categoryId))];
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
           const keywords =
             category.category_keywords
               ?.map(
-                (ck: { keyword: { keyword: string } }) => ck.keyword?.keyword
+                (ck: { keyword: { keyword: string } }) => ck.keyword?.keyword,
               )
               .filter(Boolean) || [];
           const followers = category.category_followers || [];
@@ -129,7 +129,7 @@ export async function POST(request: Request) {
             try {
               const twitterPosts = await twitter.getTrendingByKeyword(
                 keyword,
-                5
+                5,
               );
               examplePosts.push(...twitterPosts.map((p) => p.text));
             } catch (e) {
@@ -143,13 +143,13 @@ export async function POST(request: Request) {
             try {
               const twitterPosts = await twitter.getUserTimeline(
                 follower.twitter_username,
-                2
+                2,
               );
               examplePosts.push(...twitterPosts.map((p) => p.text));
             } catch (e) {
               console.error(
                 `Failed to fetch timeline for ${follower.twitter_username}:`,
-                e
+                e,
               );
             }
           }
@@ -192,17 +192,17 @@ export async function POST(request: Request) {
 
           try {
             console.log(
-              `[generate/scheduled] Generating post ${i + 1}/${posts.length} for category ${postRequest.categoryName}`
+              `[generate/scheduled] Generating post ${i + 1}/${posts.length} for category ${postRequest.categoryName}`,
             );
             const post = await generateSinglePostWithGemini(
               fullPrompt,
               examplePosts.slice(0, 20),
               keywords,
               previousContent,
-              characterLimit
+              characterLimit,
             );
             console.log(
-              `[generate/scheduled] Generated post ${i + 1}: "${post.title?.slice(0, 50)}..."`
+              `[generate/scheduled] Generated post ${i + 1}: "${post.title?.slice(0, 50)}..."`,
             );
 
             // Update existing post in database
@@ -219,11 +219,11 @@ export async function POST(request: Request) {
             if (updateError) {
               console.error(
                 "[generate/scheduled] Failed to update post:",
-                updateError
+                updateError,
               );
             } else {
               console.log(
-                `[generate/scheduled] Updated post ${postRequest.id} in database`
+                `[generate/scheduled] Updated post ${postRequest.id} in database`,
               );
             }
 
