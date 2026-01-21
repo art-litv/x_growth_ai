@@ -113,7 +113,12 @@ export default function OnboardingPage() {
       case "twitter-setup":
         return <TwitterSetupStep onNext={handleTwitterSetupComplete} />;
       case "communities":
-        return <CommunitiesStep onNext={handleNext} />;
+        return (
+          <CommunitiesStep
+            onNext={handleNext}
+            profileDescription={profileDescription}
+          />
+        );
       case "keywords":
         return (
           <KeywordsStep

@@ -54,34 +54,38 @@ export async function GET(request: Request) {
     }
 
     const c = data.community_info;
+    const communityData = {
+      twitter_community_id: c.id || communityId,
+      name: c.name || "",
+      description: c.description || "",
+      member_count: c.member_count || 0,
+      banner_url: c.banner_url || "",
+      primary_topic: c.primary_topic?.name || "",
+    };
 
-    // Insert into DB
+    // Insert into DB (ignore primary_topic for now if column doesn't exist)
     const { data: inserted, error } = await supabase
       .from("twitter_communities")
       .insert({
-        twitter_community_id: c.id || communityId,
-        name: c.name || "",
-        description: c.description || "",
-        member_count: c.member_count || 0,
-        banner_url: c.banner_url || "",
+        twitter_community_id: communityData.twitter_community_id,
+        name: communityData.name,
+        description: communityData.description,
+        member_count: communityData.member_count,
+        banner_url: communityData.banner_url,
       })
       .select()
       .single();
 
     if (error) {
       console.error("Insert error:", error);
-      return NextResponse.json({
-        community: {
-          twitter_community_id: c.id || communityId,
-          name: c.name || "",
-          description: c.description || "",
-          member_count: c.member_count || 0,
-          banner_url: c.banner_url || "",
-        },
-      });
+      // Return data even if insert fails
+      return NextResponse.json({ community: communityData });
     }
 
-    return NextResponse.json({ community: inserted });
+    // Add primary_topic to response
+    return NextResponse.json({
+      community: { ...inserted, primary_topic: communityData.primary_topic },
+    });
   } catch (error) {
     console.error("Community fetch error:", error);
     return NextResponse.json(

@@ -11,6 +11,7 @@ import Image from "next/image";
 
 interface CommunitiesStepProps {
   onNext: () => void;
+  profileDescription?: string;
 }
 
 interface Community {
@@ -20,6 +21,8 @@ interface Community {
   description: string | null;
   member_count: number | null;
   banner_url: string | null;
+  primary_topic?: string;
+  matchScore?: number;
 }
 
 // Default community Twitter IDs
@@ -66,7 +69,29 @@ function formatMemberCount(count: number): string {
   return `${count}+`;
 }
 
-export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
+// Calculate match score based on profile description keywords
+function calculateMatchScore(
+  community: Community,
+  profileDesc: string,
+): number {
+  if (!profileDesc) return 0;
+  const profileWords = profileDesc.toLowerCase().split(/\s+/);
+  const communityText =
+    `${community.name} ${community.description || ""} ${community.primary_topic || ""}`.toLowerCase();
+
+  let score = 0;
+  for (const word of profileWords) {
+    if (word.length > 3 && communityText.includes(word)) {
+      score += 1;
+    }
+  }
+  return score;
+}
+
+export function CommunitiesStep({
+  onNext,
+  profileDescription = "",
+}: CommunitiesStepProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [allCommunities, setAllCommunities] = useState<Community[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -100,9 +125,15 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
         DEFAULT_COMMUNITY_IDS.map((id) => fetchCommunity(id)),
       );
 
-      const validCommunities = communities.filter(
-        (c): c is Community => c !== null,
-      );
+      const validCommunities = communities
+        .filter((c): c is Community => c !== null)
+        .map((c) => ({
+          ...c,
+          matchScore: calculateMatchScore(c, profileDescription),
+        }))
+        // Sort by match score (best matches first)
+        .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
+
       setAllCommunities(validCommunities);
 
       // Load user's existing selections
@@ -187,40 +218,84 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
       )
     : allCommunities;
 
-  const CommunityChip = ({ community }: { community: Community }) => {
+  const CommunityCard = ({
+    community,
+    index,
+  }: {
+    community: Community;
+    index: number;
+  }) => {
     const isSelected = selectedIds.has(community.twitter_community_id);
+    const isBestMatch = index === 0 && (community.matchScore || 0) > 0;
 
     return (
       <button
         onClick={() => toggleCommunity(community)}
         className={cn(
-          "flex items-center gap-2 px-4 py-2.5 rounded-full border transition-all text-sm",
+          "relative flex flex-col rounded-xl border overflow-hidden transition-all text-left w-full",
           isSelected
-            ? "border-primary bg-primary text-primary-foreground"
-            : "border-border hover:border-primary/50 hover:bg-muted",
+            ? "border-primary ring-2 ring-primary/20"
+            : "border-border hover:border-primary/50",
         )}
       >
-        {community.banner_url ? (
-          <Image
-            src={community.banner_url}
-            alt=""
-            width={20}
-            height={20}
-            className="h-5 w-5 rounded-full object-cover"
-          />
-        ) : (
-          <Users className="h-4 w-4" />
-        )}
-        <span className="font-medium">{community.name}</span>
-        <span
-          className={cn(
-            "text-xs",
-            isSelected ? "text-primary-foreground/80" : "text-muted-foreground",
+        {/* Banner image */}
+        <div className="relative h-20 w-full bg-muted">
+          {community.banner_url ? (
+            <Image
+              src={community.banner_url}
+              alt=""
+              fill
+              className="object-cover"
+              unoptimized
+            />
+          ) : (
+            <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-primary/20 to-primary/5">
+              <Users className="h-8 w-8 text-muted-foreground/50" />
+            </div>
           )}
-        >
-          {formatMemberCount(community.member_count || 0)}
-        </span>
-        {isSelected && <Check className="h-3.5 w-3.5 ml-1" />}
+          {/* Best match badge */}
+          {isBestMatch && (
+            <span className="absolute top-2 left-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-medium rounded-full">
+              Best Match
+            </span>
+          )}
+          {/* Selected checkmark */}
+          {isSelected && (
+            <div className="absolute top-2 right-2 h-6 w-6 bg-primary rounded-full flex items-center justify-center">
+              <Check className="h-4 w-4 text-primary-foreground" />
+            </div>
+          )}
+        </div>
+
+        {/* Content */}
+        <div className="p-3 space-y-1.5">
+          {/* Domain tag */}
+          {community.primary_topic && (
+            <span className="inline-block px-2 py-0.5 bg-muted text-muted-foreground text-xs font-medium rounded">
+              {community.primary_topic}
+            </span>
+          )}
+
+          {/* Name */}
+          <h4 className="font-semibold text-sm line-clamp-1">
+            {community.name}
+          </h4>
+
+          {/* Description */}
+          {community.description && (
+            <p className="text-xs text-muted-foreground line-clamp-2">
+              {community.description}
+            </p>
+          )}
+
+          {/* Member count */}
+          <div className="flex items-center gap-1 text-xs text-muted-foreground pt-1">
+            <Users className="h-3 w-3" />
+            <span>
+              {formatMemberCount(community.member_count || 0)} members
+            </span>
+          </div>
+        </div>
       </button>
     );
   };
@@ -258,10 +333,14 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
         )}
       </div>
 
-      {/* Community chips */}
-      <div className="flex flex-wrap gap-2 max-h-[350px] overflow-y-auto py-1">
-        {filteredCommunities.map((community) => (
-          <CommunityChip key={community.id} community={community} />
+      {/* Community cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-h-[400px] overflow-y-auto py-1">
+        {filteredCommunities.map((community, index) => (
+          <CommunityCard
+            key={community.twitter_community_id}
+            community={community}
+            index={index}
+          />
         ))}
       </div>
 
