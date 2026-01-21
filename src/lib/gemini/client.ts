@@ -2,6 +2,22 @@ import { GoogleGenAI } from "@google/genai";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
 
+const FALLBACK_MODEL = "gemini-2.0-flash";
+
+async function callGemini(
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+) {
+  return ai.models.generateContent({
+    model,
+    contents: `${systemPrompt}\n\n${userPrompt}`,
+    config: {
+      systemInstruction: systemPrompt,
+    },
+  });
+}
+
 export async function generateSinglePostWithGemini(
   customPrompt: string,
   examplePosts: string[],
@@ -35,13 +51,22 @@ ${lengthGuidance}
       "\n\n",
     )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn ONLY valid JSON in this exact format: { "title": "...", "content": "..." }`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-3-pro-preview",
-    contents: `${systemPrompt}\n\n${userPrompt}`,
-    config: {
-      systemInstruction: systemPrompt,
-    },
-  });
+  let response;
+  try {
+    response = await callGemini(
+      "gemini-3-pro-preview",
+      systemPrompt,
+      userPrompt,
+    );
+  } catch (error: unknown) {
+    const isOverloaded =
+      (error as { status?: number }).status === 503 ||
+      (error instanceof Error && error.message?.includes("503"));
+    if (!isOverloaded) {
+      throw error;
+    }
+    response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
+  }
 
   const text = response.text || '{"title":"","content":""}';
   // Extract JSON from response (handle potential markdown code blocks)
