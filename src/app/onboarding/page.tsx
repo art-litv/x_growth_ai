@@ -45,7 +45,6 @@ export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [profileDescription, setProfileDescription] = useState("");
-  const [userInterests, setUserInterests] = useState<string[]>([]);
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
@@ -73,14 +72,8 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleTwitterSetupComplete = (
-    description: string,
-    interests?: string[],
-  ) => {
+  const handleTwitterSetupComplete = (description: string) => {
     setProfileDescription(description);
-    if (interests) {
-      setUserInterests(interests);
-    }
     handleNext();
   };
 
@@ -120,9 +113,7 @@ export default function OnboardingPage() {
       case "twitter-setup":
         return <TwitterSetupStep onNext={handleTwitterSetupComplete} />;
       case "communities":
-        return (
-          <CommunitiesStep onNext={handleNext} userInterests={userInterests} />
-        );
+        return <CommunitiesStep onNext={handleNext} />;
       case "keywords":
         return (
           <KeywordsStep

@@ -4,167 +4,132 @@ import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, Search, Users, Check } from "lucide-react";
+import { Loader2, Search, Check, Users } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import Image from "next/image";
 
 interface CommunitiesStepProps {
   onNext: () => void;
-  userInterests?: string[];
 }
 
 interface Community {
   id: string;
+  twitter_community_id: string;
   name: string;
-  description: string;
-  member_count: number;
-  banner_url: string;
+  description: string | null;
+  member_count: number | null;
+  banner_url: string | null;
 }
 
-export function CommunitiesStep({
-  onNext,
-  userInterests = [],
-}: CommunitiesStepProps) {
+// Default community IDs that should be seeded in the database
+const DEFAULT_COMMUNITY_IDS = [
+  "1453877367030484992", // Design
+  "1699807431709041070", // Software Engineering
+  "1470913825125937164", // Art
+  "1669501013441806336", // Memes
+  "1506785088536780808", // Baseball
+  "1471476634461089793", // Animals
+  "1601841656147345410", // AI
+  "1589365710655979520", // Comics
+  "1506800881525829633", // Finance
+  "1471580197908586507", // Startup
+  "1455305732912418820", // Gaming (Xbox)
+  "1508884825905770496", // iOS Development
+  "1546040107538546690", // Soccer
+  "1539049437791666176", // Cats
+  "1473400180514906114", // Science
+  "1497121287910662144", // Gaming
+  "1472105760389668865", // Technology
+  "1488952693443997701", // Web Development
+  "1579498693752938496", // Frontend Dev
+  "1498424846052638726", // Open Source
+  "1509381007950204928", // AI (ML)
+  "1762494276565426592", // AI News
+  "1471182551540715528", // Android
+  "1728595151461961832", // Tech (Other)
+  "1501121122468835331", // Marketing
+  "1499441613193547782", // Politics
+  "1638354269777666049", // Gym
+  "1509656798256631809", // Health
+  "1470837803642605572", // Diet
+  "1532313139810906114", // Learn to Code
+];
+
+function formatMemberCount(count: number): string {
+  if (count >= 1000000) {
+    return `${(count / 1000000).toFixed(1)}M+`;
+  }
+  if (count >= 1000) {
+    return `${Math.floor(count / 1000)}k+`;
+  }
+  return `${count}+`;
+}
+
+export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [recommendedCommunities, setRecommendedCommunities] = useState<
-    Community[]
-  >([]);
-  const [searchResults, setSearchResults] = useState<Community[]>([]);
-  const [selectedCommunities, setSelectedCommunities] = useState<Community[]>(
-    [],
-  );
+  const [allCommunities, setAllCommunities] = useState<Community[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [isSearching, setIsSearching] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const supabase = createClient();
 
   useEffect(() => {
-    loadInitialData();
+    loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadInitialData = async () => {
+  const loadData = async () => {
     setIsLoading(true);
     try {
-      // Load existing selected communities
-      await loadExistingCommunities();
-      // Load recommended communities based on user interests
-      await loadRecommendedCommunities();
+      // Load default communities from database
+      const { data: communities } = await supabase
+        .from("twitter_communities")
+        .select(
+          "id, twitter_community_id, name, description, member_count, banner_url",
+        )
+        .in("twitter_community_id", DEFAULT_COMMUNITY_IDS);
+
+      if (communities) {
+        setAllCommunities(communities);
+      }
+
+      // Load user's existing selections
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: userCommunities } = await supabase
+        .from("user_communities")
+        .select("community_id")
+        .eq("user_id", user.id);
+
+      if (userCommunities && userCommunities.length > 0) {
+        const selectedDbIds = new Set(
+          userCommunities.map((uc) => uc.community_id),
+        );
+        // Map db IDs to twitter IDs for selection tracking
+        const selectedTwitterIds = new Set(
+          communities
+            ?.filter((c) => selectedDbIds.has(c.id))
+            .map((c) => c.twitter_community_id) || [],
+        );
+        setSelectedIds(selectedTwitterIds);
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
-  const loadExistingCommunities = async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data } = await supabase
-      .from("user_communities")
-      .select(
-        `
-        community:twitter_communities (
-          id,
-          twitter_community_id,
-          name,
-          description,
-          member_count,
-          banner_url
-        )
-      `,
-      )
-      .eq("user_id", user.id);
-
-    if (data && data.length > 0) {
-      const communities = data
-        .map((uc) => uc.community)
-        .filter((c): c is NonNullable<typeof c> => c !== null)
-        .map((c) => ({
-          id: c.twitter_community_id,
-          name: c.name,
-          description: c.description || "",
-          member_count: c.member_count || 0,
-          banner_url: c.banner_url || "",
-        }));
-      setSelectedCommunities(communities);
-    }
-  };
-
-  const loadRecommendedCommunities = async () => {
-    // Load communities based on user interests or default popular ones
-    const searchTerms =
-      userInterests.length > 0 ? userInterests : ["ai", "tech", "startup"];
-
-    try {
-      // Single request with all queries
-      const response = await fetch("/api/twitter/communities/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ queries: searchTerms }),
-      });
-
-      if (response.ok) {
-        const { communities } = await response.json();
-        setRecommendedCommunities(communities || []);
-      }
-    } catch (error) {
-      console.error("Failed to load communities:", error);
-    }
-  };
-
-  const searchCommunities = async () => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
-    setIsSearching(true);
-    try {
-      const response = await fetch("/api/twitter/communities/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: searchQuery }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to search communities");
-      }
-
-      const { communities } = await response.json();
-      setSearchResults(communities);
-
-      if (communities.length === 0) {
-        toast.info("No communities found for this search");
-      }
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to search communities");
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
   const toggleCommunity = (community: Community) => {
-    const isSelected = selectedCommunities.some((c) => c.id === community.id);
-    if (isSelected) {
-      setSelectedCommunities(
-        selectedCommunities.filter((c) => c.id !== community.id),
-      );
+    const newSelected = new Set(selectedIds);
+    if (newSelected.has(community.twitter_community_id)) {
+      newSelected.delete(community.twitter_community_id);
     } else {
-      setSelectedCommunities([...selectedCommunities, community]);
+      newSelected.add(community.twitter_community_id);
     }
-  };
-
-  const formatMemberCount = (count: number) => {
-    if (count >= 1000000) {
-      return `${(count / 1000000).toFixed(1)}M`;
-    }
-    if (count >= 1000) {
-      return `${(count / 1000).toFixed(1)}K`;
-    }
-    return count.toString();
+    setSelectedIds(newSelected);
   };
 
   const handleContinue = async () => {
@@ -178,49 +143,19 @@ export function CommunitiesStep({
       // Clear existing user communities
       await supabase.from("user_communities").delete().eq("user_id", user.id);
 
-      // Save each selected community
-      for (const community of selectedCommunities) {
-        const { data: existingCommunity } = await supabase
-          .from("twitter_communities")
-          .select("id")
-          .eq("twitter_community_id", community.id)
-          .single();
+      // Get selected communities' database IDs
+      const selectedCommunities = allCommunities.filter((c) =>
+        selectedIds.has(c.twitter_community_id),
+      );
 
-        let communityDbId: string;
-
-        if (existingCommunity) {
-          communityDbId = existingCommunity.id;
-          await supabase
-            .from("twitter_communities")
-            .update({
-              name: community.name,
-              description: community.description,
-              member_count: community.member_count,
-              banner_url: community.banner_url,
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", communityDbId);
-        } else {
-          const { data: newCommunity, error } = await supabase
-            .from("twitter_communities")
-            .insert({
-              twitter_community_id: community.id,
-              name: community.name,
-              description: community.description,
-              member_count: community.member_count,
-              banner_url: community.banner_url,
-            })
-            .select("id")
-            .single();
-
-          if (error) throw error;
-          communityDbId = newCommunity.id;
-        }
-
-        await supabase.from("user_communities").insert({
-          user_id: user.id,
-          community_id: communityDbId,
-        });
+      // Insert user community selections
+      if (selectedCommunities.length > 0) {
+        await supabase.from("user_communities").insert(
+          selectedCommunities.map((c) => ({
+            user_id: user.id,
+            community_id: c.id,
+          })),
+        );
       }
 
       onNext();
@@ -232,41 +167,51 @@ export function CommunitiesStep({
     }
   };
 
-  const CommunityCard = ({ community }: { community: Community }) => {
-    const isSelected = selectedCommunities.some((c) => c.id === community.id);
+  // Filter communities based on search
+  const filteredCommunities = searchQuery.trim()
+    ? allCommunities.filter(
+        (c) =>
+          c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (c.description?.toLowerCase().includes(searchQuery.toLowerCase()) ??
+            false),
+      )
+    : allCommunities;
+
+  const CommunityChip = ({ community }: { community: Community }) => {
+    const isSelected = selectedIds.has(community.twitter_community_id);
 
     return (
-      <div
+      <button
         onClick={() => toggleCommunity(community)}
         className={cn(
-          "relative p-4 border rounded-xl cursor-pointer transition-all hover:shadow-md",
+          "flex items-center gap-2 px-4 py-2.5 rounded-full border transition-all text-sm",
           isSelected
-            ? "border-primary bg-primary/5 ring-2 ring-primary/20"
-            : "hover:border-muted-foreground/30",
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-border hover:border-primary/50 hover:bg-muted",
         )}
       >
-        {isSelected && (
-          <div className="absolute top-3 right-3 w-6 h-6 bg-primary rounded-full flex items-center justify-center">
-            <Check className="h-4 w-4 text-primary-foreground" />
-          </div>
+        {community.banner_url ? (
+          <Image
+            src={community.banner_url}
+            alt=""
+            width={20}
+            height={20}
+            className="h-5 w-5 rounded-full object-cover"
+          />
+        ) : (
+          <Users className="h-4 w-4" />
         )}
-
-        <div className="flex items-start gap-3">
-          <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center shrink-0">
-            <Users className="h-6 w-6 text-muted-foreground" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-semibold truncate">{community.name}</h3>
-            <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
-              {community.description || "No description available"}
-            </p>
-            <div className="flex items-center gap-1 text-xs text-muted-foreground mt-2">
-              <Users className="h-3 w-3" />
-              <span>{formatMemberCount(community.member_count)} members</span>
-            </div>
-          </div>
-        </div>
-      </div>
+        <span className="font-medium">{community.name}</span>
+        <span
+          className={cn(
+            "text-xs",
+            isSelected ? "text-primary-foreground/80" : "text-muted-foreground",
+          )}
+        >
+          {formatMemberCount(community.member_count || 0)}
+        </span>
+        {isSelected && <Check className="h-3.5 w-3.5 ml-1" />}
+      </button>
     );
   };
 
@@ -278,55 +223,43 @@ export function CommunitiesStep({
     );
   }
 
-  const displayCommunities =
-    searchResults.length > 0 ? searchResults : recommendedCommunities;
-
   return (
     <div className="space-y-6">
       {/* Search bar */}
-      <div className="flex gap-2">
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Search for more communities..."
+          placeholder="Filter communities..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && searchCommunities()}
-          className="flex-1"
+          className="pl-10"
         />
-        <Button
-          onClick={searchCommunities}
-          disabled={isSearching}
-          variant="secondary"
-        >
-          {isSearching ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Search className="h-4 w-4" />
-          )}
-        </Button>
       </div>
 
       {/* Section label */}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-muted-foreground">
-          {searchResults.length > 0 ? "Search Results" : "Recommended for you"}
+          Select communities you&apos;re interested in
         </h3>
-        {selectedCommunities.length > 0 && (
+        {selectedIds.size > 0 && (
           <span className="text-sm text-primary font-medium">
-            {selectedCommunities.length} selected
+            {selectedIds.size} selected
           </span>
         )}
       </div>
 
-      {/* Community cards grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-h-[400px] overflow-y-auto pr-1">
-        {displayCommunities.map((community) => (
-          <CommunityCard key={community.id} community={community} />
+      {/* Community chips */}
+      <div className="flex flex-wrap gap-2 max-h-[350px] overflow-y-auto py-1">
+        {filteredCommunities.map((community) => (
+          <CommunityChip key={community.id} community={community} />
         ))}
       </div>
 
-      {displayCommunities.length === 0 && (
+      {filteredCommunities.length === 0 && (
         <div className="text-center py-8 text-muted-foreground">
-          No communities found. Try a different search term.
+          {allCommunities.length === 0
+            ? "No communities available. Please run the seed script first."
+            : "No communities found. Try a different search term."}
         </div>
       )}
 
