@@ -14,7 +14,7 @@ interface CommunitiesStepProps {
 }
 
 interface Community {
-  id: string;
+  id?: string;
   twitter_community_id: string;
   name: string;
   description: string | null;
@@ -22,7 +22,7 @@ interface Community {
   banner_url: string | null;
 }
 
-// Default community IDs that should be seeded in the database
+// Default community Twitter IDs
 const DEFAULT_COMMUNITY_IDS = [
   "1453877367030484992", // Design
   "1699807431709041070", // Software Engineering
@@ -79,20 +79,31 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const fetchCommunity = async (
+    twitterId: string,
+  ): Promise<Community | null> => {
+    try {
+      const res = await fetch(`/api/twitter/community?id=${twitterId}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data.community || null;
+    } catch {
+      return null;
+    }
+  };
+
   const loadData = async () => {
     setIsLoading(true);
     try {
-      // Load default communities from database
-      const { data: communities } = await supabase
-        .from("twitter_communities")
-        .select(
-          "id, twitter_community_id, name, description, member_count, banner_url",
-        )
-        .in("twitter_community_id", DEFAULT_COMMUNITY_IDS);
+      // Load all communities in parallel
+      const communities = await Promise.all(
+        DEFAULT_COMMUNITY_IDS.map((id) => fetchCommunity(id)),
+      );
 
-      if (communities) {
-        setAllCommunities(communities);
-      }
+      const validCommunities = communities.filter(
+        (c): c is Community => c !== null,
+      );
+      setAllCommunities(validCommunities);
 
       // Load user's existing selections
       const {
@@ -109,11 +120,10 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
         const selectedDbIds = new Set(
           userCommunities.map((uc) => uc.community_id),
         );
-        // Map db IDs to twitter IDs for selection tracking
         const selectedTwitterIds = new Set(
-          communities
-            ?.filter((c) => selectedDbIds.has(c.id))
-            .map((c) => c.twitter_community_id) || [],
+          validCommunities
+            .filter((c) => c.id && selectedDbIds.has(c.id))
+            .map((c) => c.twitter_community_id),
         );
         setSelectedIds(selectedTwitterIds);
       }
@@ -143,9 +153,9 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
       // Clear existing user communities
       await supabase.from("user_communities").delete().eq("user_id", user.id);
 
-      // Get selected communities' database IDs
-      const selectedCommunities = allCommunities.filter((c) =>
-        selectedIds.has(c.twitter_community_id),
+      // Get selected communities with valid database IDs
+      const selectedCommunities = allCommunities.filter(
+        (c) => selectedIds.has(c.twitter_community_id) && c.id,
       );
 
       // Insert user community selections
@@ -153,7 +163,7 @@ export function CommunitiesStep({ onNext }: CommunitiesStepProps) {
         await supabase.from("user_communities").insert(
           selectedCommunities.map((c) => ({
             user_id: user.id,
-            community_id: c.id,
+            community_id: c.id!,
           })),
         );
       }
