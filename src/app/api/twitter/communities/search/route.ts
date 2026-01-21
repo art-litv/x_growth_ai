@@ -11,9 +11,12 @@ interface TwitterCommunity {
 
 export async function POST(request: Request) {
   try {
-    const { query } = await request.json();
+    const { query, queries } = await request.json();
 
-    if (!query || typeof query !== "string") {
+    // Support single query or multiple queries
+    const searchQueries: string[] = queries || (query ? [query] : []);
+
+    if (searchQueries.length === 0) {
       return NextResponse.json(
         { error: "Search query is required" },
         { status: 400 },
@@ -43,9 +46,12 @@ export async function POST(request: Request) {
       );
     }
 
+    // Combine all queries into single OR query for efficiency
+    const combinedQuery = searchQueries.join(" OR ");
+
     // Twitter API v2 Communities search
     const searchUrl = new URL("https://api.twitter.com/2/communities/search");
-    searchUrl.searchParams.set("query", query);
+    searchUrl.searchParams.set("query", combinedQuery);
     searchUrl.searchParams.set(
       "community.fields",
       "id,name,description,member_count,created_at",

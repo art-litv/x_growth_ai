@@ -96,32 +96,22 @@ export function CommunitiesStep({
     // Load communities based on user interests or default popular ones
     const searchTerms =
       userInterests.length > 0 ? userInterests : ["ai", "tech", "startup"];
-    const allCommunities: Community[] = [];
-    const seenIds = new Set<string>();
 
-    for (const term of searchTerms) {
-      try {
-        const response = await fetch("/api/twitter/communities/search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: term }),
-        });
+    try {
+      // Single request with all queries
+      const response = await fetch("/api/twitter/communities/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queries: searchTerms }),
+      });
 
-        if (response.ok) {
-          const { communities } = await response.json();
-          for (const community of communities) {
-            if (!seenIds.has(community.id)) {
-              seenIds.add(community.id);
-              allCommunities.push(community);
-            }
-          }
-        }
-      } catch (error) {
-        console.error(`Failed to load communities for ${term}:`, error);
+      if (response.ok) {
+        const { communities } = await response.json();
+        setRecommendedCommunities(communities || []);
       }
+    } catch (error) {
+      console.error("Failed to load communities:", error);
     }
-
-    setRecommendedCommunities(allCommunities);
   };
 
   const searchCommunities = async () => {
