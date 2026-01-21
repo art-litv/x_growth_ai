@@ -27,8 +27,11 @@ export async function GET() {
     // Generate OAuth 2.0 auth link with PKCE
     const { url, state, codeVerifier } = client.generateOAuth2AuthLink(
       TWITTER_REDIRECT_URI,
-      { scope: ["tweet.read", "users.read", "offline.access"] },
+      { scope: ["tweet.read", "tweet.write", "users.read", "offline.access"] },
     );
+
+    console.log("Twitter OAuth URL:", url);
+    console.log("Redirect URI:", TWITTER_REDIRECT_URI);
 
     // Store code_verifier and state in user's database
     await supabase
