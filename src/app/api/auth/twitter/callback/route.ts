@@ -69,12 +69,15 @@ export async function GET(request: NextRequest) {
       "user.fields": ["description", "profile_image_url", "public_metrics"],
     });
 
-    // Save Twitter data to user profile
+    // Save Twitter data to user profile (including cached profile data)
     await supabase
       .from("users")
       .update({
         twitter_username: twitterUser.username,
         twitter_id: twitterUser.id,
+        twitter_name: twitterUser.name,
+        twitter_description: twitterUser.description || "",
+        twitter_avatar: twitterUser.profile_image_url || "",
         twitter_access_token: accessToken,
         twitter_refresh_token: refreshToken,
         twitter_oauth_state: null,

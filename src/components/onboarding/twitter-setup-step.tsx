@@ -9,9 +9,10 @@ import Image from "next/image";
 
 interface TwitterSetupStepProps {
   onNext: (profileDescription: string, interests?: string[]) => void;
+  onReady?: (ready: boolean) => void;
 }
 
-export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
+export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [profileData, setProfileData] = useState<{
@@ -37,25 +38,50 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
 
       const { data } = await supabase
         .from("users")
-        .select("twitter_username, twitter_access_token")
+        .select(
+          "twitter_username, twitter_access_token, twitter_name, twitter_description, twitter_avatar",
+        )
         .eq("id", user.id)
         .single();
 
       if (data?.twitter_username && data?.twitter_access_token) {
-        const response = await fetch("/api/twitter/profile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: data.twitter_username }),
-        });
-
-        if (response.ok) {
-          const profileResponse = await response.json();
+        // Use cached data if available
+        if (data.twitter_name && data.twitter_avatar) {
           setProfileData({
-            username: profileResponse.username,
-            name: profileResponse.name,
-            description: profileResponse.description,
-            avatar: profileResponse.avatar,
+            username: data.twitter_username,
+            name: data.twitter_name,
+            description: data.twitter_description || "",
+            avatar: data.twitter_avatar,
           });
+          onReady?.(true);
+        } else {
+          // Fallback to API call only if cached data is missing
+          const response = await fetch("/api/twitter/profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: data.twitter_username }),
+          });
+
+          if (response.ok) {
+            const profileResponse = await response.json();
+            setProfileData({
+              username: profileResponse.username,
+              name: profileResponse.name,
+              description: profileResponse.description,
+              avatar: profileResponse.avatar,
+            });
+            onReady?.(true);
+
+            // Cache the data in database to avoid future API calls
+            await supabase
+              .from("users")
+              .update({
+                twitter_name: profileResponse.name,
+                twitter_description: profileResponse.description,
+                twitter_avatar: profileResponse.avatar,
+              })
+              .eq("id", user.id);
+          }
         }
       }
     } catch (error) {
@@ -118,14 +144,25 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
     return interests;
   };
 
-  const handleContinue = () => {
-    if (!profileData) {
-      toast.error("Please connect your Twitter account first");
-      return;
+  // Auto-advance when profile is loaded and onReady signals parent
+  useEffect(() => {
+    if (profileData) {
+      const interests = extractInterests(profileData.description || "");
+      // Store data for parent to use when Next is clicked
+      (
+        window as unknown as {
+          twitterProfileData?: { description: string; interests: string[] };
+        }
+      ).twitterProfileData = {
+        description: profileData.description || "",
+        interests,
+      };
     }
-    const interests = extractInterests(profileData.description || "");
-    onNext(profileData.description || "", interests);
-  };
+    return () => {
+      delete (window as unknown as { twitterProfileData?: unknown })
+        .twitterProfileData;
+    };
+  }, [profileData]);
 
   if (isLoading) {
     return (
@@ -183,7 +220,7 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="p-6 border rounded-xl bg-muted/30 space-y-4">
+          <div className="space-y-4">
             <div className="flex items-center gap-2 text-green-600">
               <CheckCircle2 className="h-5 w-5" />
               <span className="font-medium">Account connected!</span>
@@ -209,12 +246,6 @@ export function TwitterSetupStep({ onNext }: TwitterSetupStepProps) {
                 )}
               </div>
             </div>
-          </div>
-
-          <div className="flex justify-end">
-            <Button onClick={handleContinue} size="lg">
-              Continue
-            </Button>
           </div>
         </div>
       )}

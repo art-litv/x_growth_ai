@@ -175,7 +175,7 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
     setDialogOpen(true);
   };
 
-  const handleNext = () => {
+  const saveAndContinue = () => {
     if (categories.length === 0) {
       toast.error("Please create at least one topic");
       return;
@@ -189,6 +189,16 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
 
     onNext();
   };
+
+  // Expose save function for parent
+  useEffect(() => {
+    (window as unknown as { categoriesSave?: () => void }).categoriesSave =
+      saveAndContinue;
+    return () => {
+      delete (window as unknown as { categoriesSave?: () => void })
+        .categoriesSave;
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -226,13 +236,6 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
           )}
         </div>
       </ScrollArea>
-
-      <div className="flex justify-end">
-        <Button onClick={handleNext} disabled={isLoading} size="lg">
-          {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-          Continue
-        </Button>
-      </div>
 
       <TopicDialog
         open={dialogOpen}

@@ -11,7 +11,7 @@ import { PreferencesStep } from "@/components/onboarding/preferences-step";
 import { CommunitiesStep } from "@/components/onboarding/communities-step";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Loader2 } from "lucide-react";
 
 const STEPS = [
   {
@@ -41,13 +41,39 @@ const STEPS = [
   },
 ];
 
+const STORAGE_KEY = "onboarding_step";
+const PROFILE_STORAGE_KEY = "onboarding_profile";
+
 export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [profileDescription, setProfileDescription] = useState("");
+  const [isHydrated, setIsHydrated] = useState(false);
+  const [canProceed, setCanProceed] = useState(false);
+  const [communitiesSelected, setCommunitiesSelected] = useState(0);
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
+
+  // Load step and profile from localStorage on mount
+  useEffect(() => {
+    const savedStep = localStorage.getItem(STORAGE_KEY);
+    if (savedStep) {
+      setCurrentStep(parseInt(savedStep, 10));
+    }
+    const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
+    if (savedProfile) {
+      setProfileDescription(savedProfile);
+    }
+    setIsHydrated(true);
+  }, []);
+
+  // Persist step to localStorage (only after hydration)
+  useEffect(() => {
+    if (isHydrated) {
+      localStorage.setItem(STORAGE_KEY, currentStep.toString());
+    }
+  }, [currentStep, isHydrated]);
 
   // Handle Twitter OAuth callback
   useEffect(() => {
@@ -56,9 +82,8 @@ export default function OnboardingPage() {
 
     if (twitterConnected === "true") {
       toast.success("Twitter account connected!");
-      // Move to communities step after successful connection
       setCurrentStep(1);
-      // Clear URL params
+
       router.replace("/onboarding");
     } else if (twitterError) {
       toast.error(`Twitter connection failed: ${twitterError}`);
@@ -74,6 +99,7 @@ export default function OnboardingPage() {
 
   const handleTwitterSetupComplete = (description: string) => {
     setProfileDescription(description);
+    localStorage.setItem(PROFILE_STORAGE_KEY, description);
     handleNext();
   };
 
@@ -96,6 +122,10 @@ export default function OnboardingPage() {
         .update({ onboarding_completed: true })
         .eq("id", user.id);
 
+      // Clear saved data on completion
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+
       toast.success("Onboarding completed!");
       router.push("/");
     } catch (error) {
@@ -111,21 +141,22 @@ export default function OnboardingPage() {
   const renderStep = () => {
     switch (STEPS[currentStep].id) {
       case "twitter-setup":
-        return <TwitterSetupStep onNext={handleTwitterSetupComplete} />;
+        return (
+          <TwitterSetupStep
+            onNext={handleTwitterSetupComplete}
+            onReady={(ready) => setCanProceed(ready)}
+          />
+        );
       case "communities":
         return (
           <CommunitiesStep
             onNext={handleNext}
             profileDescription={profileDescription}
+            onSelectionChange={setCommunitiesSelected}
           />
         );
       case "keywords":
-        return (
-          <KeywordsStep
-            onNext={handleNext}
-            profileDescription={profileDescription}
-          />
-        );
+        return <KeywordsStep onNext={handleNext} />;
       case "categories":
         return <CategoriesStep onNext={handleNext} />;
       case "preferences":
@@ -168,8 +199,8 @@ export default function OnboardingPage() {
             ))}
           </div>
 
-          {/* Navigation - Back button only, Continue is in each step */}
-          <div className="flex justify-start">
+          {/* Navigation */}
+          <div className="flex justify-between">
             <Button
               variant="ghost"
               onClick={handleBack}
@@ -178,6 +209,50 @@ export default function OnboardingPage() {
             >
               <ChevronLeft className="h-4 w-4 mr-2" />
               Back
+            </Button>
+            <Button
+              onClick={async () => {
+                const win = window as unknown as {
+                  twitterProfileData?: { description: string };
+                  communitiesSave?: () => Promise<void>;
+                  keywordsSave?: () => Promise<void>;
+                  categoriesSave?: () => void;
+                  preferencesSave?: () => Promise<void>;
+                };
+
+                switch (STEPS[currentStep].id) {
+                  case "twitter-setup":
+                    if (win.twitterProfileData) {
+                      handleTwitterSetupComplete(
+                        win.twitterProfileData.description,
+                      );
+                    }
+                    break;
+                  case "communities":
+                    if (win.communitiesSave) await win.communitiesSave();
+                    break;
+                  case "keywords":
+                    if (win.keywordsSave) await win.keywordsSave();
+                    break;
+                  case "categories":
+                    if (win.categoriesSave) win.categoriesSave();
+                    break;
+                  case "preferences":
+                    if (win.preferencesSave) await win.preferencesSave();
+                    break;
+                }
+              }}
+              disabled={
+                currentStep === 0
+                  ? !canProceed
+                  : currentStep === 1
+                    ? communitiesSelected === 0
+                    : isLoading
+              }
+              size="lg"
+            >
+              {isLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {currentStep === STEPS.length - 1 ? "Finish" : "Next"}
             </Button>
           </div>
         </div>

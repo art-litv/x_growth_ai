@@ -49,7 +49,7 @@ export function PreferencesStep({
     }
   };
 
-  const handleNext = async () => {
+  const saveAndContinue = async () => {
     setIsSaving(true);
     try {
       const {
@@ -76,6 +76,17 @@ export function PreferencesStep({
       setIsSaving(false);
     }
   };
+
+  // Expose save function for parent
+  useEffect(() => {
+    (
+      window as unknown as { preferencesSave?: () => Promise<void> }
+    ).preferencesSave = saveAndContinue;
+    return () => {
+      delete (window as unknown as { preferencesSave?: () => Promise<void> })
+        .preferencesSave;
+    };
+  });
 
   return (
     <div className="space-y-6">
@@ -129,13 +140,6 @@ export function PreferencesStep({
             Number of posts to publish per day
           </p>
         </div>
-      </div>
-
-      <div className="flex justify-end">
-        <Button onClick={handleNext} disabled={isLoading} size="lg">
-          {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-          Complete Setup
-        </Button>
       </div>
     </div>
   );

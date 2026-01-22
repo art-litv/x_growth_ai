@@ -5,18 +5,22 @@ const openai = new OpenAI({
 });
 
 export async function generateKeywordSuggestions(
-  profileDescription: string
+  communities: { name: string; description?: string }[],
 ): Promise<string[]> {
+  const communityContext = communities
+    .map((c) => `- ${c.name}${c.description ? `: ${c.description}` : ""}`)
+    .join("\n");
+
   const response = await openai.chat.completions.create({
     model: "gpt-4o-mini",
     messages: [
       {
         role: "system",
-        content: `You are an expert at X (Twitter) growth and audience targeting. Based on a user's profile description, suggest relevant keywords/hashtags they should follow and engage with to grow their audience. Return only a JSON array of 10-15 lowercase keywords without hashtags.`,
+        content: `You are an expert at X (Twitter) growth and audience targeting. Based on the communities a user is interested in, suggest relevant keywords/hashtags they should follow and engage with to grow their audience. Return a JSON object with a "keywords" array of 10-15 lowercase keywords without hashtags.`,
       },
       {
         role: "user",
-        content: `Profile description: "${profileDescription}"\n\nGenerate relevant keywords for X/Twitter growth.`,
+        content: `Communities the user is interested in:\n${communityContext}\n\nGenerate relevant keywords for X/Twitter growth based on these communities.`,
       },
     ],
     response_format: { type: "json_object" },
@@ -31,7 +35,7 @@ export async function generatePosts(
   customPrompt: string,
   examplePosts: string[],
   count: number,
-  tags: string[]
+  tags: string[],
 ): Promise<{ title: string; content: string }[]> {
   const response = await openai.chat.completions.create({
     model: "gpt-4o-mini",
@@ -51,7 +55,7 @@ export async function generatePosts(
         content: `Based on these trending/recent posts as inspiration:\n\n${examplePosts
           .map((p, i) => `${i + 1}. ${p}`)
           .join(
-            "\n\n"
+            "\n\n",
           )}\n\nGenerate ${count} unique, engaging X posts. For each post, also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn as JSON: { "posts": [{ "title": "...", "content": "..." }] }`,
       },
     ],
@@ -68,7 +72,7 @@ export async function generateSinglePost(
   examplePosts: string[],
   tags: string[],
   previousPosts: string[] = [],
-  characterLimit: number = 280
+  characterLimit: number = 280,
 ): Promise<{ title: string; content: string }> {
   const previousContext =
     previousPosts.length > 0
@@ -100,7 +104,7 @@ ${lengthGuidance}
         content: `Based on these trending/recent posts as inspiration:\n\n${examplePosts
           .map((p, i) => `${i + 1}. ${p}`)
           .join(
-            "\n\n"
+            "\n\n",
           )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn as JSON: { "title": "...", "content": "..." }`,
       },
     ],
@@ -117,7 +121,7 @@ export async function generateReplySuggestions(
   postContent: string,
   authorUsername: string,
   count: number,
-  imageUrls?: string[]
+  imageUrls?: string[],
 ): Promise<string[]> {
   const userContent: Array<
     | { type: "text"; text: string }
@@ -169,7 +173,7 @@ export async function generateReplySuggestions(
 
 export async function generateImage(
   prompt: string,
-  postContent?: string
+  postContent?: string,
 ): Promise<string> {
   const imagePrompt = postContent
     ? `Create an engaging social media image for this post: "${postContent}". Style: ${

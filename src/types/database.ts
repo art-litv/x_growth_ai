@@ -42,6 +42,27 @@ export type Database = {
         };
         Relationships: [];
       };
+      community_keywords: {
+        Row: {
+          id: string;
+          community_id: string;
+          keyword: string;
+          created_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          community_id: string;
+          keyword: string;
+          created_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          community_id?: string;
+          keyword?: string;
+          created_at?: string | null;
+        };
+        Relationships: [];
+      };
       user_communities: {
         Row: {
           id: string;
@@ -645,6 +666,10 @@ export type Database = {
           twitter_totp_secret: string | null;
           twitter_username: string | null;
           twitter_id: string | null;
+          twitter_name: string | null;
+          twitter_description: string | null;
+          twitter_avatar: string | null;
+          suggested_keywords: string[] | null;
           twitter_access_token: string | null;
           twitter_refresh_token: string | null;
           twitter_oauth_state: string | null;
@@ -673,6 +698,10 @@ export type Database = {
           twitter_totp_secret?: string | null;
           twitter_username?: string | null;
           twitter_id?: string | null;
+          twitter_name?: string | null;
+          twitter_description?: string | null;
+          twitter_avatar?: string | null;
+          suggested_keywords?: string[] | null;
           twitter_access_token?: string | null;
           twitter_refresh_token?: string | null;
           twitter_oauth_state?: string | null;
@@ -701,6 +730,10 @@ export type Database = {
           twitter_totp_secret?: string | null;
           twitter_username?: string | null;
           twitter_id?: string | null;
+          twitter_name?: string | null;
+          twitter_description?: string | null;
+          twitter_avatar?: string | null;
+          suggested_keywords?: string[] | null;
           twitter_access_token?: string | null;
           twitter_refresh_token?: string | null;
           twitter_oauth_state?: string | null;
