@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { updateGeneratedPost } from "@/lib/supabase/queries/posts";
 import { recordActivity } from "@/lib/supabase/queries/activities";
+import { createTwitterClient } from "@/lib/twitter/client";
 
 interface RouteParams {
   params: Promise<{ postId: string }>;
@@ -33,27 +34,59 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
-    // Generate intent URL for posting
-    const encodedText = encodeURIComponent(content);
-    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
+    // Get user's Twitter access token
+    const { data: userData } = await supabase
+      .from("users")
+      .select("twitter_access_token")
+      .eq("id", user.id)
+      .single();
 
-    // Update post status
+    let twitterPostId: string | null = null;
+    let intentUrl: string | null = null;
+
+    if (userData?.twitter_access_token) {
+      // Post via Twitter API
+      try {
+        const twitterClient = createTwitterClient(
+          userData.twitter_access_token,
+        );
+        const result = await twitterClient.postTweet(content);
+        twitterPostId = result.id;
+      } catch (twitterError) {
+        console.error("Twitter API post failed:", twitterError);
+        // Fall back to intent URL
+        const encodedText = encodeURIComponent(content);
+        intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
+      }
+    } else {
+      // No token, use intent URL
+      const encodedText = encodeURIComponent(content);
+      intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
+    }
+
+    // Update post status with twitter_post_id if available
     await updateGeneratedPost(supabase, postId, {
       content,
       tags,
       status: "published",
       published_at: new Date().toISOString(),
+      twitter_post_id: twitterPostId,
     });
 
     // Record activity
     await recordActivity(supabase, user.id, "post_published", postId, tags);
 
-    return NextResponse.json({ success: true, intentUrl });
+    return NextResponse.json({
+      success: true,
+      intentUrl,
+      twitterPostId,
+      postedViaApi: !!twitterPostId,
+    });
   } catch (error) {
     console.error("Failed to publish post:", error);
     return NextResponse.json(
       { error: "Failed to publish post" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
