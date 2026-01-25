@@ -13,8 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, X, Save, Trash2, AlertTriangle } from "lucide-react";
+import { Loader2, Save, Trash2, AlertTriangle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +25,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { TimezoneSelect } from "@/components/timezone-select";
+import { PageTitle } from "@/components/ui/page-title";
+import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 
 interface Keyword {
   id: string;
@@ -36,6 +37,7 @@ interface UserSettings {
   daily_likes_goal: number | null;
   daily_comments_goal: number | null;
   daily_posts_goal: number | null;
+  default_tone_of_voice: string | null;
   reply_suggestions_count: number | null;
   post_prompt: string | null;
   reply_prompt: string | null;
@@ -56,42 +58,40 @@ interface SettingsPageClientProps {
   initialKeywords: Keyword[];
 }
 
-export function SettingsPageClient({
-  initialUser,
-  initialKeywords,
-}: SettingsPageClientProps) {
-  const [user, setUser] = useState(initialUser);
-  const [keywords, setKeywords] = useState(initialKeywords);
-  const [newKeyword, setNewKeyword] = useState("");
+export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
+  const [user] = useState(initialUser);
   const [isSaving, setIsSaving] = useState(false);
 
   // Settings state
   const [timezone, setTimezone] = useState(user.timezone || "Europe/Kyiv");
   const [likesGoal, setLikesGoal] = useState(
-    user.user_settings?.daily_likes_goal || 10
+    user.user_settings?.daily_likes_goal || 10,
   );
   const [commentsGoal, setCommentsGoal] = useState(
-    user.user_settings?.daily_comments_goal || 5
+    user.user_settings?.daily_comments_goal || 5,
   );
   const [postsGoal, setPostsGoal] = useState(
-    user.user_settings?.daily_posts_goal || 1
+    user.user_settings?.daily_posts_goal || 1,
   );
   const [replySuggestionsCount, setReplySuggestionsCount] = useState(
-    user.user_settings?.reply_suggestions_count || 3
+    user.user_settings?.reply_suggestions_count || 3,
   );
   const [postPrompt, setPostPrompt] = useState(
-    user.user_settings?.post_prompt || ""
+    user.user_settings?.post_prompt || "",
   );
   const [replyPrompt, setReplyPrompt] = useState(
-    user.user_settings?.reply_prompt || ""
+    user.user_settings?.reply_prompt || "",
+  );
+  const [defaultToneOfVoice, setDefaultToneOfVoice] = useState(
+    user.user_settings?.default_tone_of_voice || "professional",
   );
 
   // Scheduling preferences
   const [schedulingStartTime, setSchedulingStartTime] = useState(
-    user.scheduling_start_time || "10:00"
+    user.scheduling_start_time || "10:00",
   );
   const [schedulingTimeGap, setSchedulingTimeGap] = useState(
-    user.scheduling_time_gap || 60
+    user.scheduling_time_gap || 60,
   );
   const [showTimeGapWarning, setShowTimeGapWarning] = useState(false);
   const [timeGapWarningConfirmed, setTimeGapWarningConfirmed] = useState(false);
@@ -104,42 +104,11 @@ export function SettingsPageClient({
   const router = useRouter();
   const supabase = createClient();
 
-  const addKeyword = async () => {
-    if (!newKeyword.trim()) return;
-    const keyword = newKeyword.toLowerCase().trim();
-
-    try {
-      const { data, error } = await supabase
-        .from("keywords")
-        .insert({ user_id: user.id, keyword })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setKeywords([...keywords, data]);
-      setNewKeyword("");
-      toast.success("Keyword added");
-    } catch (error) {
-      toast.error("Failed to add keyword");
-    }
-  };
-
-  const removeKeyword = async (keywordId: string) => {
-    try {
-      await supabase.from("keywords").delete().eq("id", keywordId);
-      setKeywords(keywords.filter((k) => k.id !== keywordId));
-      toast.success("Keyword removed");
-    } catch (error) {
-      toast.error("Failed to remove keyword");
-    }
-  };
-
   const saveGeneralSettings = async () => {
     // Check if warning is shown and not confirmed
     if (showTimeGapWarning && !timeGapWarningConfirmed) {
       toast.error(
-        "Please confirm that you understand the time gap recommendation"
+        "Please confirm that you understand the time gap recommendation",
       );
       return;
     }
@@ -155,6 +124,17 @@ export function SettingsPageClient({
           updated_at: new Date().toISOString(),
         })
         .eq("id", user.id);
+
+      await supabase
+        .from("user_settings")
+        .update({
+          default_tone_of_voice: defaultToneOfVoice,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", user.id);
+
+      // Invalidate cache so other pages get fresh data
+      router.refresh();
 
       toast.success("Settings saved");
     } catch {
@@ -232,7 +212,7 @@ export function SettingsPageClient({
       router.push("/login");
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to delete account"
+        error instanceof Error ? error.message : "Failed to delete account",
       );
     } finally {
       setIsDeleting(false);
@@ -241,10 +221,11 @@ export function SettingsPageClient({
 
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">Manage your preferences</p>
-      </div>
+      <PageTitle
+        title="Settings"
+        description="Manage your preferences"
+        infoTooltip="Configure your account settings, daily engagement goals, keywords for content discovery, and other preferences to personalize your X growth experience."
+      />
 
       <Tabs defaultValue="general" className="space-y-4">
         <TabsList>
@@ -352,33 +333,21 @@ export function SettingsPageClient({
 
           <Card>
             <CardHeader>
-              <CardTitle>Keywords</CardTitle>
-              <CardDescription>Keywords for content discovery</CardDescription>
+              <CardTitle>Default Tone of Voice</CardTitle>
+              <CardDescription>
+                Default tone used when creating new content topics
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Add keyword..."
-                  value={newKeyword}
-                  onChange={(e) => setNewKeyword(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && addKeyword()}
+              <div className="space-y-2">
+                <Label>Tone of Voice</Label>
+                <ToneOfVoicePicker
+                  onChange={setDefaultToneOfVoice}
+                  showAuthorStyle={false}
                 />
-                <Button onClick={addKeyword}>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {keywords.map((keyword) => (
-                  <Badge key={keyword.id} variant="secondary">
-                    {keyword.keyword}
-                    <button
-                      onClick={() => removeKeyword(keyword.id)}
-                      className="ml-1"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </Badge>
-                ))}
+                <p className="text-xs text-muted-foreground">
+                  This will be pre-selected when creating new topics.
+                </p>
               </div>
             </CardContent>
           </Card>

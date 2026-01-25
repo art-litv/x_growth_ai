@@ -1,0 +1,333 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Loader2, Plus, Search, Check, Users, Minus } from "lucide-react";
+import { PageTitle } from "@/components/ui/page-title";
+import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
+import Image from "next/image";
+
+interface Community {
+  id: string;
+  twitter_community_id: string;
+  name: string;
+  description: string | null;
+  member_count: number | null;
+  banner_url: string | null;
+}
+
+interface CommunitiesTabProps {
+  allCommunities: Community[];
+  followedCommunityIds: string[];
+  onFollowedIdsChange: (ids: string[]) => void;
+}
+
+function formatMemberCount(count: number): string {
+  if (count >= 1000000) {
+    return `${(count / 1000000).toFixed(1)}M+`;
+  }
+  if (count >= 1000) {
+    return `${Math.floor(count / 1000)}k+`;
+  }
+  return `${count}+`;
+}
+
+export function CommunitiesTab({
+  allCommunities,
+  followedCommunityIds,
+  onFollowedIdsChange,
+}: CommunitiesTabProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogSearchQuery, setDialogSearchQuery] = useState("");
+  const [pendingSelections, setPendingSelections] = useState<Set<string>>(
+    new Set(),
+  );
+  const [isSaving, setIsSaving] = useState(false);
+  const supabase = createClient();
+
+  const followedCommunities = allCommunities.filter((c) =>
+    followedCommunityIds.includes(c.id),
+  );
+
+  const filteredFollowed = followedCommunities.filter((c) =>
+    c.name.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
+
+  const openDialog = () => {
+    setPendingSelections(new Set(followedCommunityIds));
+    setDialogOpen(true);
+  };
+
+  const toggleSelection = (communityId: string) => {
+    const newSelections = new Set(pendingSelections);
+    if (newSelections.has(communityId)) {
+      newSelections.delete(communityId);
+    } else {
+      newSelections.add(communityId);
+    }
+    setPendingSelections(newSelections);
+  };
+
+  const saveSelections = async () => {
+    setIsSaving(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not authenticated");
+
+      // Get current followed ids
+      const currentIds = new Set(followedCommunityIds);
+      const newIds = pendingSelections;
+
+      // Find ids to add and remove
+      const toAdd = [...newIds].filter((id) => !currentIds.has(id));
+      const toRemove = [...currentIds].filter((id) => !newIds.has(id));
+
+      // Remove unfollowed communities
+      if (toRemove.length > 0) {
+        await supabase
+          .from("user_communities")
+          .delete()
+          .eq("user_id", user.id)
+          .in("community_id", toRemove);
+      }
+
+      // Add new followed communities
+      if (toAdd.length > 0) {
+        await supabase.from("user_communities").insert(
+          toAdd.map((communityId) => ({
+            user_id: user.id,
+            community_id: communityId,
+          })),
+        );
+      }
+
+      onFollowedIdsChange([...newIds]);
+      setDialogOpen(false);
+      toast.success(`Following ${newIds.size} communities`);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to update communities");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const unfollowCommunity = async (communityId: string) => {
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not authenticated");
+
+      await supabase
+        .from("user_communities")
+        .delete()
+        .eq("user_id", user.id)
+        .eq("community_id", communityId);
+
+      onFollowedIdsChange(
+        followedCommunityIds.filter((id) => id !== communityId),
+      );
+      toast.success("Community unfollowed");
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to unfollow community");
+    }
+  };
+
+  const newSelectionsCount = [...pendingSelections].filter(
+    (id) => !followedCommunityIds.includes(id),
+  ).length;
+
+  const unfollowedCommunities = allCommunities.filter(
+    (c) => !followedCommunityIds.includes(c.id),
+  );
+
+  const dialogCommunities = unfollowedCommunities.filter((c) =>
+    c.name.toLowerCase().includes(dialogSearchQuery.toLowerCase()),
+  );
+
+  return (
+    <>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <PageTitle
+            title="Communities"
+            description="Twitter communities you follow for content inspiration"
+            infoTooltip="Follow communities to discover relevant content and authors in your niche."
+          />
+          <Button onClick={openDialog}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Communities
+          </Button>
+        </div>
+
+        <div className="space-y-4">
+          {followedCommunities.length > 0 && (
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search followed communities..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          )}
+
+          {filteredFollowed.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              {followedCommunities.length === 0
+                ? "No communities followed yet. Click 'Add Communities' to get started."
+                : "No communities match your search."}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+              {filteredFollowed.map((community) => (
+                <CommunityCard
+                  key={community.id}
+                  community={community}
+                  isSelected={false}
+                  showUnfollow
+                  onUnfollow={() => unfollowCommunity(community.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-5xl max-h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Select Communities to Follow</DialogTitle>
+          </DialogHeader>
+
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search communities..."
+              value={dialogSearchQuery}
+              onChange={(e) => setDialogSearchQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              {dialogCommunities.map((community) => (
+                <CommunityCard
+                  key={community.id}
+                  community={community}
+                  isSelected={pendingSelections.has(community.id)}
+                  onClick={() => toggleSelection(community.id)}
+                />
+              ))}
+            </div>
+          </div>
+
+          <DialogFooter className="mt-4">
+            <div className="flex items-center justify-between w-full">
+              <span className="text-sm text-muted-foreground">
+                {pendingSelections.size} communities selected
+                {newSelectionsCount > 0 && ` (+${newSelectionsCount} new)`}
+              </span>
+              <Button onClick={saveSelections} disabled={isSaving}>
+                {isSaving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                Follow {pendingSelections.size} Communities
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function CommunityCard({
+  community,
+  isSelected,
+  onClick,
+  showUnfollow,
+  onUnfollow,
+}: {
+  community: Community;
+  isSelected: boolean;
+  onClick?: () => void;
+  showUnfollow?: boolean;
+  onUnfollow?: () => void;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => e.key === "Enter" && onClick() : undefined}
+      className={cn(
+        "relative flex flex-col rounded-xl border overflow-hidden transition-all text-left w-full",
+        onClick && "cursor-pointer",
+        isSelected
+          ? "border-primary ring-2 ring-primary/20"
+          : "border-border hover:border-primary/50",
+      )}
+    >
+      <div className="relative h-16 w-full bg-muted">
+        {community.banner_url ? (
+          <Image
+            src={community.banner_url}
+            alt=""
+            fill
+            className="object-cover"
+            unoptimized
+          />
+        ) : (
+          <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-primary/20 to-primary/5">
+            <Users className="h-6 w-6 text-muted-foreground/50" />
+          </div>
+        )}
+        {isSelected && (
+          <div className="absolute top-2 right-2 h-5 w-5 bg-primary rounded-full flex items-center justify-center">
+            <Check className="h-3 w-3 text-primary-foreground" />
+          </div>
+        )}
+        {showUnfollow && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onUnfollow?.();
+            }}
+            className="absolute top-2 right-2 h-5 w-5 bg-muted-foreground/80 rounded-full flex items-center justify-center hover:bg-muted-foreground transition-colors"
+          >
+            <Minus className="h-3 w-3 text-background" />
+          </button>
+        )}
+      </div>
+
+      <div className="p-2 space-y-1">
+        <h4 className="font-medium text-sm line-clamp-1">{community.name}</h4>
+        {community.description && (
+          <p className="text-xs text-muted-foreground line-clamp-2">
+            {community.description}
+          </p>
+        )}
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Users className="h-3 w-3" />
+          <span>{formatMemberCount(community.member_count || 0)} members</span>
+        </div>
+      </div>
+    </div>
+  );
+}

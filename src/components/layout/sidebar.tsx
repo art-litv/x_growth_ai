@@ -13,15 +13,57 @@ import {
   Tag,
   Menu,
   X,
+  ChevronDown,
+  Users,
+  UserPlus,
+  Layers,
+  Hash,
+  BookSearch,
+  CheckCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-const navigation = [
+type NavChild = {
+  name: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
+
+type NavItem =
+  | {
+      name: string;
+      href: string;
+      icon: React.ComponentType<{ className?: string }>;
+      children?: never;
+    }
+  | {
+      name: string;
+      icon: React.ComponentType<{ className?: string }>;
+      children: NavChild[];
+      href?: never;
+    };
+
+const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Content posting", href: "/categories", icon: Tag },
+  { name: "Published posts", href: "/published", icon: CheckCircle },
+  {
+    name: "Content Sources",
+    icon: BookSearch,
+    children: [
+      {
+        name: "Communities",
+        href: "/content-sources/communities",
+        icon: Users,
+      },
+      { name: "Authors", href: "/content-sources/authors", icon: UserPlus },
+      { name: "Topics", href: "/content-sources/topics", icon: Layers },
+      { name: "Keywords", href: "/content-sources/keywords", icon: Hash },
+    ],
+  },
   { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -31,6 +73,9 @@ export function Sidebar() {
   const router = useRouter();
   const supabase = createClient();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([
+    "Content Sources",
+  ]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -38,6 +83,137 @@ export function Sidebar() {
   };
 
   const closeMobile = () => setMobileOpen(false);
+
+  const toggleGroup = (groupName: string) => {
+    setExpandedGroups((prev) =>
+      prev.includes(groupName)
+        ? prev.filter((g) => g !== groupName)
+        : [...prev, groupName],
+    );
+  };
+
+  const isGroupActive = (children: (typeof navigation)[2]["children"]) => {
+    return children?.some(
+      (child) =>
+        pathname === child.href || pathname.startsWith(child.href + "/"),
+    );
+  };
+
+  const renderNavItem = (
+    item: (typeof navigation)[number],
+    isMobile: boolean = false,
+  ) => {
+    if ("children" in item && item.children) {
+      const isExpanded = expandedGroups.includes(item.name);
+      const isActive = isGroupActive(item.children);
+
+      return (
+        <div key={item.name}>
+          <button
+            onClick={() => toggleGroup(item.name)}
+            className={cn(
+              "w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+              isActive
+                ? "text-primary"
+                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            )}
+          >
+            <span className="flex items-center gap-3">
+              <item.icon className="h-5 w-5" />
+              {item.name}
+            </span>
+            <ChevronDown
+              className={cn(
+                "h-4 w-4 transition-transform",
+                isExpanded && "rotate-180",
+              )}
+            />
+          </button>
+          {isExpanded && (
+            <div className="ml-4 mt-1 space-y-1">
+              {item.children.map((child) => {
+                const isChildActive =
+                  pathname === child.href ||
+                  pathname.startsWith(child.href + "/");
+                return (
+                  <Link
+                    key={child.name}
+                    href={child.href}
+                    onClick={isMobile ? closeMobile : undefined}
+                    className={cn(
+                      "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                      isChildActive
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                    )}
+                  >
+                    <child.icon className="h-4 w-4" />
+                    {child.name}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const isActive = pathname === item.href;
+    return (
+      <Link
+        key={item.name}
+        href={item.href!}
+        onClick={isMobile ? closeMobile : undefined}
+        className={cn(
+          "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+          isActive
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+        )}
+      >
+        <item.icon className="h-5 w-5" />
+        {item.name}
+      </Link>
+    );
+  };
+
+  const renderMobileNavItem = (item: (typeof navigation)[number]) => {
+    if ("children" in item && item.children) {
+      const isActive = isGroupActive(item.children);
+      return (
+        <Link
+          key={item.name}
+          href={item.children[0].href}
+          className={cn(
+            "flex items-center justify-center p-3 rounded-lg transition-colors",
+            isActive
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+          )}
+          title={item.name}
+        >
+          <item.icon className="h-5 w-5" />
+        </Link>
+      );
+    }
+
+    const isActive = pathname === item.href;
+    return (
+      <Link
+        key={item.name}
+        href={item.href!}
+        className={cn(
+          "flex items-center justify-center p-3 rounded-lg transition-colors",
+          isActive
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+        )}
+        title={item.name}
+      >
+        <item.icon className="h-5 w-5" />
+      </Link>
+    );
+  };
 
   return (
     <>
@@ -53,24 +229,7 @@ export function Sidebar() {
           </Button>
         </div>
         <nav className="flex-1 px-2 space-y-1">
-          {navigation.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={cn(
-                  "flex items-center justify-center p-3 rounded-lg transition-colors",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                )}
-                title={item.name}
-              >
-                <item.icon className="h-5 w-5" />
-              </Link>
-            );
-          })}
+          {navigation.map((item) => renderMobileNavItem(item))}
         </nav>
         <div className="p-2 border-t space-y-1">
           <div className="flex justify-center py-2">
@@ -100,12 +259,18 @@ export function Sidebar() {
       <div
         className={cn(
           "md:hidden fixed top-0 left-0 h-full w-64 bg-card border-r z-50 transform transition-transform duration-200 ease-in-out",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
         <div className="px-3 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <Image src="/logo.svg" alt="XGrowth" width={48} height={48} />
+            <Image
+              src="/logo.svg"
+              alt="XGrowth"
+              width={48}
+              height={48}
+              priority
+            />
             <h1 className="text-xl font-bold text-primary">XGrowth</h1>
           </div>
           <Button variant="ghost" size="icon" onClick={closeMobile}>
@@ -116,25 +281,7 @@ export function Sidebar() {
           <StreakStatus />
         </div>
         <nav className="flex-1 px-3 space-y-1">
-          {navigation.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                onClick={closeMobile}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                )}
-              >
-                <item.icon className="h-5 w-5" />
-                {item.name}
-              </Link>
-            );
-          })}
+          {navigation.map((item) => renderNavItem(item, true))}
         </nav>
         <div className="absolute bottom-0 left-0 right-0 p-3 border-t space-y-1 bg-card">
           <div className="flex items-center justify-between px-3 py-2">
@@ -156,30 +303,19 @@ export function Sidebar() {
       <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
         <div className="px-3 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <Image src="/logo.svg" alt="XGrowth" width={48} height={48} />
+            <Image
+              src="/logo.svg"
+              alt="XGrowth"
+              width={48}
+              height={48}
+              priority
+            />
             <h1 className="text-xl font-bold text-primary">XGrowth</h1>
           </div>
           <StreakStatus />
         </div>
         <nav className="flex-1 px-3 space-y-1">
-          {navigation.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                )}
-              >
-                <item.icon className="h-5 w-5" />
-                {item.name}
-              </Link>
-            );
-          })}
+          {navigation.map((item) => renderNavItem(item))}
         </nav>
         <div className="p-3 border-t space-y-1">
           <div className="flex items-center justify-between px-3 py-2">

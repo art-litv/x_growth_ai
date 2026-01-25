@@ -5,6 +5,8 @@ interface ScheduledPostRequest {
   categoryId: string;
   categoryName: string;
   scheduledDate: string;
+  voiceStyleId?: string;
+  postDescription?: string;
 }
 
 interface ScheduleRunMetadata {
@@ -103,6 +105,7 @@ export async function POST(request: Request) {
       scheduled_date: p.scheduledDate,
       tags: [],
       schedule_run_id: scheduleRun.id,
+      post_description: p.postDescription || null,
     }));
 
     // Use type assertion for new columns

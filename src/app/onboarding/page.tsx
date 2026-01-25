@@ -6,7 +6,6 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { TwitterSetupStep } from "@/components/onboarding/twitter-setup-step";
 import { KeywordsStep } from "@/components/onboarding/keywords-step";
-import { CategoriesStep } from "@/components/onboarding/categories-step";
 import { PreferencesStep } from "@/components/onboarding/preferences-step";
 import { CommunitiesStep } from "@/components/onboarding/communities-step";
 import { toast } from "sonner";
@@ -28,11 +27,6 @@ const STEPS = [
     id: "keywords",
     title: "Keywords",
     description: "Select keywords for your niche",
-  },
-  {
-    id: "categories",
-    title: "Content",
-    description: "Organize your content strategy",
   },
   {
     id: "preferences",
@@ -82,14 +76,31 @@ export default function OnboardingPage() {
 
     if (twitterConnected === "true") {
       toast.success("Twitter account connected!");
-      setCurrentStep(1);
-
-      router.replace("/onboarding");
+      // Load profile description from database before navigating
+      const loadProfileAndProceed = async () => {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          const { data } = await supabase
+            .from("users")
+            .select("twitter_description")
+            .eq("id", user.id)
+            .single();
+          if (data?.twitter_description) {
+            setProfileDescription(data.twitter_description);
+            localStorage.setItem(PROFILE_STORAGE_KEY, data.twitter_description);
+          }
+        }
+        setCurrentStep(1);
+        router.replace("/onboarding");
+      };
+      loadProfileAndProceed();
     } else if (twitterError) {
       toast.error(`Twitter connection failed: ${twitterError}`);
       router.replace("/onboarding");
     }
-  }, [searchParams, router]);
+  }, [searchParams, router, supabase]);
 
   const handleNext = () => {
     if (currentStep < STEPS.length - 1) {
@@ -157,8 +168,6 @@ export default function OnboardingPage() {
         );
       case "keywords":
         return <KeywordsStep onNext={handleNext} />;
-      case "categories":
-        return <CategoriesStep onNext={handleNext} />;
       case "preferences":
         return (
           <PreferencesStep onNext={handleComplete} isLoading={isLoading} />
@@ -216,7 +225,6 @@ export default function OnboardingPage() {
                   twitterProfileData?: { description: string };
                   communitiesSave?: () => Promise<void>;
                   keywordsSave?: () => Promise<void>;
-                  categoriesSave?: () => void;
                   preferencesSave?: () => Promise<void>;
                 };
 
@@ -233,9 +241,6 @@ export default function OnboardingPage() {
                     break;
                   case "keywords":
                     if (win.keywordsSave) await win.keywordsSave();
-                    break;
-                  case "categories":
-                    if (win.categoriesSave) win.categoriesSave();
                     break;
                   case "preferences":
                     if (win.preferencesSave) await win.preferencesSave();

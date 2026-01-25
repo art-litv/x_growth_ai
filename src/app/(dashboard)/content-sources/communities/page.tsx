@@ -1,0 +1,36 @@
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import { CommunitiesPage as CommunitiesPageClient } from "@/components/content-sources/communities-page";
+
+export const dynamic = "force-dynamic";
+
+export default async function CommunitiesPage() {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  // Get all twitter communities
+  const { data: allCommunities } = await supabase
+    .from("twitter_communities")
+    .select("*")
+    .order("member_count", { ascending: false });
+
+  // Get user's followed communities
+  const { data: userCommunities } = await supabase
+    .from("user_communities")
+    .select("community_id")
+    .eq("user_id", user.id);
+
+  const followedCommunityIds =
+    userCommunities?.map((uc) => uc.community_id) || [];
+
+  return (
+    <CommunitiesPageClient
+      allCommunities={allCommunities || []}
+      initialFollowedIds={followedCommunityIds}
+    />
+  );
+}

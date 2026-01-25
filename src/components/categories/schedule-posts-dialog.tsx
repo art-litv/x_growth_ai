@@ -11,27 +11,13 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import {
-  X,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  User,
-  Loader2,
-} from "lucide-react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { X, ChevronDown, ChevronUp } from "lucide-react";
+import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import {
   VOICE_STYLES,
   DEFAULT_VOICE_STYLE,
   type VoiceStyle,
 } from "@/lib/constants/voice-styles";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { format, addDays, startOfDay } from "date-fns";
 import {
@@ -63,6 +49,7 @@ interface SchedulePostsDialogProps {
   onOpenChange: (open: boolean) => void;
   categories: Category[];
   dailyPostsGoal: number;
+  defaultTone?: string;
   initialStartTime: string;
   initialTimeGap: number;
   onSchedulingPrefsChange: (startTime: string, timeGap: number) => void;
@@ -85,6 +72,7 @@ export function SchedulePostsDialog({
   onOpenChange,
   categories,
   dailyPostsGoal,
+  defaultTone = "professional",
   initialStartTime,
   initialTimeGap,
   onSchedulingPrefsChange,
@@ -98,72 +86,24 @@ export function SchedulePostsDialog({
     CategoryDistribution[]
   >([]);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(DEFAULT_VOICE_STYLE);
-  const [authorSource, setAuthorSource] = useState<"following" | "recommended">(
-    "following",
-  );
+  const defaultStyle =
+    VOICE_STYLES.find((s) => s.id === defaultTone) || DEFAULT_VOICE_STYLE;
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(defaultStyle);
   const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
-  const [followingList, setFollowingList] = useState<Author[]>([]);
-  const [recommendedAuthors, setRecommendedAuthors] = useState<Author[]>([]);
-  const [loadingAuthors, setLoadingAuthors] = useState(false);
-  const [authorDialogOpen, setAuthorDialogOpen] = useState(false);
-
-  // Fetch following list when dialog opens with following source
-  useEffect(() => {
-    if (
-      authorDialogOpen &&
-      authorSource === "following" &&
-      followingList.length === 0
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLoadingAuthors(true);
-      fetch("/api/twitter/following")
-        .then((res) => res.json())
-        .then((data) => {
-          setFollowingList(data.following || []);
-        })
-        .catch(console.error)
-        .finally(() => setLoadingAuthors(false));
-    }
-  }, [authorDialogOpen, authorSource, followingList.length]);
-
-  // Fetch recommended authors when dialog opens with recommended source
-  useEffect(() => {
-    if (
-      authorDialogOpen &&
-      authorSource === "recommended" &&
-      selectedCategories.length > 0
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLoadingAuthors(true);
-      const keywords = selectedCategories.map((c) => c.categoryName);
-      fetch("/api/twitter/popular-accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keywords }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          setRecommendedAuthors(data.accounts || []);
-        })
-        .catch(console.error)
-        .finally(() => setLoadingAuthors(false));
-    }
-  }, [authorDialogOpen, authorSource, selectedCategories]);
 
   // Update voice style when single category is selected
   useEffect(() => {
     if (selectedCategories.length === 1) {
       const selectedCat = selectedCategories[0];
       const category = categories.find((c) => c.id === selectedCat.categoryId);
-      const defaultTone = category?.default_tone_of_voice || "professional";
-      const style = VOICE_STYLES.find((s) => s.id === defaultTone);
+      const categoryTone = category?.default_tone_of_voice || defaultTone;
+      const style = VOICE_STYLES.find((s) => s.id === categoryTone);
       if (style) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setVoiceStyle(style);
       }
     }
-  }, [selectedCategories, categories]);
+  }, [selectedCategories, categories, defaultTone]);
 
   // Use global preferences directly - they're already synced via localStorage
   const handleStartTimeChange = (value: string) => {
@@ -331,6 +271,18 @@ export function SchedulePostsDialog({
     });
   };
 
+  const handleOpenChange = (newOpen: boolean) => {
+    if (newOpen) {
+      // Reset to user's default tone when opening
+      const style =
+        VOICE_STYLES.find((s) => s.id === defaultTone) || DEFAULT_VOICE_STYLE;
+      setVoiceStyle(style);
+      setSelectedCategories([]);
+      setSelectedAuthor(null);
+    }
+    onOpenChange(newOpen);
+  };
+
   const getDateRangeDescription = () => {
     if (dateRange === "date") {
       return `Generate ${totalPosts} post${totalPosts > 1 ? "s" : ""} for ${format(new Date(specificDate), "MMM d, yyyy")}`;
@@ -349,7 +301,7 @@ export function SchedulePostsDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="w-[72rem] !max-w-3xl">
         <DialogHeader>
           <DialogTitle>Schedule posts</DialogTitle>
@@ -458,192 +410,22 @@ export function SchedulePostsDialog({
           {selectedCategories.length === 1 && (
             <div className="space-y-2">
               <Label>Style of Voice</Label>
-              <div className="flex gap-2">
-                <Select
-                  value={voiceStyle.id}
-                  onValueChange={(id) => {
-                    const style = VOICE_STYLES.find((s) => s.id === id);
-                    if (style) {
-                      setVoiceStyle(style);
-                      if (!style.isAuthorStyle) {
-                        setSelectedAuthor(null);
-                      }
+              <ToneOfVoicePicker
+                onChange={(id) => {
+                  const style = VOICE_STYLES.find((s) => s.id === id);
+                  if (style) {
+                    setVoiceStyle(style);
+                    if (!style.isAuthorStyle) {
+                      setSelectedAuthor(null);
                     }
-                  }}
-                >
-                  <SelectTrigger
-                    className={voiceStyle.isAuthorStyle ? "flex-1" : "w-full"}
-                  >
-                    <SelectValue placeholder="Select voice style" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {VOICE_STYLES.map((style) => (
-                      <SelectItem
-                        key={style.id}
-                        value={style.id}
-                        className={cn(style.isAuthorStyle && "font-semibold")}
-                      >
-                        <div className="flex items-center gap-2">
-                          {style.isAuthorStyle && (
-                            <Sparkles className="h-3 w-3 text-amber-500" />
-                          )}
-                          <span>{style.name}</span>
-                          {style.isDefault && (
-                            <span className="text-xs text-muted-foreground">
-                              (default)
-                            </span>
-                          )}
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                {/* Author Select (only visible for Author Style) */}
-                {voiceStyle.isAuthorStyle && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={cn(
-                      "min-w-[180px] justify-start gap-2",
-                      selectedAuthor && "border-amber-500",
-                    )}
-                    onClick={() => setAuthorDialogOpen(true)}
-                  >
-                    {selectedAuthor ? (
-                      <>
-                        <User className="h-4 w-4" />
-                        <span className="truncate">
-                          @{selectedAuthor.username}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4 text-amber-500" />
-                        <span>Select Author</span>
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {voiceStyle.description}
-              </p>
+                  }
+                }}
+                selectedAuthor={selectedAuthor}
+                onAuthorChange={setSelectedAuthor}
+                showAuthorStyle={true}
+              />
             </div>
           )}
-
-          {/* Author Selection Dialog */}
-          <Dialog open={authorDialogOpen} onOpenChange={setAuthorDialogOpen}>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-amber-500" />
-                  Select Author to Copy Style
-                </DialogTitle>
-              </DialogHeader>
-
-              <div className="space-y-4">
-                {/* Source Toggle */}
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant={
-                      authorSource === "following" ? "default" : "outline"
-                    }
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setAuthorSource("following")}
-                  >
-                    Your Followings
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={
-                      authorSource === "recommended" ? "default" : "outline"
-                    }
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setAuthorSource("recommended")}
-                    disabled={selectedCategories.length === 0}
-                  >
-                    Recommended
-                  </Button>
-                </div>
-                {authorSource === "recommended" &&
-                  selectedCategories.length === 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      Select categories first to get recommendations
-                    </p>
-                  )}
-
-                {/* Author List */}
-                {loadingAuthors ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                  </div>
-                ) : (
-                  <div className="max-h-[300px] overflow-y-auto space-y-1">
-                    {(authorSource === "following"
-                      ? followingList
-                      : recommendedAuthors
-                    ).map((author) => (
-                      <button
-                        key={author.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedAuthor(author);
-                          setAuthorDialogOpen(false);
-                        }}
-                        className={cn(
-                          "w-full flex items-center gap-3 p-3 rounded-md text-left transition-colors",
-                          selectedAuthor?.id === author.id
-                            ? "bg-primary text-primary-foreground"
-                            : "hover:bg-muted",
-                        )}
-                      >
-                        {author.avatar ? (
-                          <img
-                            src={author.avatar}
-                            alt={author.name}
-                            className="w-10 h-10 rounded-full"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
-                            <User className="h-5 w-5" />
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">
-                            {author.name}
-                          </p>
-                          <p
-                            className={cn(
-                              "text-xs truncate",
-                              selectedAuthor?.id === author.id
-                                ? "text-primary-foreground/70"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            @{author.username}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                    {(authorSource === "following"
-                      ? followingList
-                      : recommendedAuthors
-                    ).length === 0 && (
-                      <p className="text-sm text-muted-foreground text-center py-8">
-                        {authorSource === "following"
-                          ? "No accounts found in your following list"
-                          : "No recommended authors found"}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            </DialogContent>
-          </Dialog>
 
           {/* Advanced Settings */}
           <div className="space-y-3">

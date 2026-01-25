@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, AlertCircle } from "lucide-react";
+import { PageTitle } from "@/components/ui/page-title";
 
 interface QueuedPost {
   id: string;
@@ -81,7 +82,7 @@ export function RepliesPageClient({
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [canGoBack, setCanGoBack] = useState(false);
   const [lastRemovedPost, setLastRemovedPost] = useState<QueuedPost | null>(
-    null
+    null,
   );
   const [isSkippingAll, setIsSkippingAll] = useState(false);
   const [skipAllDialogOpen, setSkipAllDialogOpen] = useState(false);
@@ -152,7 +153,7 @@ export function RepliesPageClient({
           setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
         }
         toast.success(
-          `${pendingReaction === "like" ? "Like" : "Dislike"} confirmed!`
+          `${pendingReaction === "like" ? "Like" : "Dislike"} confirmed!`,
         );
         moveToNext();
       } catch (error) {
@@ -341,7 +342,7 @@ export function RepliesPageClient({
 
       // Get current hour in user's timezone
       const userTime = new Date(
-        now.toLocaleString("en-US", { timeZone: userTimezone })
+        now.toLocaleString("en-US", { timeZone: userTimezone }),
       );
       const currentHour = userTime.getHours();
 
@@ -360,7 +361,7 @@ export function RepliesPageClient({
         const msUntilNext = nextHour.getTime() - userTime.getTime();
         const minutesLeft = Math.ceil(msUntilNext / 60000);
         setTimeUntilNextFetch(
-          `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`
+          `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`,
         );
         setNextActiveTime("");
       } else {
@@ -385,7 +386,7 @@ export function RepliesPageClient({
           setNextActiveTime(`${hoursLeft}h ${minutesLeft}m`);
         } else {
           setNextActiveTime(
-            `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`
+            `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`,
           );
         }
         setTimeUntilNextFetch("");
@@ -424,10 +425,11 @@ export function RepliesPageClient({
       <div className="p-6">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-2xl font-bold">Post Replies</h1>
-            <p className="text-muted-foreground">
-              Engage with posts in your feed
-            </p>
+            <PageTitle
+              title="Post Replies"
+              description="Engage with posts in your feed"
+              infoTooltip="Browse posts from your feed and keywords, like or skip them, and generate AI-powered reply suggestions to boost engagement."
+            />
           </div>
         </div>
         <Card>
@@ -477,10 +479,11 @@ export function RepliesPageClient({
   return (
     <div className="p-4 md:p-6">
       <div className="mb-12">
-        <h1 className="text-2xl font-bold">Post Replies</h1>
-        <p className="text-muted-foreground">
-          Engage with posts from your feed and keywords
-        </p>
+        <PageTitle
+          title="Post Replies"
+          description="Engage with posts from your feed and keywords"
+          infoTooltip="Browse posts from your feed and keywords, like or skip them, and generate AI-powered reply suggestions to boost engagement."
+        />
       </div>
 
       <div className="max-w-2xl mx-auto">
@@ -549,7 +552,7 @@ export function RepliesPageClient({
                       new Date(currentPost.twitter_created_at),
                       {
                         addSuffix: true,
-                      }
+                      },
                     )}
                   </span>
                 )}
@@ -568,7 +571,7 @@ export function RepliesPageClient({
                     </span>
                   ) : (
                     part
-                  )
+                  ),
                 )}
             </p>
 

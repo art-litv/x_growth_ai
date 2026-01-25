@@ -17,26 +17,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import {
-  Loader2,
   X,
   Layers,
   CalendarPlus,
   Trash2,
   CalendarX2,
   History,
-  Search,
-  ChevronsUpDown,
-  Check,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -55,9 +42,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { createClient } from "@/lib/supabase/client";
-import { CategoriesDrawer } from "./categories-drawer";
 import { SchedulePostsDialog } from "./schedule-posts-dialog";
-import { VOICE_STYLES, type VoiceStyle } from "@/lib/constants/voice-styles";
+import { type VoiceStyle } from "@/lib/constants/voice-styles";
 import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
 import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
@@ -139,106 +125,10 @@ interface CategoriesPageClientProps {
   initialCategories: Category[];
   globalKeywords: Keyword[];
   dailyPostsGoal?: number;
+  defaultToneOfVoice?: string;
   initialScheduledPosts?: ScheduledPost[];
   schedulingStartTime: string;
   schedulingTimeGap: number;
-}
-
-// Tags MultiSelect Component with search
-function TagsMultiSelect({
-  keywords,
-  selectedIds,
-  onToggle,
-}: {
-  keywords: Keyword[];
-  selectedIds: string[];
-  onToggle: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const filteredKeywords = keywords.filter((k) =>
-    k.keyword.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
-
-  const selectedKeywords = keywords.filter((k) => selectedIds.includes(k.id));
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="flex min-h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          <div className="flex flex-wrap gap-1 flex-1">
-            {selectedKeywords.length === 0 ? (
-              <span className="text-muted-foreground">Select tags...</span>
-            ) : (
-              selectedKeywords.map((keyword) => (
-                <Badge
-                  key={keyword.id}
-                  variant="secondary"
-                  className="text-xs"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggle(keyword.id);
-                  }}
-                >
-                  {keyword.keyword}
-                  <X className="h-3 w-3 ml-1 cursor-pointer" />
-                </Badge>
-              ))
-            )}
-          </div>
-          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50 ml-2" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[300px] p-0" align="start">
-        <div className="p-2 border-b">
-          <div className="flex items-center gap-2 px-2">
-            <Search className="h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search tags..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-            />
-          </div>
-        </div>
-        <div className="max-h-48 overflow-y-auto p-1">
-          {filteredKeywords.length === 0 ? (
-            <p className="text-sm text-muted-foreground p-2 text-center">
-              No tags found
-            </p>
-          ) : (
-            filteredKeywords.map((keyword) => {
-              const isSelected = selectedIds.includes(keyword.id);
-              return (
-                <button
-                  key={keyword.id}
-                  type="button"
-                  onClick={() => onToggle(keyword.id)}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent cursor-pointer"
-                >
-                  <div
-                    className={`flex h-4 w-4 items-center justify-center rounded-sm border ${
-                      isSelected
-                        ? "bg-primary border-primary text-primary-foreground"
-                        : "border-input"
-                    }`}
-                  >
-                    {isSelected && <Check className="h-3 w-3" />}
-                  </div>
-                  {keyword.keyword}
-                </button>
-              );
-            })
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 // List View Component
@@ -638,21 +528,14 @@ export function CategoriesPageClient({
   initialCategories,
   globalKeywords,
   dailyPostsGoal = 2,
+  defaultToneOfVoice = "professional",
   initialScheduledPosts = [],
   schedulingStartTime: initialStartTime,
   schedulingTimeGap: initialTimeGap,
 }: CategoriesPageClientProps) {
   const { resolvedTheme } = useTheme();
   const isDarkMode = resolvedTheme === "dark";
-  const [categories, setCategories] = useState(initialCategories);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(
-    null,
-  );
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [categories] = useState(initialCategories);
   const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
   const [singlePostDialogOpen, setSinglePostDialogOpen] = useState(false);
@@ -726,31 +609,6 @@ export function CategoriesPageClient({
   const calendarRef = useRef<HTMLDivElement>(null);
   const postRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  // Form state
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [color, setColor] = useState("");
-  const [defaultToneOfVoice, setDefaultToneOfVoice] = useState<string | null>(
-    null,
-  );
-  const [selectedKeywordIds, setSelectedKeywordIds] = useState<string[]>([]);
-
-  const PRESET_COLORS = [
-    "#ef4444",
-    "#f97316",
-    "#eab308",
-    "#22c55e",
-    "#14b8a6",
-    "#3b82f6",
-    "#8b5cf6",
-    "#ec4899",
-    "#6b7280",
-    "#78716c",
-  ];
-
-  const getRandomColor = () =>
-    PRESET_COLORS[Math.floor(Math.random() * PRESET_COLORS.length)];
-
   const supabase = createClient();
 
   // Subscribe to Supabase Realtime for live post updates
@@ -795,201 +653,6 @@ export function CategoriesPageClient({
       supabase.removeChannel(channel);
     };
   }, [supabase]);
-
-  const resetForm = () => {
-    setName("");
-    setDescription("");
-    setColor(getRandomColor());
-    setDefaultToneOfVoice("professional");
-    setSelectedKeywordIds([]);
-    setEditingCategory(null);
-  };
-
-  const openCreateDialog = () => {
-    resetForm();
-    setDialogOpen(true);
-  };
-
-  const openEditDialog = (category: Category) => {
-    setEditingCategory(category);
-    setName(category.name);
-    setDescription(category.description || "");
-    setColor(category.color || getRandomColor());
-    setDefaultToneOfVoice(category.default_tone_of_voice);
-    setSelectedKeywordIds(
-      category.category_keywords
-        .filter((ck) => ck.keyword)
-        .map((ck) => ck.keyword!.id),
-    );
-    setDialogOpen(true);
-  };
-
-  const toggleKeyword = (keywordId: string) => {
-    setSelectedKeywordIds((prev) =>
-      prev.includes(keywordId)
-        ? prev.filter((id) => id !== keywordId)
-        : [...prev, keywordId],
-    );
-  };
-
-  const handleSubmit = async () => {
-    if (!name.trim()) {
-      toast.error("Name is required");
-      return;
-    }
-
-    setIsCreating(true);
-    try {
-      if (editingCategory) {
-        // Update existing category
-        const { error: updateError } = await supabase
-          .from("categories")
-          .update({
-            name: name.trim(),
-            description: description.trim() || null,
-            color,
-            default_tone_of_voice: defaultToneOfVoice,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", editingCategory.id);
-
-        if (updateError) throw updateError;
-
-        // Update keywords: remove old ones, add new ones
-        const existingKeywordIds = editingCategory.category_keywords
-          .filter((ck) => ck.keyword)
-          .map((ck) => ck.keyword!.id);
-
-        const toRemove = existingKeywordIds.filter(
-          (id) => !selectedKeywordIds.includes(id),
-        );
-        const toAdd = selectedKeywordIds.filter(
-          (id) => !existingKeywordIds.includes(id),
-        );
-
-        // Remove keywords
-        for (const keywordId of toRemove) {
-          await supabase
-            .from("category_keywords")
-            .delete()
-            .eq("category_id", editingCategory.id)
-            .eq("keyword_id", keywordId);
-        }
-
-        // Add keywords
-        for (const keywordId of toAdd) {
-          await supabase
-            .from("category_keywords")
-            .insert({ category_id: editingCategory.id, keyword_id: keywordId });
-        }
-
-        // Update local state
-        setCategories((prev) =>
-          prev.map((c) =>
-            c.id === editingCategory.id
-              ? {
-                  ...c,
-                  name: name.trim(),
-                  description: description.trim() || null,
-                  color,
-                  default_tone_of_voice: defaultToneOfVoice,
-                  category_keywords: selectedKeywordIds.map((id) => ({
-                    id: `temp-${id}`,
-                    keyword: globalKeywords.find((k) => k.id === id) || null,
-                  })),
-                }
-              : c,
-          ),
-        );
-
-        toast.success("Category updated");
-      } else {
-        // Create new category
-        const {
-          data: { user: authUser },
-        } = await supabase.auth.getUser();
-        if (!authUser) {
-          toast.error("Not authenticated");
-          return;
-        }
-
-        const { data: newCategory, error: createError } = await supabase
-          .from("categories")
-          .insert({
-            name: name.trim(),
-            description: description.trim() || null,
-            color,
-            default_tone_of_voice: defaultToneOfVoice,
-            user_id: authUser.id,
-          })
-          .select()
-          .single();
-
-        if (createError) throw createError;
-
-        // Add keywords to category
-        for (const keywordId of selectedKeywordIds) {
-          await supabase
-            .from("category_keywords")
-            .insert({ category_id: newCategory.id, keyword_id: keywordId });
-        }
-
-        // Update local state
-        setCategories((prev) => [
-          ...prev,
-          {
-            ...newCategory,
-            category_keywords: selectedKeywordIds.map((id) => ({
-              id: `temp-${id}`,
-              keyword: globalKeywords.find((k) => k.id === id) || null,
-            })),
-            category_followers: [],
-          },
-        ]);
-
-        toast.success("Category created");
-      }
-
-      setDialogOpen(false);
-      resetForm();
-    } catch (error) {
-      toast.error(
-        editingCategory
-          ? "Failed to update category"
-          : "Failed to create category",
-      );
-      console.error(error);
-    } finally {
-      setIsCreating(false);
-    }
-  };
-
-  const openDeleteDialog = (category: Category) => {
-    setCategoryToDelete(category);
-    setDeleteDialogOpen(true);
-  };
-
-  const confirmDelete = async () => {
-    if (!categoryToDelete) return;
-
-    try {
-      const { error } = await supabase
-        .from("categories")
-        .delete()
-        .eq("id", categoryToDelete.id);
-
-      if (error) throw error;
-
-      setCategories((prev) => prev.filter((c) => c.id !== categoryToDelete.id));
-      toast.success("Category deleted");
-    } catch (error) {
-      toast.error("Failed to delete category");
-      console.error(error);
-    } finally {
-      setDeleteDialogOpen(false);
-      setCategoryToDelete(null);
-    }
-  };
 
   const handleSchedulePosts = async (params: {
     dateRange: "date" | "week" | "month";
@@ -1303,6 +966,7 @@ export function CategoriesPageClient({
     categoryName: string;
     categoryColor: string;
     voiceStyleId?: string;
+    postDescription?: string;
   }) => {
     // Check if this is from week view (has specific hour set) vs monthly view (midnight)
     const isWeekViewClick =
@@ -1428,6 +1092,7 @@ export function CategoriesPageClient({
               categoryName: params.categoryName,
               scheduledDate: scheduledDateTime.toISOString(),
               voiceStyleId: params.voiceStyleId,
+              postDescription: params.postDescription,
             },
           ],
           scheduleRunMetadata: {
@@ -1937,8 +1602,39 @@ export function CategoriesPageClient({
     }
   };
 
+  const showEmptyState = categories.length === 0;
+
   return (
-    <div className="p-6 h-full flex flex-col">
+    <div className="p-6 h-full flex flex-col relative">
+      {/* Empty state overlay */}
+      {showEmptyState && (
+        <>
+          <div className="absolute inset-0 rounded-sm bg-background/70 z-10" />
+          <div className="absolute inset-0 z-20 flex items-center justify-center">
+            <div className="text-center max-w-lg space-y-6 p-10 bg-background border rounded-xl">
+              <div className="mx-auto w-16 h-16 rounded-full bg-muted flex items-center justify-center">
+                <Layers className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-2xl font-bold">
+                  Create your first content topic
+                </h2>
+                <p className="text-muted-foreground">
+                  Topics help organize your content by theme. Create a topic to
+                  start scheduling posts.
+                </p>
+              </div>
+              <Button size="lg" asChild>
+                <a href="/content-sources">
+                  <CalendarPlus className="h-4 w-4 mr-2" />
+                  Go to Content Sources
+                </a>
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Calendar */}
       <div className="flex-1 min-h-0 flex flex-col">
         <CalendarProvider className="h-full flex-1" startDay={1}>
@@ -1975,10 +1671,6 @@ export function CategoriesPageClient({
                 <History className="h-4 w-4 mr-2" />
                 History
               </Button>
-              <Button variant="outline" onClick={() => setDrawerOpen(true)}>
-                <Layers className="h-4 w-4 mr-2" />
-                Topics
-              </Button>
               <Button onClick={() => setScheduleDialogOpen(true)}>
                 <CalendarPlus className="h-4 w-4 mr-2" />
                 Schedule Posts
@@ -2010,167 +1702,14 @@ export function CategoriesPageClient({
         </CalendarProvider>
       </div>
 
-      {/* Categories Drawer */}
-      <CategoriesDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        categories={categories}
-        onCategoryClick={(category) => {
-          openEditDialog(category);
-          setDrawerOpen(false);
-        }}
-        onAddCategory={() => {
-          openCreateDialog();
-          setDrawerOpen(false);
-        }}
-        onDeleteCategory={(category) => {
-          openDeleteDialog(category);
-        }}
-      />
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editingCategory ? "Edit Topic" : "Create Topic"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., AI & Machine Learning"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what this topic is about. This will be used in AI prompts for post generation."
-                rows={3}
-                className="max-h-[4.5rem] overflow-y-auto resize-none"
-              />
-              <p className="text-xs text-muted-foreground">
-                This description will be included in AI prompts when generating
-                posts.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Default Tone of Voice</Label>
-              <Select
-                value={defaultToneOfVoice || ""}
-                onValueChange={(value) => setDefaultToneOfVoice(value || null)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select default tone..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {VOICE_STYLES.filter((s) => !s.isAuthorStyle).map((style) => (
-                    <SelectItem key={style.id} value={style.id}>
-                      {style.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Default tone used when generating posts for this topic.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Color</Label>
-              <div className="flex gap-2">
-                {PRESET_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                      color === c
-                        ? "border-foreground scale-110"
-                        : "border-transparent"
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Tags</Label>
-              {globalKeywords.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No tags available. Add tags in Settings first.
-                </p>
-              ) : (
-                <TagsMultiSelect
-                  keywords={globalKeywords}
-                  selectedIds={selectedKeywordIds}
-                  onToggle={toggleKeyword}
-                />
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-4">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setDialogOpen(false);
-                  resetForm();
-                }}
-              >
-                Cancel
-              </Button>
-              <Button onClick={handleSubmit} disabled={isCreating}>
-                {isCreating && (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                )}
-                {editingCategory ? "Save" : "Create topic"}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Category</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Are you sure you want to delete &quot;{categoryToDelete?.name}
-            &quot;? This action cannot be undone.
-          </p>
-          <div className="flex justify-end gap-2 pt-4">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setDeleteDialogOpen(false);
-                setCategoryToDelete(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={confirmDelete}>
-              Delete
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {/* Schedule Posts Dialog */}
       <SchedulePostsDialog
+        key={`schedule-posts-${defaultToneOfVoice}`}
         open={scheduleDialogOpen}
         onOpenChange={setScheduleDialogOpen}
         categories={categories}
         dailyPostsGoal={dailyPostsGoal}
+        defaultTone={defaultToneOfVoice}
         initialStartTime={schedulingStartTime}
         initialTimeGap={schedulingTimeGap}
         onSchedulingPrefsChange={updateSchedulingPrefs}
@@ -2179,10 +1718,12 @@ export function CategoriesPageClient({
 
       {/* Schedule Single Post Dialog */}
       <ScheduleSinglePostDialog
+        key={`single-post-${defaultToneOfVoice}`}
         open={singlePostDialogOpen}
         onOpenChange={setSinglePostDialogOpen}
         categories={categories}
         date={singlePostDate}
+        defaultTone={defaultToneOfVoice}
         onSchedule={handleScheduleSinglePost}
       />
 

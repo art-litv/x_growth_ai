@@ -72,12 +72,15 @@ export async function GET() {
         name: string;
         profilePicture: string;
         description: string;
+        followersCount?: number;
+        followers?: number;
       }) => ({
         id: user.id,
         username: user.userName,
         name: user.name,
         avatar: user.profilePicture,
         description: user.description,
+        followersCount: user.followersCount || user.followers || 0,
       }),
     );
 

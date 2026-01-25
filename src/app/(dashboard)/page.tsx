@@ -10,6 +10,7 @@ import { DailyChecklist } from "@/components/dashboard/daily-checklist";
 import { TopTags } from "@/components/dashboard/top-tags";
 import { TestEmailButton } from "@/components/dashboard/test-email-button";
 import { ThumbsUp, ThumbsDown, MessageSquare, Send } from "lucide-react";
+import { PageTitle } from "@/components/ui/page-title";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
@@ -33,10 +34,11 @@ export default async function DashboardPage() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">Your X growth overview</p>
-        </div>
+        <PageTitle
+          title="Dashboard"
+          description="Your X growth overview"
+          infoTooltip="Track your daily engagement goals, view your activity statistics, and monitor your top performing tags. This is your central hub for X growth metrics."
+        />
       </div>
 
       <div>

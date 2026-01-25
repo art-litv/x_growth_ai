@@ -10,18 +10,12 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { COLORS } from "./multi-range-slider";
-import { VOICE_STYLES } from "@/lib/constants/voice-styles";
+import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 
 interface Category {
   id: string;
@@ -36,12 +30,14 @@ interface ScheduleSinglePostDialogProps {
   onOpenChange: (open: boolean) => void;
   categories: Category[];
   date: Date;
+  defaultTone?: string;
   onSchedule: (params: {
     date: Date;
     categoryId: string;
     categoryName: string;
     categoryColor: string;
     voiceStyleId?: string;
+    postDescription?: string;
   }) => Promise<void>;
 }
 
@@ -50,22 +46,22 @@ export function ScheduleSinglePostDialog({
   onOpenChange,
   categories,
   date,
+  defaultTone = "professional",
   onSchedule,
 }: ScheduleSinglePostDialogProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     null,
   );
-  const [selectedVoiceStyleId, setSelectedVoiceStyleId] = useState<
-    string | null
-  >(null);
+  const [selectedVoiceStyleId, setSelectedVoiceStyleId] =
+    useState<string>(defaultTone);
+  const [postDescription, setPostDescription] = useState("");
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
 
   const handleCategorySelect = (categoryId: string) => {
     setSelectedCategoryId(categoryId);
     const category = categories.find((c) => c.id === categoryId);
-    // Use category's default tone, or fall back to "professional"
-    setSelectedVoiceStyleId(category?.default_tone_of_voice || "professional");
+    setSelectedVoiceStyleId(category?.default_tone_of_voice || defaultTone);
   };
 
   const handleSubmit = () => {
@@ -80,11 +76,13 @@ export function ScheduleSinglePostDialog({
       categoryName: selectedCategory.name,
       categoryColor: selectedCategory.color || COLORS[0],
       voiceStyleId: selectedVoiceStyleId || undefined,
+      postDescription: postDescription.trim() || undefined,
     };
 
     onOpenChange(false);
     setSelectedCategoryId(null);
-    setSelectedVoiceStyleId(null);
+    setSelectedVoiceStyleId(defaultTone);
+    setPostDescription("");
 
     onSchedule(params).catch((error) => {
       console.error(error);
@@ -93,11 +91,13 @@ export function ScheduleSinglePostDialog({
   };
 
   const handleOpenChange = (newOpen: boolean) => {
-    onOpenChange(newOpen);
-    if (!newOpen) {
+    if (newOpen) {
+      // Reset to defaults when opening
       setSelectedCategoryId(null);
-      setSelectedVoiceStyleId(null);
+      setSelectedVoiceStyleId(defaultTone);
+      setPostDescription("");
     }
+    onOpenChange(newOpen);
   };
 
   return (
@@ -142,27 +142,25 @@ export function ScheduleSinglePostDialog({
           {selectedCategory && (
             <div className="space-y-2">
               <Label>Tone of Voice</Label>
-              <Select
-                value={selectedVoiceStyleId || ""}
-                onValueChange={(value) =>
-                  setSelectedVoiceStyleId(value || null)
-                }
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select tone..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {VOICE_STYLES.filter((s) => !s.isAuthorStyle).map((style) => (
-                    <SelectItem key={style.id} value={style.id}>
-                      {style.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ToneOfVoicePicker
+                onChange={setSelectedVoiceStyleId}
+                showAuthorStyle={false}
+              />
+            </div>
+          )}
+
+          {/* Post Description - only shown when category is selected */}
+          {selectedCategory && (
+            <div className="space-y-2">
+              <Label>Post Description (optional)</Label>
+              <Textarea
+                value={postDescription}
+                onChange={(e) => setPostDescription(e.target.value)}
+                placeholder="Describe what this specific post should include..."
+                className="min-h-[80px] max-h-[120px] resize-none"
+              />
               <p className="text-xs text-muted-foreground">
-                {selectedCategory.default_tone_of_voice
-                  ? "Using category default. Change if needed."
-                  : "Optional: Select a tone for this post."}
+                Add specific details or topics to include in this post.
               </p>
             </div>
           )}

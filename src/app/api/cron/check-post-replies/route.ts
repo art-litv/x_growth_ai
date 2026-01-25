@@ -1,0 +1,266 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
+import { resend } from "@/lib/resend";
+import { PendingRepliesEmail } from "@/lib/email/pending-replies";
+import { render } from "@react-email/components";
+
+const TWITTER_API_BASE = "https://api.twitterapi.io";
+
+export async function GET() {
+  const supabase = createClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+
+  try {
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Twitter API key not configured" },
+        { status: 500 }
+      );
+    }
+
+    const { data: users, error: usersError } = await supabase
+      .from("users")
+      .select("id, email, twitter_username");
+
+    if (usersError) throw usersError;
+
+    let totalNewReplies = 0;
+    let emailsSent = 0;
+
+    for (const user of users || []) {
+      if (!user.email || !user.twitter_username) continue;
+
+      try {
+        const newRepliesCount = await checkRepliesForUser(
+          supabase,
+          user,
+          apiKey
+        );
+        totalNewReplies += newRepliesCount;
+
+        const { count: unansweredCount } = await supabase
+          .from("post_replies")
+          .select("*", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("is_answered", false)
+          .eq("notification_sent", false);
+
+        if (unansweredCount && unansweredCount > 0) {
+          const sent = await sendNotificationEmail(
+            supabase,
+            user,
+            unansweredCount
+          );
+          if (sent) emailsSent++;
+        }
+      } catch (e) {
+        console.error(`Failed to check replies for user ${user.id}:`, e);
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      totalNewReplies,
+      emailsSent,
+      usersProcessed: users?.length || 0,
+    });
+  } catch (error) {
+    console.error("Check post replies cron error:", error);
+    return NextResponse.json({ error: "Cron job failed" }, { status: 500 });
+  }
+}
+
+async function checkRepliesForUser(
+  supabase: ReturnType<typeof createClient<Database>>,
+  user: { id: string; twitter_username: string | null },
+  apiKey: string
+): Promise<number> {
+  const { data: publishedPosts, error: postsError } = await supabase
+    .from("generated_posts")
+    .select("id, twitter_post_id")
+    .eq("user_id", user.id)
+    .eq("status", "published")
+    .not("twitter_post_id", "is", null);
+
+  if (postsError) throw postsError;
+  if (!publishedPosts || publishedPosts.length === 0) return 0;
+
+  let newRepliesCount = 0;
+
+  for (const post of publishedPosts) {
+    if (!post.twitter_post_id) continue;
+
+    try {
+      const repliesResponse = await fetch(
+        `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${post.twitter_post_id}`,
+        {
+          headers: {
+            "X-API-Key": apiKey,
+          },
+        }
+      );
+
+      if (!repliesResponse.ok) {
+        console.error(
+          `Failed to fetch replies for post ${post.twitter_post_id}:`,
+          repliesResponse.status
+        );
+        continue;
+      }
+
+      const repliesData = await repliesResponse.json();
+      const replies = repliesData.tweets || repliesData.data || [];
+
+      const { data: existingReplies } = await supabase
+        .from("post_replies")
+        .select("twitter_reply_id")
+        .eq("post_id", post.id);
+
+      const existingReplyIds = new Set(
+        existingReplies?.map((r) => r.twitter_reply_id) || []
+      );
+
+      for (const reply of replies) {
+        const replyId = reply.id || reply.tweetId || reply.id_str;
+        if (!replyId || existingReplyIds.has(replyId)) continue;
+
+        const authorUsername =
+          reply.author?.userName ||
+          reply.user?.screen_name ||
+          reply.author?.username ||
+          "unknown";
+
+        if (
+          authorUsername.toLowerCase() === user.twitter_username?.toLowerCase()
+        ) {
+          continue;
+        }
+
+        const { error: insertError } = await supabase
+          .from("post_replies")
+          .insert({
+            post_id: post.id,
+            user_id: user.id,
+            twitter_reply_id: replyId,
+            twitter_author_id:
+              reply.author?.id || reply.user?.id_str || reply.authorId || "",
+            twitter_author_username: authorUsername,
+            twitter_author_display_name:
+              reply.author?.name ||
+              reply.user?.name ||
+              reply.author?.displayName ||
+              null,
+            twitter_author_avatar_url:
+              reply.author?.profilePicture ||
+              reply.user?.profile_image_url_https ||
+              reply.author?.avatar ||
+              null,
+            reply_content:
+              reply.text || reply.full_text || reply.content || "",
+            reply_created_at:
+              reply.createdAt || reply.created_at || new Date().toISOString(),
+            is_answered: false,
+            notification_sent: false,
+          });
+
+        if (insertError) {
+          console.error("Error inserting reply:", insertError);
+        } else {
+          newRepliesCount++;
+        }
+      }
+
+      const metricsResponse = await fetch(
+        `${TWITTER_API_BASE}/twitter/tweet?tweetId=${post.twitter_post_id}`,
+        {
+          headers: {
+            "X-API-Key": apiKey,
+          },
+        }
+      );
+
+      if (metricsResponse.ok) {
+        const metricsData = await metricsResponse.json();
+        const tweet = metricsData.tweet || metricsData.data || metricsData;
+
+        await supabase
+          .from("generated_posts")
+          .update({
+            likes_count:
+              tweet.likeCount ||
+              tweet.public_metrics?.like_count ||
+              tweet.favorite_count ||
+              null,
+            views_count:
+              tweet.viewCount ||
+              tweet.public_metrics?.impression_count ||
+              null,
+            replies_count:
+              tweet.replyCount ||
+              tweet.public_metrics?.reply_count ||
+              null,
+            last_metrics_fetch: new Date().toISOString(),
+          })
+          .eq("id", post.id);
+      }
+    } catch (e) {
+      console.error(`Error fetching replies for post ${post.id}:`, e);
+    }
+  }
+
+  return newRepliesCount;
+}
+
+async function sendNotificationEmail(
+  supabase: ReturnType<typeof createClient<Database>>,
+  user: { id: string; email: string },
+  unansweredCount: number
+): Promise<boolean> {
+  try {
+    const baseUrl =
+      process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
+
+    const emailHtml = await render(
+      PendingRepliesEmail({
+        replyCount: unansweredCount,
+        publishedUrl: `${baseUrl}/published`,
+      })
+    );
+
+    const threadId = `<xgrowth-replies-${user.id}@aisosupport.space>`;
+
+    await resend.emails.send({
+      from: "XGrowth <notifications@aisosupport.space>",
+      to: user.email,
+      subject: `You have ${unansweredCount} pending ${unansweredCount === 1 ? "reply" : "replies"} on your posts`,
+      html: emailHtml,
+      headers: {
+        "X-Entity-Ref-ID": `xgrowth-replies-${Date.now()}`,
+        "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
+        "List-Id": "<replies.xgrowth.aisosupport.space>",
+        Precedence: "bulk",
+        References: threadId,
+        "In-Reply-To": threadId,
+      },
+    });
+
+    await supabase
+      .from("post_replies")
+      .update({ notification_sent: true })
+      .eq("user_id", user.id)
+      .eq("is_answered", false)
+      .eq("notification_sent", false);
+
+    console.log(
+      `Sent pending replies notification to ${user.email} for ${unansweredCount} replies`
+    );
+    return true;
+  } catch (error) {
+    console.error(`Failed to send notification to ${user.email}:`, error);
+    return false;
+  }
+}

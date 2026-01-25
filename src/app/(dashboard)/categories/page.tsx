@@ -23,10 +23,10 @@ export default async function CategoriesPage() {
     .eq("user_id", user.id)
     .order("keyword", { ascending: true });
 
-  // Get user settings for daily posts goal
+  // Get user settings for daily posts goal and default tone
   const { data: settings } = await supabase
     .from("user_settings")
-    .select("daily_posts_goal")
+    .select("daily_posts_goal, default_tone_of_voice")
     .eq("user_id", user.id)
     .single();
 
@@ -137,6 +137,7 @@ export default async function CategoriesPage() {
       initialCategories={categories}
       globalKeywords={keywords || []}
       dailyPostsGoal={settings?.daily_posts_goal || 2}
+      defaultToneOfVoice={settings?.default_tone_of_voice || "professional"}
       initialScheduledPosts={initialScheduledPosts}
       schedulingStartTime={userData?.scheduling_start_time || "10:00"}
       schedulingTimeGap={userData?.scheduling_time_gap || 60}

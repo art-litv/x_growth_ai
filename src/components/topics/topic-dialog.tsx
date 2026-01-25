@@ -13,23 +13,24 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Loader2, X, Search, ChevronsUpDown, Check } from "lucide-react";
-import { VOICE_STYLES } from "@/lib/constants/voice-styles";
+import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 
 export interface Keyword {
   id: string;
   keyword: string;
+}
+
+interface Author {
+  id: string;
+  username: string;
+  name: string;
+  avatar?: string;
+  description?: string;
 }
 
 export interface TopicFormData {
@@ -37,6 +38,7 @@ export interface TopicFormData {
   description: string;
   color: string;
   defaultToneOfVoice: string | null;
+  authorUsername?: string | null;
   selectedKeywordIds: string[];
 }
 
@@ -45,6 +47,7 @@ export interface TopicDialogProps {
   onOpenChange: (open: boolean) => void;
   mode: "create" | "edit";
   initialData?: TopicFormData;
+  defaultTone?: string;
   keywords: Keyword[];
   isLoading?: boolean;
   onSubmit: (data: TopicFormData) => Promise<void>;
@@ -166,6 +169,7 @@ export function TopicDialog({
   onOpenChange,
   mode,
   initialData,
+  defaultTone = "professional",
   keywords,
   isLoading = false,
   onSubmit,
@@ -174,10 +178,13 @@ export function TopicDialog({
   const [description, setDescription] = useState("");
   const [color, setColor] = useState(getRandomColor());
   const [defaultToneOfVoice, setDefaultToneOfVoice] = useState<string | null>(
-    "professional",
+    defaultTone,
   );
   const [selectedKeywordIds, setSelectedKeywordIds] = useState<string[]>([]);
+  const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const wordCount = description.trim().split(/\s+/).filter(Boolean).length;
 
   useEffect(() => {
     if (open) {
@@ -187,15 +194,17 @@ export function TopicDialog({
         setColor(initialData.color);
         setDefaultToneOfVoice(initialData.defaultToneOfVoice);
         setSelectedKeywordIds(initialData.selectedKeywordIds);
+        setSelectedAuthor(null);
       } else {
         setName("");
         setDescription("");
         setColor(getRandomColor());
-        setDefaultToneOfVoice("professional");
+        setDefaultToneOfVoice(defaultTone);
         setSelectedKeywordIds([]);
+        setSelectedAuthor(null);
       }
     }
-  }, [open, mode, initialData]);
+  }, [open, mode, initialData, defaultTone]);
 
   const toggleKeyword = (keywordId: string) => {
     setSelectedKeywordIds((prev) =>
@@ -206,7 +215,7 @@ export function TopicDialog({
   };
 
   const handleSubmit = async () => {
-    if (!name.trim()) return;
+    if (!name.trim() || wordCount < 50) return;
 
     setIsSubmitting(true);
     try {
@@ -215,6 +224,7 @@ export function TopicDialog({
         description: description.trim(),
         color,
         defaultToneOfVoice,
+        authorUsername: selectedAuthor?.username || null,
         selectedKeywordIds,
       });
       onOpenChange(false);
@@ -245,41 +255,29 @@ export function TopicDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
+            <Label htmlFor="description">Description (min. 50 words)</Label>
             <Textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what this topic is about. This will be used in AI prompts for post generation."
-              rows={3}
-              className="max-h-18 overflow-y-auto resize-none"
+              placeholder="Describe what kind of content this topic will cover, the target audience, key themes, and any specific points..."
+              rows={4}
+              className="resize-none max-h-24 overflow-y-auto"
+              required
             />
             <p className="text-xs text-muted-foreground">
-              This description will be included in AI prompts when generating
-              posts.
+              {wordCount} / 50 words
             </p>
           </div>
 
           <div className="space-y-2">
-            <Label>Default Tone of Voice</Label>
-            <Select
-              value={defaultToneOfVoice || ""}
-              onValueChange={(value) => setDefaultToneOfVoice(value || null)}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select default tone..." />
-              </SelectTrigger>
-              <SelectContent>
-                {VOICE_STYLES.filter((s) => !s.isAuthorStyle).map((style) => (
-                  <SelectItem key={style.id} value={style.id}>
-                    {style.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Default tone used when generating posts for this topic.
-            </p>
+            <Label>Tone of Voice</Label>
+            <ToneOfVoicePicker
+              onChange={(id) => setDefaultToneOfVoice(id)}
+              selectedAuthor={selectedAuthor}
+              onAuthorChange={setSelectedAuthor}
+              showAuthorStyle={true}
+            />
           </div>
 
           <div className="space-y-2">
@@ -316,7 +314,10 @@ export function TopicDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSubmit} disabled={loading || !name.trim()}>
+            <Button
+              onClick={handleSubmit}
+              disabled={loading || !name.trim() || wordCount < 50}
+            >
               {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               {mode === "edit" ? "Save" : "Create topic"}
             </Button>

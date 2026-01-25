@@ -329,8 +329,7 @@ export function PostEditDialog({
               <Label>Tone of Voice</Label>
               <Input
                 value={
-                  VOICE_STYLES.find((s) => s.id === post.voiceStyleId)?.name ||
-                  "Default"
+                  VOICE_STYLES.find((s) => s.id === post.voiceStyleId)?.name
                 }
                 disabled
                 className="text-muted-foreground"

@@ -23,6 +23,7 @@ interface Community {
   banner_url: string | null;
   primary_topic?: string;
   matchScore?: number;
+  keywords?: string[];
 }
 
 function formatMemberCount(count: number): string {
@@ -35,22 +36,34 @@ function formatMemberCount(count: number): string {
   return `${count}+`;
 }
 
-// Calculate match score based on profile description keywords
+// Calculate match score based on profile hashtags and community keywords
 function calculateMatchScore(
   community: Community,
   profileDesc: string,
 ): number {
   if (!profileDesc) return 0;
-  const profileWords = profileDesc.toLowerCase().split(/\s+/);
-  const communityText =
-    `${community.name} ${community.description || ""} ${community.primary_topic || ""}`.toLowerCase();
+
+  // Extract only hashtags from profile - these are intentional tags
+  const hashtagMatches = profileDesc.toLowerCase().match(/#(\w+)/g) || [];
+  const profileTags = hashtagMatches.map((tag) => tag.replace("#", ""));
+
+  if (profileTags.length === 0) return 0;
+
+  const communityKeywords = (community.keywords || []).map((k) =>
+    k.toLowerCase(),
+  );
 
   let score = 0;
-  for (const word of profileWords) {
-    if (word.length > 3 && communityText.includes(word)) {
-      score += 1;
+
+  for (const tag of profileTags) {
+    for (const keyword of communityKeywords) {
+      // Exact match or one contains the other (for compound tags like "fullstack" matching "stack")
+      if (tag === keyword || keyword.includes(tag) || tag.includes(keyword)) {
+        score += 2;
+      }
     }
   }
+
   return score;
 }
 
@@ -67,9 +80,9 @@ export function CommunitiesStep({
   const supabase = createClient();
 
   useEffect(() => {
-    loadData();
+    loadData(profileDescription);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [profileDescription]);
 
   // Notify parent of selection changes
   useEffect(() => {
@@ -82,20 +95,38 @@ export function CommunitiesStep({
     }
   }, [selectedIds.size]);
 
-  const loadData = async () => {
+  const loadData = async (profileDesc: string) => {
     setIsLoading(true);
     try {
-      // Fetch all communities from DB
+      // Fetch all communities from DB with their keywords
       const { data: communities } = await supabase
         .from("twitter_communities")
         .select("*")
         .order("member_count", { ascending: false });
 
+      // Fetch community keywords
+      const { data: communityKeywords } = await supabase
+        .from("community_keywords")
+        .select("community_id, keyword");
+
+      // Group keywords by community_id
+      const keywordsByCommmunity: Record<string, string[]> = {};
+      (communityKeywords || []).forEach((ck) => {
+        if (!keywordsByCommmunity[ck.community_id]) {
+          keywordsByCommmunity[ck.community_id] = [];
+        }
+        keywordsByCommmunity[ck.community_id].push(ck.keyword);
+      });
+
       const validCommunities = (communities || [])
-        .map((c) => ({
-          ...c,
-          matchScore: calculateMatchScore(c as Community, profileDescription),
-        }))
+        .map((c) => {
+          const keywords = keywordsByCommmunity[c.id] || [];
+          const communityWithKeywords = { ...c, keywords } as Community;
+          return {
+            ...communityWithKeywords,
+            matchScore: calculateMatchScore(communityWithKeywords, profileDesc),
+          };
+        })
         .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
 
       setAllCommunities(validCommunities);
@@ -231,15 +262,9 @@ export function CommunitiesStep({
     return true;
   });
 
-  const CommunityCard = ({
-    community,
-    index,
-  }: {
-    community: Community;
-    index: number;
-  }) => {
+  const CommunityCard = ({ community }: { community: Community }) => {
     const isSelected = selectedIds.has(community.twitter_community_id);
-    const isBestMatch = index === 0 && (community.matchScore || 0) > 0;
+    const isBestMatch = (community.matchScore || 0) > 0;
 
     return (
       <button
@@ -269,7 +294,7 @@ export function CommunitiesStep({
           {/* Best match badge */}
           {isBestMatch && (
             <span className="absolute top-2 left-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-medium rounded-full">
-              Best Match
+              ✨ Recommended
             </span>
           )}
           {/* Category chip or Selected checkmark */}
@@ -361,11 +386,10 @@ export function CommunitiesStep({
         </button>
 
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-h-[400px] overflow-y-auto py-1">
-          {filteredCommunities.map((community, index) => (
+          {filteredCommunities.map((community) => (
             <CommunityCard
               key={community.twitter_community_id}
               community={community}
-              index={index}
             />
           ))}
         </div>

@@ -9,6 +9,8 @@ async function callGemini(
   systemPrompt: string,
   userPrompt: string,
 ) {
+  console.log(`[generate-posts] running ${model}`);
+
   return ai.models.generateContent({
     model,
     contents: `${systemPrompt}\n\n${userPrompt}`,

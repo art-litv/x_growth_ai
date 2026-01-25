@@ -24,15 +24,24 @@ export async function POST(request: Request) {
     postIds = body.postIds || [];
   } catch {}
 
+  interface PendingPost {
+    id: string;
+    user_id: string;
+    category_id: string | null;
+    scheduled_date: string;
+    schedule_run_id: string | null;
+    post_description?: string | null;
+  }
+
   try {
-    let pendingPosts;
+    let pendingPosts: PendingPost[] | null;
     if (postIds.length > 0) {
       const { data, error } = await supabase
         .from("generated_posts")
         .select("id, user_id, category_id, scheduled_date, schedule_run_id")
         .in("id", postIds);
       if (error) throw error;
-      pendingPosts = data;
+      pendingPosts = data as unknown as PendingPost[];
     } else {
       const { data, error } = await supabase
         .from("generated_posts")
@@ -41,7 +50,27 @@ export async function POST(request: Request) {
         .or("title.is.null,title.eq.")
         .limit(50);
       if (error) throw error;
-      pendingPosts = data;
+      pendingPosts = data as unknown as PendingPost[];
+    }
+
+    // Fetch post_description separately (column may not exist in types yet)
+    if (pendingPosts && pendingPosts.length > 0) {
+      const ids = pendingPosts.map((p) => p.id);
+      const { data: descData } = await supabase
+        .from("generated_posts")
+        .select("id, post_description" as unknown as string)
+        .in("id", ids);
+      if (descData) {
+        const descMap = new Map(
+          (
+            descData as unknown as { id: string; post_description?: string }[]
+          ).map((d) => [d.id, d.post_description]),
+        );
+        pendingPosts = pendingPosts.map((p) => ({
+          ...p,
+          post_description: descMap.get(p.id) || null,
+        }));
+      }
     }
 
     if (!pendingPosts || pendingPosts.length === 0) {
@@ -221,6 +250,11 @@ export async function POST(request: Request) {
         let fullPrompt = basePrompt;
         if (categoryData.description) {
           fullPrompt = `Category: ${categoryData.name}\nDescription: ${categoryData.description}\n\n${basePrompt}`;
+        }
+
+        // Add post-specific description if available
+        if (post.post_description) {
+          fullPrompt = `${fullPrompt}\n\nSPECIFIC POST INSTRUCTIONS: ${post.post_description}`;
         }
 
         // Add voice style prompt if available

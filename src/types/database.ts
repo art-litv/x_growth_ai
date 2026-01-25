@@ -99,6 +99,131 @@ export type Database = {
           },
         ];
       };
+      recommended_authors: {
+        Row: {
+          id: string;
+          twitter_user_id: string;
+          username: string;
+          name: string;
+          avatar_url: string | null;
+          description: string | null;
+          followers_count: number;
+          profile_url: string | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          twitter_user_id: string;
+          username: string;
+          name: string;
+          avatar_url?: string | null;
+          description?: string | null;
+          followers_count?: number;
+          profile_url?: string | null;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          twitter_user_id?: string;
+          username?: string;
+          name?: string;
+          avatar_url?: string | null;
+          description?: string | null;
+          followers_count?: number;
+          profile_url?: string | null;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
+      recommended_author_communities: {
+        Row: {
+          id: string;
+          author_id: string;
+          community_id: string;
+          created_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          author_id: string;
+          community_id: string;
+          created_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          author_id?: string;
+          community_id?: string;
+          created_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "recommended_author_communities_author_id_fkey";
+            columns: ["author_id"];
+            isOneToOne: false;
+            referencedRelation: "recommended_authors";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "recommended_author_communities_community_id_fkey";
+            columns: ["community_id"];
+            isOneToOne: false;
+            referencedRelation: "twitter_communities";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      user_content_authors: {
+        Row: {
+          id: string;
+          user_id: string;
+          twitter_user_id: string;
+          username: string;
+          name: string;
+          avatar_url: string | null;
+          description: string | null;
+          followers_count: number;
+          profile_url: string | null;
+          source: string;
+          created_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          twitter_user_id: string;
+          username: string;
+          name: string;
+          avatar_url?: string | null;
+          description?: string | null;
+          followers_count?: number;
+          profile_url?: string | null;
+          source?: string;
+          created_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          twitter_user_id?: string;
+          username?: string;
+          name?: string;
+          avatar_url?: string | null;
+          description?: string | null;
+          followers_count?: number;
+          profile_url?: string | null;
+          source?: string;
+          created_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_content_authors_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       categories: {
         Row: {
           color: string | null;
@@ -231,6 +356,10 @@ export type Database = {
           scheduled_date: string | null;
           category_id: string | null;
           schedule_run_id: string | null;
+          likes_count: number | null;
+          views_count: number | null;
+          replies_count: number | null;
+          last_metrics_fetch: string | null;
         };
         Insert: {
           content: string;
@@ -248,6 +377,10 @@ export type Database = {
           scheduled_date?: string | null;
           category_id?: string | null;
           schedule_run_id?: string | null;
+          likes_count?: number | null;
+          views_count?: number | null;
+          replies_count?: number | null;
+          last_metrics_fetch?: string | null;
         };
         Update: {
           content?: string;
@@ -265,6 +398,10 @@ export type Database = {
           scheduled_date?: string | null;
           category_id?: string | null;
           schedule_run_id?: string | null;
+          likes_count?: number | null;
+          views_count?: number | null;
+          replies_count?: number | null;
+          last_metrics_fetch?: string | null;
         };
         Relationships: [
           {
@@ -286,6 +423,72 @@ export type Database = {
             columns: ["schedule_run_id"];
             isOneToOne: false;
             referencedRelation: "schedule_runs";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      post_replies: {
+        Row: {
+          id: string;
+          post_id: string;
+          user_id: string;
+          twitter_reply_id: string;
+          twitter_author_id: string;
+          twitter_author_username: string;
+          twitter_author_display_name: string | null;
+          twitter_author_avatar_url: string | null;
+          reply_content: string;
+          reply_created_at: string | null;
+          is_answered: boolean;
+          notification_sent: boolean;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          post_id: string;
+          user_id: string;
+          twitter_reply_id: string;
+          twitter_author_id: string;
+          twitter_author_username: string;
+          twitter_author_display_name?: string | null;
+          twitter_author_avatar_url?: string | null;
+          reply_content: string;
+          reply_created_at?: string | null;
+          is_answered?: boolean;
+          notification_sent?: boolean;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          post_id?: string;
+          user_id?: string;
+          twitter_reply_id?: string;
+          twitter_author_id?: string;
+          twitter_author_username?: string;
+          twitter_author_display_name?: string | null;
+          twitter_author_avatar_url?: string | null;
+          reply_content?: string;
+          reply_created_at?: string | null;
+          is_answered?: boolean;
+          notification_sent?: boolean;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "post_replies_post_id_fkey";
+            columns: ["post_id"];
+            isOneToOne: false;
+            referencedRelation: "generated_posts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "post_replies_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
             referencedColumns: ["id"];
           },
         ];
@@ -602,6 +805,7 @@ export type Database = {
           daily_comments_goal: number | null;
           daily_likes_goal: number | null;
           daily_posts_goal: number | null;
+          default_tone_of_voice: string | null;
           id: string;
           post_prompt: string | null;
           reply_prompt: string | null;
@@ -614,6 +818,7 @@ export type Database = {
           daily_comments_goal?: number | null;
           daily_likes_goal?: number | null;
           daily_posts_goal?: number | null;
+          default_tone_of_voice?: string | null;
           id?: string;
           post_prompt?: string | null;
           reply_prompt?: string | null;
@@ -626,6 +831,7 @@ export type Database = {
           daily_comments_goal?: number | null;
           daily_likes_goal?: number | null;
           daily_posts_goal?: number | null;
+          default_tone_of_voice?: string | null;
           id?: string;
           post_prompt?: string | null;
           reply_prompt?: string | null;

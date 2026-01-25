@@ -113,6 +113,33 @@ export function KeywordsStep({ onNext }: KeywordsStepProps) {
     }
   };
 
+  const addAllSuggested = async () => {
+    const toAdd = suggestedKeywords.filter((k) => !keywords.includes(k));
+    if (toAdd.length === 0) return;
+
+    // Optimistic update
+    const prevKeywords = keywords;
+    setKeywords([...keywords, ...toAdd]);
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not authenticated");
+
+      const keywordRecords = toAdd.map((keyword) => ({
+        user_id: user.id,
+        keyword,
+      }));
+
+      const { error } = await supabase.from("keywords").insert(keywordRecords);
+      if (error) throw error;
+    } catch {
+      setKeywords(prevKeywords);
+      toast.error("Failed to add keywords");
+    }
+  };
+
   const removeAllKeywords = async () => {
     // Optimistic update
     const prevKeywords = keywords;
@@ -212,6 +239,12 @@ export function KeywordsStep({ onNext }: KeywordsStepProps) {
                 </Badge>
               ))}
           </div>
+          <button
+            onClick={addAllSuggested}
+            className="text-xs text-muted-foreground hover:text-foreground mt-2 cursor-pointer"
+          >
+            Add all
+          </button>
         </div>
       )}
 
@@ -219,14 +252,14 @@ export function KeywordsStep({ onNext }: KeywordsStepProps) {
         <label className="text-sm font-medium">
           Your keywords ({keywords.length})
         </label>
-        <div className="flex flex-wrap gap-2 mt-2 min-h-[60px] p-3 border rounded-lg bg-muted/50">
+        <div className="flex flex-wrap items-center gap-2 mt-2 min-h-[60px] p-3 border rounded-lg bg-muted/50">
           {keywords.length === 0 ? (
             <span className="text-sm text-muted-foreground">
               No keywords added yet
             </span>
           ) : (
             keywords.map((keyword) => (
-              <Badge key={keyword} variant="secondary">
+              <Badge key={keyword} variant="secondary" className="h-fit">
                 {keyword}
                 <button
                   onClick={() => removeKeyword(keyword)}
