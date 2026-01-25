@@ -68,7 +68,6 @@ function formatFollowerCount(count: number): string {
 
 export function AuthorsTab({
   userAuthors,
-  recommendedAuthors,
   onAuthorsChange,
 }: AuthorsTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -79,6 +78,8 @@ export function AuthorsTab({
   const [dialogSearchQuery, setDialogSearchQuery] = useState("");
   const [followingList, setFollowingList] = useState<TwitterFollowing[]>([]);
   const [loadingFollowing, setLoadingFollowing] = useState(false);
+  const [recommendedAuthors, setRecommendedAuthors] = useState<RecommendedAuthor[]>([]);
+  const [loadingRecommended, setLoadingRecommended] = useState(false);
   const [pendingAuthors, setPendingAuthors] = useState<
     Map<string, TwitterFollowing | RecommendedAuthor>
   >(new Map());
@@ -114,6 +115,30 @@ export function AuthorsTab({
       toast.error("Failed to load your Twitter following list");
     } finally {
       setLoadingFollowing(false);
+    }
+  };
+
+  const loadRecommendedAuthors = async () => {
+    if (recommendedAuthors.length > 0) return;
+
+    setLoadingRecommended(true);
+    try {
+      const response = await fetch("/api/twitter/recommended-authors");
+      if (!response.ok) throw new Error("Failed to fetch recommended authors");
+      const data = await response.json();
+      setRecommendedAuthors(data.authors || []);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to load recommended authors");
+    } finally {
+      setLoadingRecommended(false);
+    }
+  };
+
+  const handleTabChange = async (tab: string) => {
+    setDialogTab(tab as "following" | "recommended");
+    if (tab === "recommended" && recommendedAuthors.length === 0) {
+      await loadRecommendedAuthors();
     }
   };
 
@@ -285,16 +310,14 @@ export function AuthorsTab({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-[1400px] max-h-[80vh] flex flex-col">
+        <DialogContent className="max-w-200! max-h-[80vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Add Content Authors</DialogTitle>
           </DialogHeader>
 
           <Tabs
             value={dialogTab}
-            onValueChange={(v) =>
-              setDialogTab(v as "following" | "recommended")
-            }
+            onValueChange={handleTabChange}
           >
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="following">
@@ -361,7 +384,11 @@ export function AuthorsTab({
               value="recommended"
               className="flex-1 overflow-y-auto max-h-[400px]"
             >
-              {filteredRecommended.length === 0 ? (
+              {loadingRecommended ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : filteredRecommended.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   {recommendedAuthors.length === 0
                     ? "No recommended authors available. Follow more communities to see recommendations."

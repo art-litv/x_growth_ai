@@ -112,7 +112,7 @@ export function Sidebar() {
           <button
             onClick={() => toggleGroup(item.name)}
             className={cn(
-              "w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+              "w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer",
               isActive
                 ? "text-primary"
                 : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",

@@ -10,7 +10,7 @@ const TWITTER_API_BASE = "https://api.twitterapi.io";
 export async function GET() {
   const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 
   try {
@@ -18,7 +18,7 @@ export async function GET() {
     if (!apiKey) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -38,7 +38,7 @@ export async function GET() {
         const newRepliesCount = await checkRepliesForUser(
           supabase,
           user,
-          apiKey
+          apiKey,
         );
         totalNewReplies += newRepliesCount;
 
@@ -53,7 +53,7 @@ export async function GET() {
           const sent = await sendNotificationEmail(
             supabase,
             user,
-            unansweredCount
+            unansweredCount,
           );
           if (sent) emailsSent++;
         }
@@ -77,7 +77,7 @@ export async function GET() {
 async function checkRepliesForUser(
   supabase: ReturnType<typeof createClient<Database>>,
   user: { id: string; twitter_username: string | null },
-  apiKey: string
+  apiKey: string,
 ): Promise<number> {
   const { data: publishedPosts, error: postsError } = await supabase
     .from("generated_posts")
@@ -101,13 +101,13 @@ async function checkRepliesForUser(
           headers: {
             "X-API-Key": apiKey,
           },
-        }
+        },
       );
 
       if (!repliesResponse.ok) {
         console.error(
           `Failed to fetch replies for post ${post.twitter_post_id}:`,
-          repliesResponse.status
+          repliesResponse.status,
         );
         continue;
       }
@@ -121,7 +121,7 @@ async function checkRepliesForUser(
         .eq("post_id", post.id);
 
       const existingReplyIds = new Set(
-        existingReplies?.map((r) => r.twitter_reply_id) || []
+        existingReplies?.map((r) => r.twitter_reply_id) || [],
       );
 
       for (const reply of replies) {
@@ -159,8 +159,7 @@ async function checkRepliesForUser(
               reply.user?.profile_image_url_https ||
               reply.author?.avatar ||
               null,
-            reply_content:
-              reply.text || reply.full_text || reply.content || "",
+            reply_content: reply.text || reply.full_text || reply.content || "",
             reply_created_at:
               reply.createdAt || reply.created_at || new Date().toISOString(),
             is_answered: false,
@@ -175,37 +174,46 @@ async function checkRepliesForUser(
       }
 
       const metricsResponse = await fetch(
-        `${TWITTER_API_BASE}/twitter/tweet?tweetId=${post.twitter_post_id}`,
+        `${TWITTER_API_BASE}/twitter/tweets?tweet_ids=${post.twitter_post_id}`,
         {
           headers: {
             "X-API-Key": apiKey,
           },
-        }
+        },
       );
 
       if (metricsResponse.ok) {
         const metricsData = await metricsResponse.json();
-        const tweet = metricsData.tweet || metricsData.data || metricsData;
+        const tweet = metricsData.tweets?.[0];
 
-        await supabase
-          .from("generated_posts")
-          .update({
-            likes_count:
-              tweet.likeCount ||
-              tweet.public_metrics?.like_count ||
-              tweet.favorite_count ||
-              null,
-            views_count:
-              tweet.viewCount ||
-              tweet.public_metrics?.impression_count ||
-              null,
-            replies_count:
-              tweet.replyCount ||
-              tweet.public_metrics?.reply_count ||
-              null,
-            last_metrics_fetch: new Date().toISOString(),
-          })
-          .eq("id", post.id);
+        if (tweet) {
+          console.log(
+            `Metrics for post ${post.twitter_post_id}:`,
+            JSON.stringify({
+              likeCount: tweet.likeCount,
+              viewCount: tweet.viewCount,
+              replyCount: tweet.replyCount,
+            }),
+          );
+
+          await supabase
+            .from("generated_posts")
+            .update({
+              likes_count: tweet.likeCount ?? null,
+              views_count: tweet.viewCount ?? null,
+              replies_count: tweet.replyCount ?? null,
+              last_metrics_fetch: new Date().toISOString(),
+            })
+            .eq("id", post.id);
+        } else {
+          console.error(`No tweet data returned for ${post.twitter_post_id}`);
+        }
+      } else {
+        console.error(
+          `Metrics fetch failed for ${post.twitter_post_id}:`,
+          metricsResponse.status,
+          await metricsResponse.text(),
+        );
       }
     } catch (e) {
       console.error(`Error fetching replies for post ${post.id}:`, e);
@@ -218,7 +226,7 @@ async function checkRepliesForUser(
 async function sendNotificationEmail(
   supabase: ReturnType<typeof createClient<Database>>,
   user: { id: string; email: string },
-  unansweredCount: number
+  unansweredCount: number,
 ): Promise<boolean> {
   try {
     const baseUrl =
@@ -228,7 +236,7 @@ async function sendNotificationEmail(
       PendingRepliesEmail({
         replyCount: unansweredCount,
         publishedUrl: `${baseUrl}/published`,
-      })
+      }),
     );
 
     const threadId = `<xgrowth-replies-${user.id}@aisosupport.space>`;
@@ -256,7 +264,7 @@ async function sendNotificationEmail(
       .eq("notification_sent", false);
 
     console.log(
-      `Sent pending replies notification to ${user.email} for ${unansweredCount} replies`
+      `Sent pending replies notification to ${user.email} for ${unansweredCount} replies`,
     );
     return true;
   } catch (error) {
