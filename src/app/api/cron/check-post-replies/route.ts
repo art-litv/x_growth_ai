@@ -95,25 +95,51 @@ async function checkRepliesForUser(
     if (!post.twitter_post_id) continue;
 
     try {
-      const repliesResponse = await fetch(
-        `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${post.twitter_post_id}`,
-        {
-          headers: {
-            "X-API-Key": apiKey,
-          },
+      const repliesUrl = `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${post.twitter_post_id}`;
+      console.log(`Fetching replies from: ${repliesUrl}`);
+
+      const repliesResponse = await fetch(repliesUrl, {
+        headers: {
+          "X-API-Key": apiKey,
         },
+      });
+
+      const repliesText = await repliesResponse.text();
+      console.log(
+        `Replies response for ${post.twitter_post_id}: status=${repliesResponse.status}, body=${repliesText.substring(0, 500)}`,
       );
 
       if (!repliesResponse.ok) {
         console.error(
           `Failed to fetch replies for post ${post.twitter_post_id}:`,
           repliesResponse.status,
+          repliesText,
         );
         continue;
       }
 
-      const repliesData = await repliesResponse.json();
-      const replies = repliesData.tweets || repliesData.data || [];
+      let repliesData;
+      try {
+        repliesData = JSON.parse(repliesText);
+      } catch {
+        console.error(
+          `Failed to parse replies JSON for ${post.twitter_post_id}`,
+        );
+        continue;
+      }
+
+      const replies =
+        repliesData.replies || repliesData.tweets || repliesData.data || [];
+      console.log(
+        `Found ${replies.length} replies for post ${post.twitter_post_id}`,
+      );
+
+      if (replies.length > 0) {
+        console.log(
+          `Sample reply structure:`,
+          JSON.stringify(replies[0], null, 2).substring(0, 500),
+        );
+      }
 
       const { data: existingReplies } = await supabase
         .from("post_replies")
@@ -130,15 +156,18 @@ async function checkRepliesForUser(
 
         const authorUsername =
           reply.author?.userName ||
-          reply.user?.screen_name ||
           reply.author?.username ||
+          reply.user?.screen_name ||
           "unknown";
 
         if (
           authorUsername.toLowerCase() === user.twitter_username?.toLowerCase()
         ) {
+          console.log(`Skipping own reply from ${authorUsername}`);
           continue;
         }
+
+        console.log(`Inserting new reply ${replyId} from @${authorUsername}`);
 
         const { error: insertError } = await supabase
           .from("post_replies")
@@ -150,16 +179,12 @@ async function checkRepliesForUser(
               reply.author?.id || reply.user?.id_str || reply.authorId || "",
             twitter_author_username: authorUsername,
             twitter_author_display_name:
-              reply.author?.name ||
-              reply.user?.name ||
-              reply.author?.displayName ||
-              null,
+              reply.author?.name || reply.user?.name || null,
             twitter_author_avatar_url:
               reply.author?.profilePicture ||
               reply.user?.profile_image_url_https ||
-              reply.author?.avatar ||
               null,
-            reply_content: reply.text || reply.full_text || reply.content || "",
+            reply_content: reply.text || reply.full_text || "",
             reply_created_at:
               reply.createdAt || reply.created_at || new Date().toISOString(),
             is_answered: false,

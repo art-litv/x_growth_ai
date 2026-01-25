@@ -48,6 +48,7 @@ type NavItem =
 
 const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
+  { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Content posting", href: "/categories", icon: Tag },
   { name: "Published posts", href: "/published", icon: CheckCircle },
   {
@@ -64,7 +65,6 @@ const navigation: NavItem[] = [
       { name: "Keywords", href: "/content-sources/keywords", icon: Hash },
     ],
   },
-  { name: "Replies", href: "/replies", icon: MessageSquare },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -73,9 +73,7 @@ export function Sidebar() {
   const router = useRouter();
   const supabase = createClient();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<string[]>([
-    "Content Sources",
-  ]);
+  const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();

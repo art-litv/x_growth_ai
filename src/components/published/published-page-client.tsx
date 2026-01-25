@@ -6,15 +6,21 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Eye,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Heart,
   MessageCircle,
   ExternalLink,
   Check,
-  ChevronDown,
-  ChevronUp,
+  Sparkles,
+  Loader2,
+  ThumbsUp,
 } from "lucide-react";
-import { formatDistanceToNow, format } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import { PageTitle } from "@/components/ui/page-title";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -53,33 +59,57 @@ export function PublishedPageClient({
 }: PublishedPageClientProps) {
   const [posts] = useState(initialPosts);
   const [replies, setReplies] = useState(initialReplies);
-  const [expandedPosts, setExpandedPosts] = useState<Set<string>>(new Set());
-  const [markingAsAnswered, setMarkingAsAnswered] = useState<string | null>(
-    null
-  );
+  const [selectedReply, setSelectedReply] = useState<PostReply | null>(null);
+  const [aiReplies, setAiReplies] = useState<string[]>([]);
+  const [loadingAiReplies, setLoadingAiReplies] = useState(false);
+  const [likingReply, setLikingReply] = useState<string | null>(null);
 
-  const togglePostExpanded = (postId: string) => {
-    setExpandedPosts((prev) => {
-      const next = new Set(prev);
-      if (next.has(postId)) {
-        next.delete(postId);
-      } else {
-        next.add(postId);
+  const getPostForReply = (postId: string) => {
+    return posts.find((p) => p.id === postId);
+  };
+
+  const handleOpenReplyDialog = async (reply: PostReply) => {
+    setSelectedReply(reply);
+    setAiReplies([]);
+    setLoadingAiReplies(true);
+
+    try {
+      const post = getPostForReply(reply.post_id);
+      const response = await fetch("/api/replies/generate-suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          replyContent: reply.reply_content,
+          originalPostContent: post?.content || "",
+          authorUsername: reply.twitter_author_username,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setAiReplies(data.suggestions || []);
       }
-      return next;
-    });
+    } catch (error) {
+      console.error("Failed to generate AI replies:", error);
+    } finally {
+      setLoadingAiReplies(false);
+    }
   };
 
-  const getRepliesForPost = (postId: string) => {
-    return replies.filter((reply) => reply.post_id === postId);
-  };
+  const handleSelectReply = (replyText: string) => {
+    if (!selectedReply) return;
 
-  const getUnansweredCount = (postId: string) => {
-    return getRepliesForPost(postId).filter((r) => !r.is_answered).length;
+    const encodedText = encodeURIComponent(
+      `@${selectedReply.twitter_author_username} ${replyText}`,
+    );
+    const twitterUrl = `https://twitter.com/intent/tweet?in_reply_to=${selectedReply.twitter_reply_id}&text=${encodedText}`;
+    window.open(twitterUrl, "_blank");
+
+    handleMarkAsAnswered(selectedReply.id);
+    setSelectedReply(null);
   };
 
   const handleMarkAsAnswered = async (replyId: string) => {
-    setMarkingAsAnswered(replyId);
     try {
       const response = await fetch("/api/replies/mark-answered", {
         method: "POST",
@@ -87,244 +117,321 @@ export function PublishedPageClient({
         body: JSON.stringify({ replyId }),
       });
 
-      if (!response.ok) {
-        throw new Error("Failed to mark as answered");
+      if (response.ok) {
+        setReplies((prev) =>
+          prev.map((r) => (r.id === replyId ? { ...r, is_answered: true } : r)),
+        );
       }
-
-      setReplies((prev) =>
-        prev.map((r) => (r.id === replyId ? { ...r, is_answered: true } : r))
-      );
-      toast.success("Marked as answered");
     } catch (error) {
       console.error("Error marking reply as answered:", error);
-      toast.error("Failed to mark as answered");
-    } finally {
-      setMarkingAsAnswered(null);
     }
   };
 
-  const formatMetric = (value: number | null) => {
-    if (value === null || value === undefined) return "-";
-    if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-    if (value >= 1000) return `${(value / 1000).toFixed(1)}K`;
-    return value.toString();
+  const handleLikeReply = async (reply: PostReply) => {
+    setLikingReply(reply.id);
+    try {
+      const response = await fetch("/api/replies/like", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tweetId: reply.twitter_reply_id }),
+      });
+
+      if (response.ok) {
+        toast.success("Liked on Twitter!");
+      } else {
+        const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
+        window.open(twitterUrl, "_blank");
+        toast.info("Opened tweet to like manually");
+      }
+    } catch {
+      const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
+      window.open(twitterUrl, "_blank");
+    } finally {
+      setLikingReply(null);
+    }
   };
 
-  const totalUnansweredReplies = replies.filter((r) => !r.is_answered).length;
+  const unansweredReplies = replies.filter((r) => !r.is_answered);
+  const answeredReplies = replies.filter((r) => r.is_answered);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6 max-w-3xl mx-auto">
       <PageTitle
-        title="Published Posts"
-        description="View your published posts, their performance metrics, and respond to comments"
-        infoTooltip="Track engagement on your published posts and respond to replies from your audience"
+        title="Replies"
+        description="Respond to comments on your posts with AI-assisted replies"
+        infoTooltip="Click on any reply to see AI-generated response suggestions"
       />
 
-      {totalUnansweredReplies > 0 && (
-        <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
-          <p className="text-amber-800 dark:text-amber-200 font-medium">
-            You have {totalUnansweredReplies} unanswered{" "}
-            {totalUnansweredReplies === 1 ? "reply" : "replies"} on your posts
-          </p>
-        </div>
-      )}
-
-      {posts.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
+      {replies.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-16">
+            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
+              <MessageCircle className="h-6 w-6 text-muted-foreground" />
+            </div>
             <p className="text-muted-foreground text-center">
-              No published posts yet. Mark posts as published in Content posting
-              to see them here.
+              No replies yet. When people reply to your posts, they&apos;ll
+              appear here.
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
-          {posts.map((post) => {
-            const postReplies = getRepliesForPost(post.id);
-            const unansweredCount = getUnansweredCount(post.id);
-            const isExpanded = expandedPosts.has(post.id);
+        <div className="space-y-6">
+          {unansweredReplies.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-amber-500 hover:bg-amber-500 text-white">
+                  {unansweredReplies.length} new
+                </Badge>
+                <span className="text-sm font-medium text-muted-foreground">
+                  Waiting for your response
+                </span>
+              </div>
 
-            return (
-              <Card key={post.id} className="overflow-hidden">
-                <CardContent className="p-4">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-foreground whitespace-pre-wrap break-words">
-                          {post.content}
-                        </p>
-                        {post.published_at && (
-                          <p className="text-xs text-muted-foreground mt-2">
-                            Published{" "}
-                            {formatDistanceToNow(new Date(post.published_at), {
-                              addSuffix: true,
-                            })}{" "}
-                            ({format(new Date(post.published_at), "MMM d, yyyy")})
-                          </p>
-                        )}
-                      </div>
-                      {post.twitter_post_id && (
-                        <a
-                          href={`https://twitter.com/i/status/${post.twitter_post_id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="shrink-0"
-                        >
-                          <Button variant="ghost" size="icon">
-                            <ExternalLink className="h-4 w-4" />
-                          </Button>
-                        </a>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-4 pt-2 border-t">
-                      <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <Eye className="h-4 w-4" />
-                        <span className="text-sm">
-                          {formatMetric(post.views_count)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <Heart className="h-4 w-4" />
-                        <span className="text-sm">
-                          {formatMetric(post.likes_count)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <MessageCircle className="h-4 w-4" />
-                        <span className="text-sm">
-                          {formatMetric(post.replies_count)}
+              {unansweredReplies.map((reply) => {
+                const post = getPostForReply(reply.post_id);
+                return (
+                  <Card
+                    key={reply.id}
+                    className="overflow-hidden hover:shadow-md transition-all cursor-pointer border-amber-500/20 bg-amber-500/5"
+                    onClick={() => handleOpenReplyDialog(reply)}
+                  >
+                    <CardContent className="p-4">
+                      <div className="text-xs text-muted-foreground mb-3">
+                        Replied to your post{" "}
+                        <span className="font-medium text-foreground">
+                          &ldquo;{post?.title || "Untitled"}&rdquo;
                         </span>
                       </div>
 
-                      {postReplies.length > 0 && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-auto"
-                          onClick={() => togglePostExpanded(post.id)}
-                        >
-                          {unansweredCount > 0 && (
-                            <Badge
-                              variant="destructive"
-                              className="mr-2 h-5 px-1.5"
-                            >
-                              {unansweredCount}
-                            </Badge>
-                          )}
-                          {postReplies.length}{" "}
-                          {postReplies.length === 1 ? "reply" : "replies"}
-                          {isExpanded ? (
-                            <ChevronUp className="h-4 w-4 ml-1" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4 ml-1" />
-                          )}
-                        </Button>
-                      )}
-                    </div>
+                      <div className="flex gap-3">
+                        <Avatar className="h-10 w-10 shrink-0">
+                          <AvatarImage
+                            src={reply.twitter_author_avatar_url || ""}
+                            alt={reply.twitter_author_username}
+                          />
+                          <AvatarFallback className="bg-linear-to-br from-blue-500 to-purple-500 text-white text-sm">
+                            {reply.twitter_author_username
+                              .charAt(0)
+                              .toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
 
-                    {isExpanded && postReplies.length > 0 && (
-                      <div className="space-y-3 pt-3 border-t">
-                        {postReplies.map((reply) => (
-                          <div
-                            key={reply.id}
-                            className={cn(
-                              "flex gap-3 p-3 rounded-lg",
-                              reply.is_answered
-                                ? "bg-muted/50"
-                                : "bg-amber-50 dark:bg-amber-950/20"
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm">
+                              {reply.twitter_author_display_name ||
+                                reply.twitter_author_username}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              @{reply.twitter_author_username}
+                            </span>
+                            <span className="text-muted-foreground">·</span>
+                            {reply.reply_created_at && (
+                              <span className="text-xs text-muted-foreground">
+                                {formatDistanceToNow(
+                                  new Date(reply.reply_created_at),
+                                  { addSuffix: true },
+                                )}
+                              </span>
                             )}
-                          >
-                            <Avatar className="h-8 w-8 shrink-0">
-                              <AvatarImage
-                                src={reply.twitter_author_avatar_url || ""}
-                                alt={reply.twitter_author_username}
-                              />
-                              <AvatarFallback>
-                                {reply.twitter_author_username
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-medium text-sm">
-                                  {reply.twitter_author_display_name ||
-                                    reply.twitter_author_username}
-                                </span>
-                                <a
-                                  href={`https://twitter.com/${reply.twitter_author_username}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs text-muted-foreground hover:underline"
-                                >
-                                  @{reply.twitter_author_username}
-                                </a>
-                                {reply.reply_created_at && (
-                                  <span className="text-xs text-muted-foreground">
-                                    {formatDistanceToNow(
-                                      new Date(reply.reply_created_at),
-                                      { addSuffix: true }
-                                    )}
-                                  </span>
-                                )}
-                                {reply.is_answered && (
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-xs"
-                                  >
-                                    Answered
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-sm mt-1 whitespace-pre-wrap break-words">
-                                {reply.reply_content}
-                              </p>
-                              <div className="flex items-center gap-2 mt-2">
-                                <a
-                                  href={`https://twitter.com/i/status/${reply.twitter_reply_id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-7 text-xs"
-                                  >
-                                    <ExternalLink className="h-3 w-3 mr-1" />
-                                    Reply on X
-                                  </Button>
-                                </a>
-                                {!reply.is_answered && (
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-7 text-xs"
-                                    onClick={() =>
-                                      handleMarkAsAnswered(reply.id)
-                                    }
-                                    disabled={markingAsAnswered === reply.id}
-                                  >
-                                    <Check className="h-3 w-3 mr-1" />
-                                    {markingAsAnswered === reply.id
-                                      ? "Marking..."
-                                      : "Mark as answered"}
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
                           </div>
-                        ))}
+                          <p className="text-sm mt-1.5 leading-relaxed whitespace-pre-wrap break-words">
+                            {reply.reply_content}
+                          </p>
+
+                          <div className="flex items-center gap-2 mt-3">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-xs rounded-lg hover:bg-rose-500/10 hover:text-rose-500"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleLikeReply(reply);
+                              }}
+                              disabled={likingReply === reply.id}
+                            >
+                              {likingReply === reply.id ? (
+                                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                              ) : (
+                                <Heart className="h-3.5 w-3.5 mr-1.5" />
+                              )}
+                              Like
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs rounded-lg"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenReplyDialog(reply);
+                              }}
+                            >
+                              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                              Reply with AI
+                            </Button>
+                          </div>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {answeredReplies.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant="secondary"
+                  className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                >
+                  <Check className="h-3 w-3 mr-1" />
+                  {answeredReplies.length} answered
+                </Badge>
+              </div>
+
+              {answeredReplies.map((reply) => {
+                const post = getPostForReply(reply.post_id);
+                return (
+                  <Card
+                    key={reply.id}
+                    className="overflow-hidden opacity-60 hover:opacity-100 transition-opacity"
+                  >
+                    <CardContent className="p-4">
+                      <div className="text-xs text-muted-foreground mb-3">
+                        Replied to your post{" "}
+                        <span className="font-medium text-foreground">
+                          &ldquo;{post?.title || "Untitled"}&rdquo;
+                        </span>
+                      </div>
+
+                      <div className="flex gap-3">
+                        <Avatar className="h-10 w-10 shrink-0">
+                          <AvatarImage
+                            src={reply.twitter_author_avatar_url || ""}
+                            alt={reply.twitter_author_username}
+                          />
+                          <AvatarFallback className="bg-muted text-sm">
+                            {reply.twitter_author_username
+                              .charAt(0)
+                              .toUpperCase()}
+                          </AvatarFallback>
+                        </Avatar>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-sm">
+                              {reply.twitter_author_display_name ||
+                                reply.twitter_author_username}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              @{reply.twitter_author_username}
+                            </span>
+                            {reply.reply_created_at && (
+                              <>
+                                <span className="text-muted-foreground">·</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {formatDistanceToNow(
+                                    new Date(reply.reply_created_at),
+                                    { addSuffix: true },
+                                  )}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <p className="text-sm mt-1.5 leading-relaxed whitespace-pre-wrap break-words text-muted-foreground">
+                            {reply.reply_content}
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
+
+      <Dialog
+        open={!!selectedReply}
+        onOpenChange={(open) => !open && setSelectedReply(null)}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Reply to @{selectedReply?.twitter_author_username}
+            </DialogTitle>
+          </DialogHeader>
+
+          {selectedReply && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-lg p-3">
+                <p className="text-sm">{selectedReply.reply_content}</p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  AI-Generated Replies
+                </div>
+
+                {loadingAiReplies ? (
+                  <div className="flex items-center justify-center py-8">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  </div>
+                ) : aiReplies.length > 0 ? (
+                  <div className="space-y-2">
+                    {aiReplies.map((suggestion, index) => (
+                      <button
+                        key={index}
+                        onClick={() => handleSelectReply(suggestion)}
+                        className={cn(
+                          "w-full text-left p-3 rounded-lg border transition-all",
+                          "hover:border-primary hover:bg-primary/5",
+                        )}
+                      >
+                        <p className="text-sm">{suggestion}</p>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-sm text-muted-foreground py-4 text-center">
+                    Could not generate suggestions. You can reply manually.
+                  </div>
+                )}
+
+                <div className="pt-2 flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => {
+                      const twitterUrl = `https://twitter.com/intent/tweet?in_reply_to=${selectedReply.twitter_reply_id}`;
+                      window.open(twitterUrl, "_blank");
+                      handleMarkAsAnswered(selectedReply.id);
+                      setSelectedReply(null);
+                    }}
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Write Custom Reply
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      handleMarkAsAnswered(selectedReply.id);
+                      setSelectedReply(null);
+                    }}
+                  >
+                    <ThumbsUp className="h-4 w-4 mr-2" />
+                    Skip
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
