@@ -11,12 +11,21 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Plus, Search, X, UserPlus, Users } from "lucide-react";
-import { PageTitle } from "@/components/ui/page-title";
+import {
+  Loader2,
+  Plus,
+  Search,
+  Minus,
+  UserPlus,
+  Users,
+  List,
+  Check,
+  Import,
+} from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import Image from "next/image";
+/* eslint-disable @next/next/no-img-element */
 
 interface ContentAuthor {
   id: string;
@@ -50,6 +59,13 @@ interface TwitterFollowing {
   followersCount?: number;
 }
 
+interface TwitterList {
+  id: string;
+  name: string;
+  description: string | null;
+  member_count: number;
+}
+
 interface AuthorsTabProps {
   userAuthors: ContentAuthor[];
   recommendedAuthors: RecommendedAuthor[];
@@ -66,10 +82,7 @@ function formatFollowerCount(count: number): string {
   return `${count}`;
 }
 
-export function AuthorsTab({
-  userAuthors,
-  onAuthorsChange,
-}: AuthorsTabProps) {
+export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogTab, setDialogTab] = useState<"following" | "recommended">(
@@ -78,12 +91,19 @@ export function AuthorsTab({
   const [dialogSearchQuery, setDialogSearchQuery] = useState("");
   const [followingList, setFollowingList] = useState<TwitterFollowing[]>([]);
   const [loadingFollowing, setLoadingFollowing] = useState(false);
-  const [recommendedAuthors, setRecommendedAuthors] = useState<RecommendedAuthor[]>([]);
+  const [recommendedAuthors, setRecommendedAuthors] = useState<
+    RecommendedAuthor[]
+  >([]);
   const [loadingRecommended, setLoadingRecommended] = useState(false);
   const [pendingAuthors, setPendingAuthors] = useState<
     Map<string, TwitterFollowing | RecommendedAuthor>
   >(new Map());
   const [isSaving, setIsSaving] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [twitterLists, setTwitterLists] = useState<TwitterList[]>([]);
+  const [loadingLists, setLoadingLists] = useState(false);
+  const [selectedLists, setSelectedLists] = useState<Set<string>>(new Set());
+  const [isImporting, setIsImporting] = useState(false);
   const supabase = createClient();
 
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
@@ -118,8 +138,8 @@ export function AuthorsTab({
     }
   };
 
-  const loadRecommendedAuthors = async () => {
-    if (recommendedAuthors.length > 0) return;
+  const loadRecommendedAuthors = async (forceRefresh = false) => {
+    if (recommendedAuthors.length > 0 && !forceRefresh) return;
 
     setLoadingRecommended(true);
     try {
@@ -137,14 +157,15 @@ export function AuthorsTab({
 
   const handleTabChange = async (tab: string) => {
     setDialogTab(tab as "following" | "recommended");
-    if (tab === "recommended" && recommendedAuthors.length === 0) {
-      await loadRecommendedAuthors();
+    if (tab === "recommended") {
+      // Always fetch fresh data to get descriptions
+      await loadRecommendedAuthors(true);
     }
   };
 
   const toggleAuthorSelection = (
     author: TwitterFollowing | RecommendedAuthor,
-    source: "following" | "recommended",
+    _source: "following" | "recommended",
   ) => {
     const twitterId =
       "twitter_user_id" in author ? author.twitter_user_id : author.id;
@@ -260,24 +281,123 @@ export function AuthorsTab({
         r.username.toLowerCase().includes(dialogSearchQuery.toLowerCase())),
   );
 
+  const openImportDialog = async () => {
+    setSelectedLists(new Set());
+    setImportDialogOpen(true);
+    await loadTwitterLists();
+  };
+
+  const loadTwitterLists = async () => {
+    setLoadingLists(true);
+    try {
+      const response = await fetch("/api/twitter/lists");
+      if (!response.ok) throw new Error("Failed to fetch lists");
+      const data = await response.json();
+      setTwitterLists(data.lists || []);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to load your Twitter lists");
+    } finally {
+      setLoadingLists(false);
+    }
+  };
+
+  const toggleListSelection = (listId: string) => {
+    const newSelected = new Set(selectedLists);
+    if (newSelected.has(listId)) {
+      newSelected.delete(listId);
+    } else {
+      newSelected.add(listId);
+    }
+    setSelectedLists(newSelected);
+  };
+
+  const importSelectedLists = async () => {
+    if (selectedLists.size === 0) return;
+
+    setIsImporting(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not authenticated");
+
+      const allMembers: ContentAuthor[] = [];
+      const seenIds = new Set(followedTwitterIds);
+
+      for (const listId of selectedLists) {
+        const response = await fetch(`/api/twitter/lists/${listId}/members`);
+        if (!response.ok) {
+          console.error(
+            "Failed to fetch list members:",
+            listId,
+            response.status,
+          );
+          continue;
+        }
+
+        const data = await response.json();
+        const members = data.members || [];
+        console.log(
+          `List ${listId}: fetched ${members.length} members, already have ${seenIds.size} IDs`,
+        );
+
+        for (const m of members) {
+          const twitterId = m.twitter_user_id || m.id;
+          if (!seenIds.has(twitterId)) {
+            seenIds.add(twitterId);
+            allMembers.push({
+              ...m,
+              twitter_user_id: twitterId,
+              source: "list_import",
+            });
+          }
+        }
+      }
+
+      console.log("Total new members to import:", allMembers.length);
+
+      if (allMembers.length > 0) {
+        const authorsToInsert = allMembers.map((m) => ({
+          user_id: user.id,
+          twitter_user_id: m.twitter_user_id,
+          username: m.username,
+          name: m.name,
+          avatar_url: m.avatar_url,
+          description: m.description,
+          followers_count: m.followers_count,
+          profile_url: m.profile_url,
+          source: "list_import",
+        }));
+
+        const { data, error } = await supabase
+          .from("user_content_authors")
+          .insert(authorsToInsert)
+          .select();
+
+        if (error) throw error;
+
+        onAuthorsChange([...userAuthors, ...(data as ContentAuthor[])]);
+        toast.success(`Imported ${data.length} authors from lists`);
+      } else {
+        toast.info("No new authors to import");
+      }
+
+      setImportDialogOpen(false);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to import list members");
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <PageTitle
-            title="Content Authors"
-            description="Authors you follow for content inspiration"
-            infoTooltip="Add authors from your Twitter following or from recommendations based on your communities."
-          />
-          <Button onClick={openDialog}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Authors
-          </Button>
-        </div>
-
-        <div className="space-y-4">
+        <div className="flex gap-2">
           {userAuthors.length > 0 && (
-            <div className="relative">
+            <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search authors..."
@@ -287,7 +407,17 @@ export function AuthorsTab({
               />
             </div>
           )}
+          <Button variant="outline" onClick={openImportDialog}>
+            <Import className="h-4 w-4 mr-2" />
+            Import List
+          </Button>
+          <Button onClick={openDialog}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Authors
+          </Button>
+        </div>
 
+        <div className="space-y-4">
           {filteredAuthors.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               {userAuthors.length === 0
@@ -315,10 +445,7 @@ export function AuthorsTab({
             <DialogTitle>Add Content Authors</DialogTitle>
           </DialogHeader>
 
-          <Tabs
-            value={dialogTab}
-            onValueChange={handleTabChange}
-          >
+          <Tabs value={dialogTab} onValueChange={handleTabChange}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="following">
                 <UserPlus className="h-4 w-4 mr-2" />
@@ -430,6 +557,76 @@ export function AuthorsTab({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Import from your X List</DialogTitle>
+          </DialogHeader>
+
+          {loadingLists ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : twitterLists.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No lists found on your Twitter account.
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-[400px] overflow-y-auto">
+              {twitterLists.map((list) => (
+                <div
+                  key={list.id}
+                  onClick={() => toggleListSelection(list.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && toggleListSelection(list.id)
+                  }
+                  className={cn(
+                    "flex items-center justify-between p-3 rounded-lg border cursor-pointer transition-all",
+                    selectedLists.has(list.id)
+                      ? "border-primary ring-2 ring-primary/20 bg-primary/5"
+                      : "border-border hover:border-primary/50",
+                  )}
+                >
+                  <div className="flex-1 min-w-0">
+                    <h4 className="font-medium text-sm">{list.name}</h4>
+                    {list.description && (
+                      <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                        {list.description}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {list.member_count} members
+                    </p>
+                  </div>
+                  {selectedLists.has(list.id) && (
+                    <Check className="h-5 w-5 text-primary flex-shrink-0 ml-2" />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <DialogFooter className="mt-4">
+            <div className="flex items-center justify-between w-full">
+              <span className="text-sm text-muted-foreground">
+                {selectedLists.size} lists selected
+              </span>
+              <Button
+                onClick={importSelectedLists}
+                disabled={isImporting || selectedLists.size === 0}
+              >
+                {isImporting && (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                )}
+                Import Members
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -448,8 +645,11 @@ function AuthorCard({
   onRemove?: () => void;
 }) {
   return (
-    <button
+    <div
       onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => e.key === "Enter" && onClick() : undefined}
       className={cn(
         "relative flex flex-col rounded-xl border p-3 transition-all text-left w-full",
         onClick && "cursor-pointer",
@@ -464,27 +664,34 @@ function AuthorCard({
             e.stopPropagation();
             onRemove?.();
           }}
-          className="absolute top-2 right-2 h-5 w-5 bg-destructive rounded-full flex items-center justify-center hover:bg-destructive/90"
+          className="absolute top-2 right-2 h-5 w-5 bg-muted-foreground/80 rounded-full flex items-center justify-center hover:bg-muted-foreground transition-colors cursor-pointer"
         >
-          <X className="h-3 w-3 text-destructive-foreground" />
+          <Minus className="h-3 w-3 text-background" />
         </button>
       )}
 
       <div className="flex items-center gap-3">
         <div className="relative h-10 w-10 rounded-full overflow-hidden bg-muted flex-shrink-0">
           {author.avatar_url ? (
-            <Image
+            <img
               src={author.avatar_url}
               alt=""
-              fill
-              className="object-cover"
-              unoptimized
+              className="h-full w-full object-cover"
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                e.currentTarget.style.display = "none";
+                e.currentTarget.nextElementSibling?.classList.remove("hidden");
+              }}
             />
-          ) : (
-            <div className="h-full w-full flex items-center justify-center text-muted-foreground text-sm font-medium">
-              {author.name[0]?.toUpperCase()}
-            </div>
-          )}
+          ) : null}
+          <div
+            className={cn(
+              "h-full w-full flex items-center justify-center text-muted-foreground text-sm font-medium absolute inset-0",
+              author.avatar_url && "hidden",
+            )}
+          >
+            {author.name[0]?.toUpperCase()}
+          </div>
         </div>
         <div className="min-w-0 flex-1">
           <h4 className="font-medium text-sm line-clamp-1">{author.name}</h4>
@@ -501,6 +708,6 @@ function AuthorCard({
       <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
         <span>{formatFollowerCount(author.followers_count)} followers</span>
       </div>
-    </button>
+    </div>
   );
 }

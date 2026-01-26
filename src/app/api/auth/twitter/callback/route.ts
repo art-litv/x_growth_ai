@@ -36,10 +36,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(redirectUrl);
     }
 
-    // Get stored state and code_verifier
+    // Get stored state, code_verifier, and onboarding status
     const { data: userData } = await supabase
       .from("users")
-      .select("twitter_oauth_state, twitter_oauth_verifier")
+      .select(
+        "twitter_oauth_state, twitter_oauth_verifier, onboarding_completed",
+      )
       .eq("id", user.id)
       .single();
 
@@ -85,9 +87,12 @@ export async function GET(request: NextRequest) {
       })
       .eq("id", user.id);
 
-    // Set success flag
-    redirectUrl.searchParams.set("twitter_connected", "true");
-    return NextResponse.redirect(redirectUrl);
+    // Redirect to settings if onboarding completed, otherwise onboarding
+    const finalRedirectUrl = userData.onboarding_completed
+      ? new URL("/settings", process.env.NEXT_PUBLIC_APP_URL)
+      : redirectUrl;
+    finalRedirectUrl.searchParams.set("twitter_connected", "true");
+    return NextResponse.redirect(finalRedirectUrl);
   } catch (error) {
     console.error("Twitter callback error:", error);
     redirectUrl.searchParams.set("twitter_error", "callback_failed");

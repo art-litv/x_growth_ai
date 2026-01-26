@@ -42,6 +42,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      user_recommended_authors_cache: {
+        Row: {
+          id: string;
+          user_id: string;
+          authors: Json;
+          communities_hash: string;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          authors: Json;
+          communities_hash: string;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          authors?: Json;
+          communities_hash?: string;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [];
+      };
       community_keywords: {
         Row: {
           id: string;
@@ -440,6 +467,7 @@ export type Database = {
           reply_content: string;
           reply_created_at: string | null;
           is_answered: boolean;
+          is_liked: boolean;
           notification_sent: boolean;
           created_at: string | null;
           updated_at: string | null;
@@ -456,6 +484,7 @@ export type Database = {
           reply_content: string;
           reply_created_at?: string | null;
           is_answered?: boolean;
+          is_liked?: boolean;
           notification_sent?: boolean;
           created_at?: string | null;
           updated_at?: string | null;
@@ -472,6 +501,7 @@ export type Database = {
           reply_content?: string;
           reply_created_at?: string | null;
           is_answered?: boolean;
+          is_liked?: boolean;
           notification_sent?: boolean;
           created_at?: string | null;
           updated_at?: string | null;

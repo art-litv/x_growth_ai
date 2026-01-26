@@ -25,12 +25,10 @@ export function CommunitiesPage({
     useState<string[]>(initialFollowedIds);
 
   return (
-    <div className="p-6">
-      <CommunitiesTab
-        allCommunities={allCommunities}
-        followedCommunityIds={followedCommunityIds}
-        onFollowedIdsChange={setFollowedCommunityIds}
-      />
-    </div>
+    <CommunitiesTab
+      allCommunities={allCommunities}
+      followedCommunityIds={followedCommunityIds}
+      onFollowedIdsChange={setFollowedCommunityIds}
+    />
   );
 }

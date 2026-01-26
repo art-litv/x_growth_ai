@@ -39,12 +39,10 @@ export function AuthorsPage({
     useState<ContentAuthor[]>(initialUserAuthors);
 
   return (
-    <div className="p-6">
-      <AuthorsTab
-        userAuthors={userAuthors}
-        recommendedAuthors={recommendedAuthors}
-        onAuthorsChange={setUserAuthors}
-      />
-    </div>
+    <AuthorsTab
+      userAuthors={userAuthors}
+      recommendedAuthors={recommendedAuthors}
+      onAuthorsChange={setUserAuthors}
+    />
   );
 }

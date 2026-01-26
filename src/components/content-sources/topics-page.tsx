@@ -37,13 +37,11 @@ export function TopicsPage({
   const [categories, setCategories] = useState<Category[]>(initialCategories);
 
   return (
-    <div className="p-6">
-      <TopicsTab
-        categories={categories}
-        keywords={keywords}
-        defaultToneOfVoice={defaultToneOfVoice}
-        onCategoriesChange={setCategories}
-      />
-    </div>
+    <TopicsTab
+      categories={categories}
+      keywords={keywords}
+      defaultToneOfVoice={defaultToneOfVoice}
+      onCategoriesChange={setCategories}
+    />
   );
 }

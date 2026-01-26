@@ -14,10 +14,6 @@ import {
   Menu,
   X,
   ChevronDown,
-  Users,
-  UserPlus,
-  Layers,
-  Hash,
   BookSearch,
   CheckCircle,
 } from "lucide-react";
@@ -53,17 +49,8 @@ const navigation: NavItem[] = [
   { name: "Published posts", href: "/published", icon: CheckCircle },
   {
     name: "Content Sources",
+    href: "/content-sources/communities",
     icon: BookSearch,
-    children: [
-      {
-        name: "Communities",
-        href: "/content-sources/communities",
-        icon: Users,
-      },
-      { name: "Authors", href: "/content-sources/authors", icon: UserPlus },
-      { name: "Topics", href: "/content-sources/topics", icon: Layers },
-      { name: "Keywords", href: "/content-sources/keywords", icon: Hash },
-    ],
   },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
@@ -156,7 +143,10 @@ export function Sidebar() {
       );
     }
 
-    const isActive = pathname === item.href;
+    const isActive =
+      pathname === item.href ||
+      (item.href?.includes("/content-sources") &&
+        pathname.startsWith("/content-sources"));
     return (
       <Link
         key={item.name}
@@ -195,7 +185,10 @@ export function Sidebar() {
       );
     }
 
-    const isActive = pathname === item.href;
+    const isActive =
+      pathname === item.href ||
+      (item.href?.includes("/content-sources") &&
+        pathname.startsWith("/content-sources"));
     return (
       <Link
         key={item.name}

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Search, Pencil, Trash2 } from "lucide-react";
-import { PageTitle } from "@/components/ui/page-title";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -220,21 +219,9 @@ export function TopicsTab({
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <PageTitle
-            title="Content Topics"
-            description="Topics for organizing and generating your content"
-            infoTooltip="Create topics to categorize your content and assign keywords for discovery."
-          />
-          <Button onClick={openCreateDialog}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Topic
-          </Button>
-        </div>
-
-        <div className="space-y-4">
+        <div className="flex gap-2">
           {categories.length > 0 && (
-            <div className="relative">
+            <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search topics..."
@@ -244,7 +231,13 @@ export function TopicsTab({
               />
             </div>
           )}
+          <Button onClick={openCreateDialog}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Topic
+          </Button>
+        </div>
 
+        <div className="space-y-4">
           {filteredCategories.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               {categories.length === 0
