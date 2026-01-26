@@ -58,6 +58,7 @@ export default function LoginPage() {
                 placeholder="you@example.com"
                 required
                 disabled={isLoading}
+                style={{ fontSize: "15px" }}
               />
             </div>
             <div className="space-y-2">
