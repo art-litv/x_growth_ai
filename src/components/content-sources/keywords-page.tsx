@@ -15,9 +15,5 @@ interface KeywordsPageProps {
 export function KeywordsPage({ initialKeywords }: KeywordsPageProps) {
   const [keywords, setKeywords] = useState<Keyword[]>(initialKeywords);
 
-  return (
-    <div className="p-6">
-      <KeywordsTab keywords={keywords} onKeywordsChange={setKeywords} />
-    </div>
-  );
+  return <KeywordsTab keywords={keywords} onKeywordsChange={setKeywords} />;
 }

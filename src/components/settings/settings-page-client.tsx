@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Save, Trash2, AlertTriangle } from "lucide-react";
+import { Loader2, Save, Trash2, AlertTriangle, RefreshCw } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +27,7 @@ import { createClient } from "@/lib/supabase/client";
 import { TimezoneSelect } from "@/components/timezone-select";
 import { PageTitle } from "@/components/ui/page-title";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
+/* eslint-disable @next/next/no-img-element */
 
 interface Keyword {
   id: string;
@@ -47,6 +48,8 @@ interface User {
   id: string;
   email: string;
   twitter_username: string | null;
+  twitter_avatar: string | null;
+  twitter_name: string | null;
   timezone: string | null;
   scheduling_start_time: string | null;
   scheduling_time_gap: number | null;
@@ -100,6 +103,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteConfirmUsername, setDeleteConfirmUsername] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
 
   const router = useRouter();
   const supabase = createClient();
@@ -186,6 +190,21 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
     }
   };
 
+  const reconnectTwitter = async () => {
+    setIsReconnecting(true);
+    try {
+      const response = await fetch("/api/auth/twitter");
+      if (!response.ok) throw new Error("Failed to start reconnection");
+      const data = await response.json();
+      if (data.url) {
+        window.location.href = data.url;
+      }
+    } catch {
+      toast.error("Failed to reconnect Twitter");
+      setIsReconnecting(false);
+    }
+  };
+
   const deleteAccount = async () => {
     if (
       !user.twitter_username ||
@@ -235,6 +254,51 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
         </TabsList>
 
         <TabsContent value="general" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Connected Twitter Account</CardTitle>
+              <CardDescription>Your linked Twitter/X account</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  {user.twitter_avatar ? (
+                    <img
+                      src={user.twitter_avatar}
+                      alt=""
+                      className="h-12 w-12 rounded-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-medium">
+                      {user.twitter_name?.[0]?.toUpperCase() || "?"}
+                    </div>
+                  )}
+                  <div>
+                    <p className="font-medium">
+                      {user.twitter_name || "Unknown"}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      @{user.twitter_username}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={reconnectTwitter}
+                  disabled={isReconnecting}
+                >
+                  {isReconnecting ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
+                  Reconnect
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Timezone</CardTitle>

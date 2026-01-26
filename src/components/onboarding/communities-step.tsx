@@ -226,6 +226,12 @@ export function CommunitiesStep({
         );
       }
 
+      // Invalidate recommended authors cache
+      await supabase
+        .from("user_recommended_authors_cache")
+        .delete()
+        .eq("user_id", user.id);
+
       onNext();
     } catch (error) {
       toast.error("Failed to save communities");

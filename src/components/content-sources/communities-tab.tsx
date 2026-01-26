@@ -11,7 +11,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Loader2, Plus, Search, Check, Users, Minus } from "lucide-react";
-import { PageTitle } from "@/components/ui/page-title";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -114,6 +113,14 @@ export function CommunitiesTab({
         );
       }
 
+      // Invalidate recommended authors cache when communities change
+      if (toAdd.length > 0 || toRemove.length > 0) {
+        await supabase
+          .from("user_recommended_authors_cache")
+          .delete()
+          .eq("user_id", user.id);
+      }
+
       onFollowedIdsChange([...newIds]);
       setDialogOpen(false);
       toast.success(`Following ${newIds.size} communities`);
@@ -137,6 +144,12 @@ export function CommunitiesTab({
         .delete()
         .eq("user_id", user.id)
         .eq("community_id", communityId);
+
+      // Invalidate recommended authors cache
+      await supabase
+        .from("user_recommended_authors_cache")
+        .delete()
+        .eq("user_id", user.id);
 
       onFollowedIdsChange(
         followedCommunityIds.filter((id) => id !== communityId),
@@ -163,30 +176,24 @@ export function CommunitiesTab({
   return (
     <>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <PageTitle
-            title="Communities"
-            description="Twitter communities you follow for content inspiration"
-            infoTooltip="Follow communities to discover relevant content and authors in your niche."
-          />
-          <Button onClick={openDialog}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Communities
-          </Button>
-        </div>
-
         <div className="space-y-4">
-          {followedCommunities.length > 0 && (
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search followed communities..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-          )}
+          <div className="flex gap-2">
+            {followedCommunities.length > 0 && (
+              <div className="relative w-full">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search followed communities..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+            )}
+            <Button onClick={openDialog}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Communities
+            </Button>
+          </div>
 
           {filteredFollowed.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
@@ -211,7 +218,7 @@ export function CommunitiesTab({
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-5xl max-h-[80vh] flex flex-col">
+        <DialogContent className="max-w-5xl! max-h-[80vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>Select Communities to Follow</DialogTitle>
           </DialogHeader>
@@ -284,7 +291,7 @@ function CommunityCard({
           : "border-border hover:border-primary/50",
       )}
     >
-      <div className="relative h-16 w-full bg-muted">
+      <div className="relative h-28 w-full bg-muted">
         {community.banner_url ? (
           <Image
             src={community.banner_url}
@@ -309,14 +316,14 @@ function CommunityCard({
               e.stopPropagation();
               onUnfollow?.();
             }}
-            className="absolute top-2 right-2 h-5 w-5 bg-muted-foreground/80 rounded-full flex items-center justify-center hover:bg-muted-foreground transition-colors"
+            className="absolute top-2 right-2 h-5 w-5 bg-muted-foreground/80 rounded-full flex items-center justify-center hover:bg-muted-foreground transition-colors cursor-pointer"
           >
             <Minus className="h-3 w-3 text-background" />
           </button>
         )}
       </div>
 
-      <div className="p-2 space-y-1">
+      <div className="p-4 space-y-1">
         <h4 className="font-medium text-sm line-clamp-1">{community.name}</h4>
         {community.description && (
           <p className="text-xs text-muted-foreground line-clamp-2">

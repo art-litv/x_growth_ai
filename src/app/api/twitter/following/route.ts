@@ -67,20 +67,56 @@ export async function GET() {
       []
     ).map(
       (user: {
-        id: string;
-        userName: string;
-        name: string;
-        profilePicture: string;
-        description: string;
+        id?: string;
+        rest_id?: string;
+        userName?: string;
+        username?: string;
+        screen_name?: string;
+        name?: string;
+        profilePicture?: string;
+        profile_image_url?: string;
+        profile_image_url_https?: string;
+        profileImageUrl?: string;
+        avatar?: string;
+        avatar_url?: string;
+        description?: string;
         followersCount?: number;
+        followers_count?: number;
         followers?: number;
+        public_metrics?: { followers_count?: number };
+        legacy?: {
+          screen_name?: string;
+          name?: string;
+          profile_image_url_https?: string;
+          description?: string;
+          followers_count?: number;
+        };
       }) => ({
-        id: user.id,
-        username: user.userName,
-        name: user.name,
-        avatar: user.profilePicture,
-        description: user.description,
-        followersCount: user.followersCount || user.followers || 0,
+        id: user.id || user.rest_id || "",
+        username:
+          user.userName ||
+          user.username ||
+          user.screen_name ||
+          user.legacy?.screen_name ||
+          "",
+        name: user.name || user.legacy?.name || "",
+        avatar:
+          user.profilePicture ||
+          user.profile_image_url ||
+          user.profile_image_url_https ||
+          user.profileImageUrl ||
+          user.avatar ||
+          user.avatar_url ||
+          user.legacy?.profile_image_url_https ||
+          null,
+        description: user.description || user.legacy?.description || "",
+        followersCount:
+          user.followersCount ||
+          user.followers_count ||
+          user.followers ||
+          user.public_metrics?.followers_count ||
+          user.legacy?.followers_count ||
+          0,
       }),
     );
 
