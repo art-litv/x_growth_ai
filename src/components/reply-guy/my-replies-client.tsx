@@ -21,7 +21,6 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
-import { PageTitle } from "@/components/ui/page-title";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -48,15 +47,15 @@ interface PostReply {
   is_answered: boolean;
 }
 
-interface PublishedPageClientProps {
+interface MyRepliesClientProps {
   initialPosts: PublishedPost[];
   initialReplies: PostReply[];
 }
 
-export function PublishedPageClient({
+export function MyRepliesClient({
   initialPosts,
   initialReplies,
-}: PublishedPageClientProps) {
+}: MyRepliesClientProps) {
   const [posts] = useState(initialPosts);
   const [replies, setReplies] = useState(initialReplies);
   const [selectedReply, setSelectedReply] = useState<PostReply | null>(null);
@@ -155,13 +154,7 @@ export function PublishedPageClient({
   const answeredReplies = replies.filter((r) => r.is_answered);
 
   return (
-    <div className="p-6 space-y-6 max-w-3xl mx-auto">
-      <PageTitle
-        title="Replies"
-        description="Respond to comments on your posts with AI-assisted replies"
-        infoTooltip="Click on any reply to see AI-generated response suggestions"
-      />
-
+    <div className="space-y-6">
       {replies.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center justify-center py-16">
@@ -192,10 +185,9 @@ export function PublishedPageClient({
                 return (
                   <Card
                     key={reply.id}
-                    className="overflow-hidden hover:shadow-md transition-all cursor-pointer border-amber-500/20 bg-amber-500/5"
-                    onClick={() => handleOpenReplyDialog(reply)}
+                    className="overflow-hidden hover:shadow-md transition-all border-amber-500/20 bg-amber-500/5"
                   >
-                    <CardContent className="p-4">
+                    <CardContent className="px-4">
                       <div className="text-xs text-muted-foreground mb-3">
                         Replied to your post{" "}
                         <span className="font-medium text-foreground">
@@ -298,7 +290,7 @@ export function PublishedPageClient({
                     key={reply.id}
                     className="overflow-hidden opacity-60 hover:opacity-100 transition-opacity"
                   >
-                    <CardContent className="p-4">
+                    <CardContent className="px-4">
                       <div className="text-xs text-muted-foreground mb-3">
                         Replied to your post{" "}
                         <span className="font-medium text-foreground">

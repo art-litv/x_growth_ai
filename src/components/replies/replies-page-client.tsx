@@ -28,7 +28,6 @@ import {
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, AlertCircle } from "lucide-react";
-import { PageTitle } from "@/components/ui/page-title";
 
 interface QueuedPost {
   id: string;
@@ -422,16 +421,7 @@ export function RepliesPageClient({
 
   if (queue.length === 0) {
     return (
-      <div className="p-6">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <PageTitle
-              title="Post Replies"
-              description="Engage with posts in your feed"
-              infoTooltip="Browse posts from your feed and keywords, like or skip them, and generate AI-powered reply suggestions to boost engagement."
-            />
-          </div>
-        </div>
+      <div>
         <Card>
           <CardContent className="py-12 text-center space-y-4">
             <p className="text-muted-foreground">No posts in queue.</p>
@@ -477,15 +467,7 @@ export function RepliesPageClient({
   }
 
   return (
-    <div className="p-4 md:p-6">
-      <div className="mb-12">
-        <PageTitle
-          title="Post Replies"
-          description="Engage with posts from your feed and keywords"
-          infoTooltip="Browse posts from your feed and keywords, like or skip them, and generate AI-powered reply suggestions to boost engagement."
-        />
-      </div>
-
+    <div>
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center justify-between pb-2">
           <p className="text-sm text-muted-foreground">

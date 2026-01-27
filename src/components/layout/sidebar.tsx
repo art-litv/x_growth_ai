@@ -15,7 +15,6 @@ import {
   X,
   ChevronDown,
   BookSearch,
-  CheckCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -44,9 +43,8 @@ type NavItem =
 
 const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
-  { name: "Replies", href: "/replies", icon: MessageSquare },
+  { name: "Reply Guy", href: "/reply-guy/new-posts", icon: MessageSquare },
   { name: "Content posting", href: "/categories", icon: Tag },
-  { name: "Published posts", href: "/published", icon: CheckCircle },
   {
     name: "Content Sources",
     href: "/content-sources/communities",
@@ -146,7 +144,8 @@ export function Sidebar() {
     const isActive =
       pathname === item.href ||
       (item.href?.includes("/content-sources") &&
-        pathname.startsWith("/content-sources"));
+        pathname.startsWith("/content-sources")) ||
+      (item.href?.includes("/reply-guy") && pathname.startsWith("/reply-guy"));
     return (
       <Link
         key={item.name}
@@ -188,7 +187,8 @@ export function Sidebar() {
     const isActive =
       pathname === item.href ||
       (item.href?.includes("/content-sources") &&
-        pathname.startsWith("/content-sources"));
+        pathname.startsWith("/content-sources")) ||
+      (item.href?.includes("/reply-guy") && pathname.startsWith("/reply-guy"));
     return (
       <Link
         key={item.name}
