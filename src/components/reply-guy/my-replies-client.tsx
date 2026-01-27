@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -13,12 +14,13 @@ import {
 } from "@/components/ui/dialog";
 import {
   Heart,
+  HeartOff,
   MessageCircle,
-  ExternalLink,
   Check,
   Sparkles,
   Loader2,
-  ThumbsUp,
+  ArrowRight,
+  Send,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
@@ -45,6 +47,8 @@ interface PostReply {
   reply_content: string;
   reply_created_at: string | null;
   is_answered: boolean;
+  is_liked?: boolean;
+  liked_at?: string | null;
 }
 
 interface MyRepliesClientProps {
@@ -61,7 +65,18 @@ export function MyRepliesClient({
   const [selectedReply, setSelectedReply] = useState<PostReply | null>(null);
   const [aiReplies, setAiReplies] = useState<string[]>([]);
   const [loadingAiReplies, setLoadingAiReplies] = useState(false);
-  const [likingReply, setLikingReply] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+
+  // Like flow state
+  const [pendingLikeReply, setPendingLikeReply] = useState<PostReply | null>(
+    null,
+  );
+  const [likeConfirmDialogOpen, setLikeConfirmDialogOpen] = useState(false);
+  const [unlikeConfirmDialogOpen, setUnlikeConfirmDialogOpen] = useState(false);
+
+  // Reply flow state
+  const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
+  const [pendingReplyId, setPendingReplyId] = useState<string | null>(null);
 
   const getPostForReply = (postId: string) => {
     return posts.find((p) => p.id === postId);
@@ -70,6 +85,7 @@ export function MyRepliesClient({
   const handleOpenReplyDialog = async (reply: PostReply) => {
     setSelectedReply(reply);
     setAiReplies([]);
+    setReplyText("");
     setLoadingAiReplies(true);
 
     try {
@@ -95,8 +111,12 @@ export function MyRepliesClient({
     }
   };
 
-  const handleSelectReply = (replyText: string) => {
-    if (!selectedReply) return;
+  const handleSelectAiReply = (suggestion: string) => {
+    setReplyText(suggestion);
+  };
+
+  const handleSendReply = () => {
+    if (!selectedReply || !replyText.trim()) return;
 
     const encodedText = encodeURIComponent(
       `@${selectedReply.twitter_author_username} ${replyText}`,
@@ -104,11 +124,38 @@ export function MyRepliesClient({
     const twitterUrl = `https://twitter.com/intent/tweet?in_reply_to=${selectedReply.twitter_reply_id}&text=${encodedText}`;
     window.open(twitterUrl, "_blank");
 
-    handleMarkAsAnswered(selectedReply.id);
+    setPendingReplyId(selectedReply.id);
     setSelectedReply(null);
+    setReplyConfirmDialogOpen(true);
   };
 
-  const handleMarkAsAnswered = async (replyId: string) => {
+  const confirmReplySent = async (confirmed: boolean) => {
+    setReplyConfirmDialogOpen(false);
+    if (confirmed && pendingReplyId) {
+      try {
+        const response = await fetch("/api/replies/mark-answered", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ replyId: pendingReplyId }),
+        });
+
+        if (response.ok) {
+          setReplies((prev) =>
+            prev.map((r) =>
+              r.id === pendingReplyId ? { ...r, is_answered: true } : r,
+            ),
+          );
+          toast.success("Reply marked as answered!");
+        }
+      } catch (error) {
+        console.error("Error marking reply as answered:", error);
+      }
+    }
+    setPendingReplyId(null);
+    setReplyText("");
+  };
+
+  const handleSkipReply = async (replyId: string) => {
     try {
       const response = await fetch("/api/replies/mark-answered", {
         method: "POST",
@@ -120,34 +167,88 @@ export function MyRepliesClient({
         setReplies((prev) =>
           prev.map((r) => (r.id === replyId ? { ...r, is_answered: true } : r)),
         );
+        toast.success("Skipped");
       }
     } catch (error) {
-      console.error("Error marking reply as answered:", error);
+      console.error("Error skipping reply:", error);
     }
+    setSelectedReply(null);
   };
 
-  const handleLikeReply = async (reply: PostReply) => {
-    setLikingReply(reply.id);
-    try {
-      const response = await fetch("/api/replies/like", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tweetId: reply.twitter_reply_id }),
-      });
+  // Like flow - opens Twitter, then shows confirm dialog
+  const handleLikeReply = (reply: PostReply) => {
+    const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
+    window.open(twitterUrl, "_blank");
+    setPendingLikeReply(reply);
+    setLikeConfirmDialogOpen(true);
+  };
 
-      if (response.ok) {
-        toast.success("Liked on Twitter!");
-      } else {
-        const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
-        window.open(twitterUrl, "_blank");
-        toast.info("Opened tweet to like manually");
+  const confirmLike = async (confirmed: boolean) => {
+    setLikeConfirmDialogOpen(false);
+    if (confirmed && pendingLikeReply) {
+      try {
+        const response = await fetch("/api/replies/toggle-like", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            replyId: pendingLikeReply.id,
+            isLiked: true,
+          }),
+        });
+
+        if (response.ok) {
+          setReplies((prev) =>
+            prev.map((r) =>
+              r.id === pendingLikeReply.id
+                ? { ...r, is_liked: true, liked_at: new Date().toISOString() }
+                : r,
+            ),
+          );
+          toast.success("Like recorded!");
+        }
+      } catch (error) {
+        console.error("Error recording like:", error);
       }
-    } catch {
-      const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
-      window.open(twitterUrl, "_blank");
-    } finally {
-      setLikingReply(null);
     }
+    setPendingLikeReply(null);
+  };
+
+  // Unlike flow - opens Twitter, then shows confirm dialog
+  const handleUnlikeReply = (reply: PostReply) => {
+    const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
+    window.open(twitterUrl, "_blank");
+    setPendingLikeReply(reply);
+    setUnlikeConfirmDialogOpen(true);
+  };
+
+  const confirmUnlike = async (confirmed: boolean) => {
+    setUnlikeConfirmDialogOpen(false);
+    if (confirmed && pendingLikeReply) {
+      try {
+        const response = await fetch("/api/replies/toggle-like", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            replyId: pendingLikeReply.id,
+            isLiked: false,
+          }),
+        });
+
+        if (response.ok) {
+          setReplies((prev) =>
+            prev.map((r) =>
+              r.id === pendingLikeReply.id
+                ? { ...r, is_liked: false, liked_at: null }
+                : r,
+            ),
+          );
+          toast.success("Unlike recorded!");
+        }
+      } catch (error) {
+        console.error("Error recording unlike:", error);
+      }
+    }
+    setPendingLikeReply(null);
   };
 
   const unansweredReplies = replies.filter((r) => !r.is_answered);
@@ -232,23 +333,33 @@ export function MyRepliesClient({
                           </p>
 
                           <div className="flex items-center gap-2 mt-3">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 text-xs rounded-lg hover:bg-rose-500/10 hover:text-rose-500"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleLikeReply(reply);
-                              }}
-                              disabled={likingReply === reply.id}
-                            >
-                              {likingReply === reply.id ? (
-                                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                              ) : (
+                            {reply.is_liked ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-xs rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleUnlikeReply(reply);
+                                }}
+                              >
+                                <HeartOff className="h-3.5 w-3.5 mr-1.5" />
+                                Unlike
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 text-xs rounded-lg hover:bg-rose-500/10 hover:text-rose-500"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleLikeReply(reply);
+                                }}
+                              >
                                 <Heart className="h-3.5 w-3.5 mr-1.5" />
-                              )}
-                              Like
-                            </Button>
+                                Like
+                              </Button>
+                            )}
                             <Button
                               variant="outline"
                               size="sm"
@@ -260,6 +371,18 @@ export function MyRepliesClient({
                             >
                               <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                               Reply with AI
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 text-xs rounded-lg"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSkipReply(reply.id);
+                              }}
+                            >
+                              <ArrowRight className="h-3.5 w-3.5 mr-1.5" />
+                              Skip
                             </Button>
                           </div>
                         </div>
@@ -346,6 +469,7 @@ export function MyRepliesClient({
         </div>
       )}
 
+      {/* Reply Dialog */}
       <Dialog
         open={!!selectedReply}
         onOpenChange={(open) => !open && setSelectedReply(null)}
@@ -363,7 +487,7 @@ export function MyRepliesClient({
                 <p className="text-sm">{selectedReply.reply_content}</p>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <div className="flex items-center gap-2 text-sm font-medium">
                   <Sparkles className="h-4 w-4 text-primary" />
                   AI-Generated Replies
@@ -378,10 +502,12 @@ export function MyRepliesClient({
                     {aiReplies.map((suggestion, index) => (
                       <button
                         key={index}
-                        onClick={() => handleSelectReply(suggestion)}
+                        onClick={() => handleSelectAiReply(suggestion)}
                         className={cn(
                           "w-full text-left p-3 rounded-lg border transition-all",
                           "hover:border-primary hover:bg-primary/5",
+                          replyText === suggestion &&
+                            "border-primary bg-primary/5",
                         )}
                       >
                         <p className="text-sm">{suggestion}</p>
@@ -394,34 +520,98 @@ export function MyRepliesClient({
                   </div>
                 )}
 
-                <div className="pt-2 flex gap-2">
-                  <Button
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => {
-                      const twitterUrl = `https://twitter.com/intent/tweet?in_reply_to=${selectedReply.twitter_reply_id}`;
-                      window.open(twitterUrl, "_blank");
-                      handleMarkAsAnswered(selectedReply.id);
-                      setSelectedReply(null);
-                    }}
-                  >
-                    <ExternalLink className="h-4 w-4 mr-2" />
-                    Write Custom Reply
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      handleMarkAsAnswered(selectedReply.id);
-                      setSelectedReply(null);
-                    }}
-                  >
-                    <ThumbsUp className="h-4 w-4 mr-2" />
-                    Skip
-                  </Button>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Your Reply</label>
+                  <Textarea
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder="Write your reply..."
+                    rows={3}
+                    maxLength={280}
+                  />
+                  <p className="text-xs text-muted-foreground text-right">
+                    {replyText.length}/280
+                  </p>
                 </div>
+
+                <Button
+                  className="w-full"
+                  onClick={handleSendReply}
+                  disabled={!replyText.trim()}
+                >
+                  <Send className="h-4 w-4 mr-2" />
+                  Send Reply
+                </Button>
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Like Confirm Dialog */}
+      <Dialog
+        open={likeConfirmDialogOpen}
+        onOpenChange={setLikeConfirmDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you like the post?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Please confirm if you liked the post on Twitter/X.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => confirmLike(false)}>
+              No
+            </Button>
+            <Button onClick={() => confirmLike(true)}>Yes, I liked it</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unlike Confirm Dialog */}
+      <Dialog
+        open={unlikeConfirmDialogOpen}
+        onOpenChange={setUnlikeConfirmDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you unlike the post?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Please confirm if you unliked the post on Twitter/X.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => confirmUnlike(false)}>
+              No
+            </Button>
+            <Button onClick={() => confirmUnlike(true)}>
+              Yes, I unliked it
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reply Confirm Dialog */}
+      <Dialog
+        open={replyConfirmDialogOpen}
+        onOpenChange={setReplyConfirmDialogOpen}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Did you send the reply?</DialogTitle>
+          </DialogHeader>
+          <p className="text-muted-foreground">
+            Please confirm if you sent the reply on Twitter/X.
+          </p>
+          <div className="flex justify-end gap-2 pt-4">
+            <Button variant="outline" onClick={() => confirmReplySent(false)}>
+              No
+            </Button>
+            <Button onClick={() => confirmReplySent(true)}>
+              Yes, I sent it
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

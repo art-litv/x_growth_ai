@@ -16,19 +16,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { replyId, liked } = await request.json();
+    const { replyId, isLiked } = await request.json();
 
-    if (!replyId || typeof liked !== "boolean") {
+    if (!replyId || typeof isLiked !== "boolean") {
       return NextResponse.json(
-        { error: "replyId and liked are required" },
+        { error: "replyId and isLiked are required" },
         { status: 400 },
       );
     }
 
-    // Update the is_liked status in database
+    // Get the current reply to check liked_at for unlike logic
+    const { data: currentReply } = (await supabase
+      .from("post_replies")
+      .select("liked_at")
+      .eq("id", replyId)
+      .single()) as { data: { liked_at: string | null } | null };
+
+    // Update the is_liked status and liked_at in database
+    const updateData = isLiked
+      ? { is_liked: true, liked_at: new Date().toISOString() }
+      : { is_liked: false, liked_at: null };
+
     const { error } = await supabase
       .from("post_replies")
-      .update({ is_liked: liked })
+      .update(updateData)
       .eq("id", replyId);
 
     if (error) {
@@ -40,13 +51,25 @@ export async function POST(request: Request) {
     }
 
     // Record or delete activity based on liked status
-    if (liked) {
+    if (isLiked) {
       await recordActivity(supabase, user.id, "like", replyId);
     } else {
-      await deleteActivity(supabase, user.id, "like", replyId);
+      // Only delete activity (decrement daily goals) if the like was made today
+      if (currentReply?.liked_at) {
+        const likedDate = new Date(currentReply.liked_at);
+        const today = new Date();
+        const isToday =
+          likedDate.getFullYear() === today.getFullYear() &&
+          likedDate.getMonth() === today.getMonth() &&
+          likedDate.getDate() === today.getDate();
+
+        if (isToday) {
+          await deleteActivity(supabase, user.id, "like", replyId);
+        }
+      }
     }
 
-    return NextResponse.json({ success: true, liked });
+    return NextResponse.json({ success: true, isLiked });
   } catch (error) {
     console.error("Failed to toggle like:", error);
     return NextResponse.json(

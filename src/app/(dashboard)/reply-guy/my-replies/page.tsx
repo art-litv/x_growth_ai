@@ -23,7 +23,7 @@ export default async function MyRepliesPage() {
 
   const { data: postReplies, error: repliesError } = await supabase
     .from("post_replies")
-    .select("*")
+    .select("*, is_liked, liked_at")
     .eq("user_id", user.id)
     .order("reply_created_at", { ascending: false });
 

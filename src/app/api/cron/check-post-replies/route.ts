@@ -260,7 +260,7 @@ async function sendNotificationEmail(
     const emailHtml = await render(
       PendingRepliesEmail({
         replyCount: unansweredCount,
-        publishedUrl: `${baseUrl}/published`,
+        publishedUrl: `${baseUrl}/reply-guy/my-replies`,
       }),
     );
 

@@ -46,20 +46,37 @@ Generate exactly 3 reply suggestions. Return them as a JSON array of strings, no
       max_tokens: 500,
     });
 
-    const responseText = completion.choices[0]?.message?.content || "[]";
+    let responseText = completion.choices[0]?.message?.content || "[]";
+
+    // Remove markdown code blocks if present
+    responseText = responseText
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
 
     let suggestions: string[] = [];
     try {
       const parsed = JSON.parse(responseText);
       if (Array.isArray(parsed)) {
-        suggestions = parsed.slice(0, 3);
+        suggestions = parsed.slice(0, 3).map((s: string) => String(s).trim());
       }
     } catch {
-      const lines = responseText
-        .split("\n")
-        .filter((line) => line.trim())
-        .slice(0, 3);
-      suggestions = lines;
+      // Try to extract strings from malformed JSON
+      const matches = responseText.match(/"([^"]+)"/g);
+      if (matches) {
+        suggestions = matches.slice(0, 3).map((s) => s.replace(/^"|"$/g, ""));
+      } else {
+        const lines = responseText
+          .split("\n")
+          .filter(
+            (line) =>
+              line.trim() && !line.startsWith("[") && !line.startsWith("]"),
+          )
+          .slice(0, 3)
+          .map((line) => line.replace(/^[\d\.\-\*]\s*/, "").trim());
+        suggestions = lines;
+      }
     }
 
     return NextResponse.json({ suggestions });
