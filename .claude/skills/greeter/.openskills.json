@@ -1,0 +1,7 @@
+{
+  "source": "google-gemini/gemini-cli",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/google-gemini/gemini-cli",
+  "subpath": "packages/cli/src/commands/extensions/examples/skills/skills/greeter",
+  "installedAt": "2026-01-27T15:21:16.260Z"
+}

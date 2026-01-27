@@ -1,0 +1,7 @@
+{
+  "source": "vercel/next.js",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/vercel/next.js",
+  "subpath": ".claude/skills/update-docs",
+  "installedAt": "2026-01-27T15:20:49.584Z"
+}

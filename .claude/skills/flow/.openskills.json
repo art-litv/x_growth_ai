@@ -1,0 +1,7 @@
+{
+  "source": "facebook/react",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/facebook/react",
+  "subpath": ".claude/skills/flow",
+  "installedAt": "2026-01-27T15:19:28.761Z"
+}

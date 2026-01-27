@@ -1,0 +1,7 @@
+{
+  "source": "vercel/next.js",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/vercel/next.js",
+  "subpath": ".claude-plugin/plugins/cache-components/skills/cache-components",
+  "installedAt": "2026-01-27T15:20:49.589Z"
+}

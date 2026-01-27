@@ -1,0 +1,7 @@
+{
+  "source": "vercel-labs/agent-skills",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/vercel-labs/agent-skills",
+  "subpath": "skills/claude.ai/vercel-deploy-claimable",
+  "installedAt": "2026-01-27T15:11:06.482Z"
+}

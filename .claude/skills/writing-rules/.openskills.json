@@ -1,0 +1,7 @@
+{
+  "source": "anthropics/claude-code",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/anthropics/claude-code",
+  "subpath": "plugins/hookify/skills/writing-rules",
+  "installedAt": "2026-01-27T15:21:26.746Z"
+}

@@ -1,0 +1,7 @@
+{
+  "source": "anthropics/claude-code",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/anthropics/claude-code",
+  "subpath": "plugins/claude-opus-4-5-migration/skills/claude-opus-4-5-migration",
+  "installedAt": "2026-01-27T15:21:26.741Z"
+}

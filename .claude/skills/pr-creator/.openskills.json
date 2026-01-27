@@ -1,0 +1,7 @@
+{
+  "source": "google-gemini/gemini-cli",
+  "sourceType": "git",
+  "repoUrl": "https://github.com/google-gemini/gemini-cli",
+  "subpath": ".gemini/skills/pr-creator",
+  "installedAt": "2026-01-27T15:21:16.259Z"
+}
