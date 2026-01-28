@@ -478,10 +478,7 @@ async function fetchPostsForUser(
 
             try {
               const communityUrl = new URL(endpoint);
-              communityUrl.searchParams.append(
-                "communityId",
-                twitterCommunityId,
-              );
+              communityUrl.searchParams.append("id", twitterCommunityId);
 
               const response = await fetch(communityUrl.toString(), {
                 headers: { "X-API-Key": apiKey },
