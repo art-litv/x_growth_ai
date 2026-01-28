@@ -128,18 +128,13 @@ async function fetchPostsForUser(
     .eq("is_enabled", true)
     .order("priority", { ascending: true });
 
-  // Default to legacy behavior if no priorities configured
-  const sourcePriorities: SourcePriority[] =
-    priorities && priorities.length > 0
-      ? priorities
-      : [
-          {
-            source_type: "keywords",
-            priority: 1,
-            is_enabled: true,
-            selected_topic_ids: null,
-          },
-        ];
+  // Only use explicitly enabled sources - no defaults
+  const sourcePriorities: SourcePriority[] = priorities || [];
+
+  if (sourcePriorities.length === 0) {
+    console.log(`No enabled content sources for user ${user.id} - skipping`);
+    return 0;
+  }
 
   // Get already seen post IDs to avoid duplicates (last 7 days)
   const sevenDaysAgo = new Date();
@@ -277,47 +272,49 @@ async function fetchPostsForUser(
 
     switch (source.source_type) {
       case "authors": {
-        // Fetch posts from user's content authors
+        // Fetch posts from ALL user's content authors
         if (userAuthors && userAuthors.length > 0) {
-          const randomAuthor =
-            userAuthors[Math.floor(Math.random() * userAuthors.length)];
-
           const endpoint = `${TWITTER_API_BASE}/twitter/user/last_tweets`;
           console.log(`  API Endpoint: ${endpoint}`);
-          console.log(`  Author: @${randomAuthor.username}`);
+          console.log(`  Authors to fetch: ${userAuthors.length}`);
 
-          try {
-            const timelineUrl = new URL(endpoint);
-            timelineUrl.searchParams.append("userName", randomAuthor.username);
+          for (const author of userAuthors) {
+            console.log(`  Fetching from @${author.username}...`);
 
-            const response = await fetch(timelineUrl.toString(), {
-              headers: { "X-API-Key": apiKey },
-            });
-            apiCallsUsed++;
+            try {
+              const timelineUrl = new URL(endpoint);
+              timelineUrl.searchParams.append("userName", author.username);
 
-            if (response.ok) {
-              const data = await response.json();
-              const tweetsRaw = data.tweets || data.data || data.results || [];
-              const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-              console.log(`  Raw tweets returned: ${tweets.length}`);
-              const addedCount = processTweets(
-                tweets,
-                "author",
-                randomAuthor.username,
-                undefined,
-                true,
-              );
-              console.log(`  Posts added after filtering: ${addedCount}`);
-            } else {
-              console.log(
-                `  API error: ${response.status} ${response.statusText}`,
+              const response = await fetch(timelineUrl.toString(), {
+                headers: { "X-API-Key": apiKey },
+              });
+              apiCallsUsed++;
+
+              if (response.ok) {
+                const data = await response.json();
+                const tweetsRaw =
+                  data.tweets || data.data || data.results || [];
+                const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+                console.log(`    Raw tweets returned: ${tweets.length}`);
+                const addedCount = processTweets(
+                  tweets,
+                  "author",
+                  author.username,
+                  undefined,
+                  true,
+                );
+                console.log(`    Posts added after filtering: ${addedCount}`);
+              } else {
+                console.log(
+                  `    API error: ${response.status} ${response.statusText}`,
+                );
+              }
+            } catch (e) {
+              console.error(
+                `Error fetching posts from @${author.username}:`,
+                e,
               );
             }
-          } catch (e) {
-            console.error(
-              `Error fetching posts from @${randomAuthor.username}:`,
-              e,
-            );
           }
         } else {
           console.log(`  No authors configured for this user`);
