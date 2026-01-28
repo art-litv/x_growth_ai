@@ -464,7 +464,7 @@ async function fetchPostsForUser(
       }
 
       case "communities": {
-        // Fetch posts from ALL communities and add ALL posts meeting follower threshold
+        // Fetch ALL posts from ALL communities where author has 5k+ followers
         if (userCommunities && userCommunities.length > 0) {
           console.log(`  User communities: ${userCommunities.length}`);
 
@@ -476,13 +476,12 @@ async function fetchPostsForUser(
             const twitterCommunityId = communityData.twitter_community_id;
             const communityName = communityData.name;
 
-            const endpoint = `${TWITTER_API_BASE}/twitter/community/tweets`;
-            console.log(
-              `  Community: ${communityName} (Twitter ID: ${twitterCommunityId})`,
-            );
+            console.log(`  Community: ${communityName}`);
 
             try {
-              const communityUrl = new URL(endpoint);
+              const communityUrl = new URL(
+                `${TWITTER_API_BASE}/twitter/community/tweets`,
+              );
               communityUrl.searchParams.append(
                 "community_id",
                 twitterCommunityId,
@@ -505,20 +504,15 @@ async function fetchPostsForUser(
                   "community",
                   communityName,
                   undefined,
-                  true,
+                  false, // Apply 1-hour time filter
                   MIN_FOLLOWERS_COMMUNITY,
                 );
                 console.log(`    Added (5k+ followers): ${addedCount}`);
               } else {
-                console.log(
-                  `    API error: ${response.status} - ${JSON.stringify(data)}`,
-                );
+                console.log(`    API error: ${response.status}`);
               }
             } catch (e) {
-              console.error(
-                `Error fetching community posts for ${communityName}:`,
-                e,
-              );
+              console.error(`Error fetching ${communityName}:`, e);
             }
           }
         } else {
