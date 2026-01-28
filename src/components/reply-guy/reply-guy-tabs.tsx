@@ -1,15 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { MessageSquare, Send } from "lucide-react";
+import { MessageSquare, Send, Settings2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/components/ui/page-title";
 import { useReplyGuy } from "./reply-guy-context";
+import { ContentSourcePriorityDialog } from "./content-source-priority-dialog";
 
 export function ReplyGuyTabs() {
   const pathname = usePathname();
   const { queueCount, unansweredCount } = useReplyGuy();
+  const [priorityDialogOpen, setPriorityDialogOpen] = useState(false);
 
   const tabs = [
     {
@@ -35,11 +39,22 @@ export function ReplyGuyTabs() {
 
   return (
     <div className="space-y-4">
-      <PageTitle
-        title="Reply Guy"
-        description={activeTab.description}
-        infoTooltip="Engage with posts and manage replies to grow your audience"
-      />
+      <div className="flex items-start justify-between">
+        <PageTitle
+          title="Reply Guy"
+          description={activeTab.description}
+          infoTooltip="Engage with posts and manage replies to grow your audience"
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2"
+          onClick={() => setPriorityDialogOpen(true)}
+        >
+          <Settings2 className="h-4 w-4" />
+          Sources
+        </Button>
+      </div>
       <div className="flex border-b">
         {tabs.map((tab) => {
           const isActive =
@@ -66,6 +81,11 @@ export function ReplyGuyTabs() {
           );
         })}
       </div>
+
+      <ContentSourcePriorityDialog
+        open={priorityDialogOpen}
+        onOpenChange={setPriorityDialogOpen}
+      />
     </div>
   );
 }

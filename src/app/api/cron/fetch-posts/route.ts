@@ -102,6 +102,15 @@ function extractMediaUrls(tweet: any): string[] | null {
   return mediaUrls.length > 0 ? mediaUrls : null;
 }
 
+type ContentSourceType = "communities" | "authors" | "topics" | "keywords";
+
+interface SourcePriority {
+  source_type: ContentSourceType;
+  priority: number;
+  is_enabled: boolean;
+  selected_topic_ids: string[] | null;
+}
+
 async function fetchPostsForUser(
   supabase: SupabaseClient<Database>,
   user: {
@@ -111,22 +120,26 @@ async function fetchPostsForUser(
   },
   apiKey: string,
 ) {
-  // Get user's keywords from all categories
-  const { data: categoryKeywords } = await supabase
-    .from("category_keywords")
-    .select("keyword:keywords(keyword), categories!inner(user_id)")
-    .eq("categories.user_id", user.id);
+  // Get user's content source priorities
+  const { data: priorities } = await supabase
+    .from("content_source_priorities")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("is_enabled", true)
+    .order("priority", { ascending: true });
 
-  const keywords =
-    categoryKeywords
-      ?.map((ck) => (ck.keyword as { keyword: string })?.keyword)
-      .filter(Boolean) || [];
-
-  // Get followed accounts from categories
-  const { data: followers } = await supabase
-    .from("category_followers")
-    .select("twitter_username, category_id, categories!inner(user_id)")
-    .eq("categories.user_id", user.id);
+  // Default to legacy behavior if no priorities configured
+  const sourcePriorities: SourcePriority[] =
+    priorities && priorities.length > 0
+      ? priorities
+      : [
+          {
+            source_type: "keywords",
+            priority: 1,
+            is_enabled: true,
+            selected_topic_ids: null,
+          },
+        ];
 
   // Get already seen post IDs to avoid duplicates (last 7 days)
   const sevenDaysAgo = new Date();
@@ -184,13 +197,15 @@ async function fetchPostsForUser(
     sourceType: string,
     sourceKeyword: string,
     searchKeywords?: string[],
-  ) => {
+    skipTimeCheck = false,
+  ): number => {
+    let addedCount = 0;
     for (const tweet of tweets) {
       if (seenIds.has(tweet.id)) continue;
 
       const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
-      // Skip time check for followed accounts, only apply to keyword searches
-      if (sourceType !== "follower" && tweetDate < oneHourAgo) continue;
+      // Skip time check for authors/followers, apply to keyword/topic searches
+      if (!skipTimeCheck && tweetDate < oneHourAgo) continue;
 
       const tweetContent = tweet.text || tweet.full_text || "";
       const matchedKeyword = searchKeywords
@@ -218,76 +233,290 @@ async function fetchPostsForUser(
         fetched_at: nowIso,
         twitter_created_at: tweetDate.toISOString(),
       });
+      addedCount++;
     }
+    return addedCount;
   };
 
-  // BUDGET OPTIMIZATION: Max 2 API calls per user per cron run
-  // 1M credits / 300 = 3,333 requests/month = ~111/day
-  // With 48 cron runs/day, that's ~2 calls per run total
-
+  // Track API calls for logging
   let apiCallsUsed = 0;
-  const maxApiCalls = 2; // Strict limit per user per cron run
 
-  // Strategy 1: Check ONE random follower (1 API call)
-  if (followers && followers.length > 0 && apiCallsUsed < maxApiCalls) {
-    const uniqueFollowers = [
-      ...new Set(followers.map((f) => f.twitter_username)),
-    ];
+  console.log(`\n========== FETCHING POSTS FOR USER ${user.id} ==========`);
+  console.log(
+    `Sources configured: ${sourcePriorities.map((s) => `${s.source_type}(priority:${s.priority})`).join(", ")}`,
+  );
 
-    // Pick one random follower to check
-    const randomFollower =
-      uniqueFollowers[Math.floor(Math.random() * uniqueFollowers.length)];
+  // Fetch data needed for different source types
+  const { data: userAuthors } = await supabase
+    .from("user_content_authors")
+    .select("twitter_user_id, username")
+    .eq("user_id", user.id);
 
-    try {
-      const timelineUrl = new URL(
-        `${TWITTER_API_BASE}/twitter/user/last_tweets`,
+  const { data: globalKeywords } = await supabase
+    .from("keywords")
+    .select("keyword")
+    .eq("user_id", user.id);
+
+  const { data: userCommunities } = await supabase
+    .from("user_communities")
+    .select("community_id")
+    .eq("user_id", user.id);
+
+  // Process sources in priority order, stop when posts found
+  for (const source of sourcePriorities) {
+    if (postsToAdd.length > 0) {
+      console.log(
+        `✓ Found ${postsToAdd.length} posts - stopping source iteration`,
       );
-      timelineUrl.searchParams.append("userName", randomFollower);
+      break;
+    }
 
-      const response = await fetch(timelineUrl.toString(), {
-        headers: { "X-API-Key": apiKey },
-      });
-      apiCallsUsed++;
+    console.log(
+      `\n--- Processing source: ${source.source_type.toUpperCase()} (priority: ${source.priority}) ---`,
+    );
 
-      if (response.ok) {
-        const data = await response.json();
-        const tweetsRaw = data.tweets || data.data || data.results || [];
-        const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-        processTweets(tweets, "follower", randomFollower);
+    switch (source.source_type) {
+      case "authors": {
+        // Fetch posts from user's content authors
+        if (userAuthors && userAuthors.length > 0) {
+          const randomAuthor =
+            userAuthors[Math.floor(Math.random() * userAuthors.length)];
+
+          const endpoint = `${TWITTER_API_BASE}/twitter/user/last_tweets`;
+          console.log(`  API Endpoint: ${endpoint}`);
+          console.log(`  Author: @${randomAuthor.username}`);
+
+          try {
+            const timelineUrl = new URL(endpoint);
+            timelineUrl.searchParams.append("userName", randomAuthor.username);
+
+            const response = await fetch(timelineUrl.toString(), {
+              headers: { "X-API-Key": apiKey },
+            });
+            apiCallsUsed++;
+
+            if (response.ok) {
+              const data = await response.json();
+              const tweetsRaw = data.tweets || data.data || data.results || [];
+              const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+              console.log(`  Raw tweets returned: ${tweets.length}`);
+              const addedCount = processTweets(
+                tweets,
+                "author",
+                randomAuthor.username,
+                undefined,
+                true,
+              );
+              console.log(`  Posts added after filtering: ${addedCount}`);
+            } else {
+              console.log(
+                `  API error: ${response.status} ${response.statusText}`,
+              );
+            }
+          } catch (e) {
+            console.error(
+              `Error fetching posts from @${randomAuthor.username}:`,
+              e,
+            );
+          }
+        } else {
+          console.log(`  No authors configured for this user`);
+        }
+        break;
       }
-    } catch (e) {
-      console.error(`Error fetching posts from @${randomFollower}:`, e);
+
+      case "topics": {
+        // Fetch posts using keywords from selected topics
+        let topicKeywords: string[] = [];
+
+        if (source.selected_topic_ids && source.selected_topic_ids.length > 0) {
+          console.log(
+            `  Selected topic IDs: ${source.selected_topic_ids.join(", ")}`,
+          );
+          const { data: categoryKeywords } = await supabase
+            .from("category_keywords")
+            .select("keyword:keywords(keyword)")
+            .in("category_id", source.selected_topic_ids);
+
+          topicKeywords =
+            categoryKeywords
+              ?.map((ck) => (ck.keyword as { keyword: string })?.keyword)
+              .filter(Boolean) || [];
+        } else {
+          // Use all category keywords if no specific topics selected
+          console.log(
+            `  Using all category keywords (no specific topics selected)`,
+          );
+          const { data: categoryKeywords } = await supabase
+            .from("category_keywords")
+            .select("keyword:keywords(keyword), categories!inner(user_id)")
+            .eq("categories.user_id", user.id);
+
+          topicKeywords =
+            categoryKeywords
+              ?.map((ck) => (ck.keyword as { keyword: string })?.keyword)
+              .filter(Boolean) || [];
+        }
+
+        console.log(`  Topic keywords found: ${topicKeywords.length}`);
+
+        if (topicKeywords.length > 0) {
+          const selectedKeywords = topicKeywords.slice(0, 5);
+          const combinedQuery = selectedKeywords.join(" OR ");
+          const endpoint = `${TWITTER_API_BASE}/twitter/tweet/advanced_search`;
+
+          console.log(`  API Endpoint: ${endpoint}`);
+          console.log(`  Query: ${combinedQuery}`);
+
+          try {
+            const searchUrl = new URL(endpoint);
+            searchUrl.searchParams.append("query", combinedQuery);
+            searchUrl.searchParams.append("queryType", "Top");
+
+            const response = await fetch(searchUrl.toString(), {
+              headers: { "X-API-Key": apiKey },
+            });
+            apiCallsUsed++;
+
+            if (response.ok) {
+              const data = await response.json();
+              const tweetsRaw = data.tweets || data.data || data.results || [];
+              const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+              console.log(`  Raw tweets returned: ${tweets.length}`);
+              const addedCount = processTweets(
+                tweets,
+                "topic",
+                selectedKeywords[0],
+                selectedKeywords,
+              );
+              console.log(`  Posts added after filtering: ${addedCount}`);
+            } else {
+              console.log(
+                `  API error: ${response.status} ${response.statusText}`,
+              );
+            }
+          } catch (e) {
+            console.error(`Error fetching topic posts:`, e);
+          }
+        } else {
+          console.log(`  No topic keywords found - skipping`);
+        }
+        break;
+      }
+
+      case "keywords": {
+        // Fetch posts using global keywords
+        const keywords =
+          globalKeywords?.map((k) => k.keyword).filter(Boolean) || [];
+
+        console.log(`  Global keywords found: ${keywords.length}`);
+
+        if (keywords.length > 0) {
+          const selectedKeywords = keywords.slice(0, 5);
+          const combinedQuery = selectedKeywords.join(" OR ");
+          const endpoint = `${TWITTER_API_BASE}/twitter/tweet/advanced_search`;
+
+          console.log(`  API Endpoint: ${endpoint}`);
+          console.log(`  Query: ${combinedQuery}`);
+
+          try {
+            const searchUrl = new URL(endpoint);
+            searchUrl.searchParams.append("query", combinedQuery);
+            searchUrl.searchParams.append("queryType", "Top");
+
+            const response = await fetch(searchUrl.toString(), {
+              headers: { "X-API-Key": apiKey },
+            });
+            apiCallsUsed++;
+
+            if (response.ok) {
+              const data = await response.json();
+              const tweetsRaw = data.tweets || data.data || data.results || [];
+              const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+              console.log(`  Raw tweets returned: ${tweets.length}`);
+              const addedCount = processTweets(
+                tweets,
+                "keyword",
+                selectedKeywords[0],
+                selectedKeywords,
+              );
+              console.log(`  Posts added after filtering: ${addedCount}`);
+            } else {
+              console.log(
+                `  API error: ${response.status} ${response.statusText}`,
+              );
+            }
+          } catch (e) {
+            console.error(`Error fetching keyword posts:`, e);
+          }
+        } else {
+          console.log(`  No keywords configured - skipping`);
+        }
+        break;
+      }
+
+      case "communities": {
+        // Fetch posts directly from communities using community_tweets endpoint
+        if (userCommunities && userCommunities.length > 0) {
+          const communityIds = userCommunities.map((uc) => uc.community_id);
+          console.log(`  User communities: ${communityIds.length}`);
+
+          // Fetch from each community until we find posts
+          for (const communityId of communityIds) {
+            if (postsToAdd.length > 0) break;
+
+            const endpoint = `${TWITTER_API_BASE}/twitter/community/tweets`;
+            console.log(`  API Endpoint: ${endpoint}`);
+            console.log(`  Community ID: ${communityId}`);
+
+            try {
+              const communityUrl = new URL(endpoint);
+              communityUrl.searchParams.append("communityId", communityId);
+
+              const response = await fetch(communityUrl.toString(), {
+                headers: { "X-API-Key": apiKey },
+              });
+              apiCallsUsed++;
+
+              if (response.ok) {
+                const data = await response.json();
+                const tweetsRaw =
+                  data.tweets || data.data || data.results || [];
+                const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+                console.log(`  Raw tweets returned: ${tweets.length}`);
+                const addedCount = processTweets(
+                  tweets,
+                  "community",
+                  `community:${communityId}`,
+                  undefined,
+                  true,
+                );
+                console.log(`  Posts added after filtering: ${addedCount}`);
+
+                if (addedCount > 0) break;
+              } else {
+                console.log(
+                  `  API error: ${response.status} ${response.statusText}`,
+                );
+              }
+            } catch (e) {
+              console.error(
+                `Error fetching community posts for ${communityId}:`,
+                e,
+              );
+            }
+          }
+        } else {
+          console.log(`  No communities configured for this user`);
+        }
+        break;
+      }
     }
   }
 
-  // Strategy 2: Combine keywords into ONE search query (1 API call)
-  if (keywords.length > 0 && apiCallsUsed < maxApiCalls) {
-    try {
-      // Combine up to 5 keywords with OR for a single search
-      const selectedKeywords = keywords.slice(0, 5);
-      const combinedQuery = selectedKeywords.join(" OR ");
-
-      const searchUrl = new URL(
-        `${TWITTER_API_BASE}/twitter/tweet/advanced_search`,
-      );
-      searchUrl.searchParams.append("query", combinedQuery);
-      searchUrl.searchParams.append("queryType", "Top");
-
-      const response = await fetch(searchUrl.toString(), {
-        headers: { "X-API-Key": apiKey },
-      });
-      apiCallsUsed++;
-
-      if (response.ok) {
-        const data = await response.json();
-        const tweetsRaw = data.tweets || data.data || data.results || [];
-        const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-        processTweets(tweets, "keyword", selectedKeywords[0], selectedKeywords);
-      }
-    } catch (e) {
-      console.error(`Error fetching keyword posts:`, e);
-    }
-  }
+  console.log(`\n========== FETCH COMPLETE ==========`);
+  console.log(`Total API calls used: ${apiCallsUsed}`);
+  console.log(`Total posts to add: ${postsToAdd.length}`);
 
   if (postsToAdd.length > 0) {
     const { data: insertedPosts, error } = await supabase

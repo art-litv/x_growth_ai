@@ -978,6 +978,47 @@ export type Database = {
         };
         Relationships: [];
       };
+      content_source_priorities: {
+        Row: {
+          id: string;
+          user_id: string;
+          source_type: "communities" | "authors" | "topics" | "keywords";
+          priority: number;
+          is_enabled: boolean;
+          selected_topic_ids: string[] | null;
+          created_at: string | null;
+          updated_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          source_type: "communities" | "authors" | "topics" | "keywords";
+          priority?: number;
+          is_enabled?: boolean;
+          selected_topic_ids?: string[] | null;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          source_type?: "communities" | "authors" | "topics" | "keywords";
+          priority?: number;
+          is_enabled?: boolean;
+          selected_topic_ids?: string[] | null;
+          created_at?: string | null;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "content_source_priorities_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
