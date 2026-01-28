@@ -185,6 +185,9 @@ async function fetchPostsForUser(
     return matched.length > 0 ? matched.join(", ") : searchKeywords[0];
   };
 
+  // Minimum follower count for community posts
+  const MIN_FOLLOWERS_COMMUNITY = 5000;
+
   // Helper to process tweets and add to postsToAdd
   const processTweets = (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -193,6 +196,7 @@ async function fetchPostsForUser(
     sourceKeyword: string,
     searchKeywords?: string[],
     skipTimeCheck = false,
+    minFollowers = 0,
   ): number => {
     let addedCount = 0;
     for (const tweet of tweets) {
@@ -201,6 +205,11 @@ async function fetchPostsForUser(
       const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
       // Skip time check for authors/followers, apply to keyword/topic searches
       if (!skipTimeCheck && tweetDate < oneHourAgo) continue;
+
+      // Filter by minimum follower count if specified
+      const followerCount =
+        tweet.author?.followers || tweet.user?.followers_count || 0;
+      if (minFollowers > 0 && followerCount < minFollowers) continue;
 
       const tweetContent = tweet.text || tweet.full_text || "";
       const matchedKeyword = searchKeywords
@@ -455,14 +464,11 @@ async function fetchPostsForUser(
       }
 
       case "communities": {
-        // Fetch posts directly from communities using community_tweets endpoint
+        // Fetch posts from ALL communities and add ALL posts meeting follower threshold
         if (userCommunities && userCommunities.length > 0) {
           console.log(`  User communities: ${userCommunities.length}`);
 
-          // Fetch from each community until we find posts
           for (const uc of userCommunities) {
-            if (postsToAdd.length > 0) break;
-
             const communityData = uc.twitter_communities as {
               twitter_community_id: string;
               name: string;
@@ -471,39 +477,41 @@ async function fetchPostsForUser(
             const communityName = communityData.name;
 
             const endpoint = `${TWITTER_API_BASE}/twitter/community/tweets`;
-            console.log(`  API Endpoint: ${endpoint}`);
             console.log(
               `  Community: ${communityName} (Twitter ID: ${twitterCommunityId})`,
             );
 
             try {
               const communityUrl = new URL(endpoint);
-              communityUrl.searchParams.append("id", twitterCommunityId);
+              communityUrl.searchParams.append(
+                "community_id",
+                twitterCommunityId,
+              );
 
               const response = await fetch(communityUrl.toString(), {
                 headers: { "X-API-Key": apiKey },
               });
               apiCallsUsed++;
 
+              const data = await response.json();
+
               if (response.ok) {
-                const data = await response.json();
                 const tweetsRaw =
                   data.tweets || data.data || data.results || [];
                 const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-                console.log(`    Raw tweets returned: ${tweets.length}`);
+                console.log(`    Raw tweets: ${tweets.length}`);
                 const addedCount = processTweets(
                   tweets,
                   "community",
                   communityName,
                   undefined,
                   true,
+                  MIN_FOLLOWERS_COMMUNITY,
                 );
-                console.log(`    Posts added after filtering: ${addedCount}`);
-
-                if (addedCount > 0) break;
+                console.log(`    Added (5k+ followers): ${addedCount}`);
               } else {
                 console.log(
-                  `    API error: ${response.status} ${response.statusText}`,
+                  `    API error: ${response.status} - ${JSON.stringify(data)}`,
                 );
               }
             } catch (e) {
