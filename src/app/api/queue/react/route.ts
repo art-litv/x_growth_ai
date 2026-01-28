@@ -5,10 +5,12 @@ import {
   recordActivity,
   deleteActivity,
 } from "@/lib/supabase/queries/activities";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import { TwitterClient } from "@/lib/twitter/client";
 
 export async function POST(request: Request) {
   try {
-    const { postId, twitterPostId, reaction, confirmed } = await request.json();
+    const { postId, twitterPostId, reaction } = await request.json();
 
     const supabase = await createClient();
     const {
@@ -19,29 +21,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Handle unlike - rollback activity
+    // Get Twitter token for API calls
+    const accessToken = await getValidTwitterToken(user.id);
+
+    // Handle unlike - use Twitter API and rollback activity
     if (reaction === "unlike") {
+      if (accessToken) {
+        const twitterClient = new TwitterClient(accessToken);
+        await twitterClient.unlikeTweet(twitterPostId);
+      }
       await deleteActivity(supabase, user.id, "like", twitterPostId);
       return NextResponse.json({ success: true });
     }
 
-    // Generate intent URL for like/dislike action (only on initial request, not confirmation)
-    let intentUrl: string | undefined;
-    if ((reaction === "like" || reaction === "dislike") && !confirmed) {
-      // Both like and dislike open the tweet URL so user can interact
-      intentUrl = `https://twitter.com/intent/like?tweet_id=${twitterPostId}`;
-      // Don't update queue yet - wait for confirmation
-      return NextResponse.json({ success: true, intentUrl });
+    // Handle like via Twitter API
+    if (reaction === "like" && accessToken) {
+      const twitterClient = new TwitterClient(accessToken);
+      await twitterClient.likeTweet(twitterPostId);
     }
 
-    // Update queue status for confirmed likes, dislikes, and skips
+    // Update queue status
     await markPostAsReacted(
       supabase,
       postId,
-      reaction === "like" ? "liked" : "skipped"
+      reaction === "like" ? "liked" : "skipped",
     );
 
-    // Record activity only for confirmed likes and dislikes (NOT skips)
+    // Record activity only for likes and dislikes (NOT skips)
     if (reaction === "like" || reaction === "dislike") {
       // Get post's source_keyword to use as tags (only for likes)
       let tags: string[] = [];
@@ -63,12 +69,12 @@ export async function POST(request: Request) {
       await recordActivity(supabase, user.id, reaction, twitterPostId, tags);
     }
 
-    return NextResponse.json({ success: true, intentUrl });
+    return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Failed to react:", error);
     return NextResponse.json(
       { error: "Failed to process reaction" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

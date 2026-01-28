@@ -273,10 +273,12 @@ export function TopicDialog({
           <div className="space-y-2">
             <Label>Tone of Voice</Label>
             <ToneOfVoicePicker
+              value={defaultToneOfVoice}
               onChange={(id) => setDefaultToneOfVoice(id)}
               selectedAuthor={selectedAuthor}
               onAuthorChange={setSelectedAuthor}
               showAuthorStyle={true}
+              fetchDefaultFromSettings={mode === "create"}
             />
           </div>
 

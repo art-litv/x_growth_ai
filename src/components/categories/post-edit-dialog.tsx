@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import {
   Loader2,
@@ -42,6 +43,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { format } from "date-fns";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
+import { toast } from "sonner";
 
 interface ScheduledPost {
   id: string;
@@ -97,6 +99,8 @@ export function PostEditDialog({
   const [aiEditInstruction, setAiEditInstruction] = useState("");
   const [isAiEditing, setIsAiEditing] = useState(false);
   const [contentHovered, setContentHovered] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [attachImage, setAttachImage] = useState(true);
 
   useEffect(() => {
     if (post) {
@@ -329,7 +333,8 @@ export function PostEditDialog({
               <Label>Tone of Voice</Label>
               <Input
                 value={
-                  VOICE_STYLES.find((s) => s.id === post.voiceStyleId)?.name
+                  VOICE_STYLES.find((s) => s.id === post.voiceStyleId)?.name ||
+                  "Not set"
                 }
                 disabled
                 className="text-muted-foreground"
@@ -482,21 +487,79 @@ export function PostEditDialog({
               )}
               {!isPublished && (
                 <Button
-                  onClick={() => {
-                    const tweetText = encodeURIComponent(content);
-                    window.open(
-                      `https://twitter.com/intent/tweet?text=${tweetText}`,
-                      "_blank",
-                    );
-                    setPublishConfirmOpen(true);
+                  onClick={async () => {
+                    setIsPublishing(true);
+                    try {
+                      const response = await fetch("/api/twitter/tweet", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          text: content,
+                          imageUrl:
+                            attachImage && post.imageUrl
+                              ? post.imageUrl
+                              : undefined,
+                        }),
+                      });
+
+                      if (!response.ok) {
+                        const error = await response.json();
+                        throw new Error(error.error || "Failed to post tweet");
+                      }
+
+                      const result = await response.json();
+
+                      // Update post as published with Twitter ID
+                      await fetch(`/api/posts/${post.id}/publish`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          content,
+                          tags: [],
+                          twitterPostId: result.tweetId,
+                        }),
+                      });
+
+                      toast.success("Tweet posted successfully!");
+                      onPublish?.(post);
+                      onOpenChange(false);
+                    } catch (error) {
+                      console.error("Failed to publish:", error);
+                      toast.error(
+                        error instanceof Error
+                          ? error.message
+                          : "Failed to post tweet",
+                      );
+                    } finally {
+                      setIsPublishing(false);
+                    }
                   }}
-                  disabled={isGenerating || !content}
+                  disabled={isGenerating || isPublishing || !content}
                 >
-                  Publish
+                  {isPublishing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Publishing...
+                    </>
+                  ) : (
+                    "Publish"
+                  )}
                 </Button>
               )}
             </div>
           </div>
+          {!isPublished && post.imageUrl && (
+            <div className="flex items-center gap-2 mt-2 justify-end">
+              <Checkbox
+                id="attach-image"
+                checked={attachImage}
+                onCheckedChange={(checked) => setAttachImage(checked === true)}
+              />
+              <Label htmlFor="attach-image" className="text-sm cursor-pointer">
+                Attach image to post
+              </Label>
+            </div>
+          )}
         </div>
       </DialogContent>
 

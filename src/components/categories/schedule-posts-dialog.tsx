@@ -411,6 +411,7 @@ export function SchedulePostsDialog({
             <div className="space-y-2">
               <Label>Style of Voice</Label>
               <ToneOfVoicePicker
+                value={voiceStyle.id}
                 onChange={(id) => {
                   const style = VOICE_STYLES.find((s) => s.id === id);
                   if (style) {

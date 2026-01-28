@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, AlertCircle } from "lucide-react";
+import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
 
 interface QueuedPost {
   id: string;
@@ -62,7 +63,13 @@ export function RepliesPageClient({
   activeHoursStart,
   activeHoursEnd,
 }: RepliesPageClientProps) {
+  const { decrementQueueCount, setQueueCount } = useReplyGuy();
   const [queue, setQueue] = useState(initialQueue);
+
+  // Sync queue count with actual queue length on mount
+  useEffect(() => {
+    setQueueCount(initialQueue.length);
+  }, [initialQueue.length, setQueueCount]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [replyDialogOpen, setReplyDialogOpen] = useState(false);
@@ -113,17 +120,12 @@ export function RepliesPageClient({
 
       if (!response.ok) throw new Error("Failed to react");
 
-      const data = await response.json();
-
-      if (data.intentUrl && reaction === "like") {
-        window.open(data.intentUrl, "_blank");
-        // Show confirmation dialog for like
-        setPendingReaction(reaction);
-        setConfirmDialogOpen(true);
-      } else {
-        // Skip - no activity recorded, just move to next
-        moveToNext();
+      // Action performed via Twitter API - no confirmation needed
+      if (reaction === "like") {
+        setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
+        toast.success("Liked!");
       }
+      moveToNext();
     } catch (error) {
       toast.error("Failed to process reaction");
       console.error(error);
@@ -134,33 +136,7 @@ export function RepliesPageClient({
 
   const confirmReaction = async (confirmed: boolean) => {
     setConfirmDialogOpen(false);
-
-    // Only record activity and move to next if user confirmed
-    if (confirmed && currentPost && pendingReaction) {
-      try {
-        await fetch("/api/queue/react", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            postId: currentPost.id,
-            twitterPostId: currentPost.twitter_post_id,
-            reaction: pendingReaction,
-            confirmed: true,
-          }),
-        });
-        if (pendingReaction === "like") {
-          setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
-        }
-        toast.success(
-          `${pendingReaction === "like" ? "Like" : "Dislike"} confirmed!`,
-        );
-        moveToNext();
-      } catch (error) {
-        console.error("Failed to record activity:", error);
-      }
-    }
     setPendingReaction(null);
-    // If not confirmed, just close dialog - don't move to next
   };
 
   const goBack = () => {
@@ -180,7 +156,7 @@ export function RepliesPageClient({
     if (!currentPost) return;
 
     try {
-      // Rollback activity in database
+      // Unlike via Twitter API and rollback activity in database
       await fetch("/api/queue/react", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -198,11 +174,7 @@ export function RepliesPageClient({
         return newSet;
       });
 
-      // Open Twitter to unlike
-      const intentUrl = `https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`;
-      window.open(intentUrl, "_blank");
-
-      toast.success("Like removed, opening Twitter...");
+      toast.success("Like removed!");
     } catch (error) {
       console.error("Failed to remove like:", error);
       toast.error("Failed to remove like");
@@ -254,19 +226,14 @@ export function RepliesPageClient({
 
       if (!response.ok) throw new Error("Failed to reply");
 
-      const data = await response.json();
-
-      // Open intent URL in new tab
-      if (data.intentUrl) {
-        window.open(data.intentUrl, "_blank");
-      }
-
+      // Reply posted via Twitter API
+      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
       setReplyDialogOpen(false);
       setSelectedReply("");
-      // Open reply confirmation dialog
-      setReplyConfirmDialogOpen(true);
+      toast.success("Reply posted!");
+      moveToNext();
     } catch (error) {
-      toast.error("Failed to process reply");
+      toast.error("Failed to post reply");
       console.error(error);
     } finally {
       setIsProcessing(false);
@@ -275,32 +242,6 @@ export function RepliesPageClient({
 
   const confirmReplyDialog = async (confirmed: boolean) => {
     setReplyConfirmDialogOpen(false);
-    if (confirmed && currentPost) {
-      // Mark post as replied
-      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
-
-      // If liked checkbox is checked, record the like and add to liked set
-      if (likedPostCheckbox) {
-        try {
-          await fetch("/api/queue/react", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              postId: currentPost.id,
-              twitterPostId: currentPost.twitter_post_id,
-              reaction: "like",
-              confirmed: true,
-            }),
-          });
-          setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
-        } catch (error) {
-          console.error("Failed to record like:", error);
-        }
-      }
-      toast.success("Reply confirmed!");
-      // Move to next post after confirming reply
-      moveToNext();
-    }
     setLikedPostCheckbox(false);
   };
 
@@ -315,6 +256,7 @@ export function RepliesPageClient({
     // Always remove current post from queue when moving to next
     const newQueue = queue.filter((_, i) => i !== currentIndex);
     setQueue(newQueue);
+    decrementQueueCount();
 
     // If there are more posts, stay at same index (which now shows next post)
     // If we were at the end, go to previous valid index
@@ -411,6 +353,7 @@ export function RepliesPageClient({
       toast.success("All posts skipped");
       setQueue([]);
       setCurrentIndex(0);
+      setQueueCount(0);
     } catch (error) {
       toast.error("Failed to skip posts");
       console.error(error);

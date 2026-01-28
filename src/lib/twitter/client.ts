@@ -151,8 +151,24 @@ export class TwitterClient {
     return { id: result.data.id, text: result.data.text };
   }
 
-  async postTweet(text: string): Promise<{ id: string; text: string }> {
-    const result = await this.client.v2.tweet(text);
+  async postTweet(
+    text: string,
+    imageUrl?: string,
+  ): Promise<{ id: string; text: string }> {
+    let mediaId: string | undefined;
+
+    if (imageUrl) {
+      // Download image and upload to Twitter
+      const imageResponse = await fetch(imageUrl);
+      const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+      mediaId = await this.client.v1.uploadMedia(imageBuffer, {
+        mimeType: "image/png",
+      });
+    }
+
+    const result = await this.client.v2.tweet(text, {
+      media: mediaId ? { media_ids: [mediaId] } : undefined,
+    });
     return { id: result.data.id, text: result.data.text };
   }
 

@@ -406,6 +406,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
               <div className="space-y-2">
                 <Label>Tone of Voice</Label>
                 <ToneOfVoicePicker
+                  value={defaultToneOfVoice}
                   onChange={setDefaultToneOfVoice}
                   showAuthorStyle={false}
                 />

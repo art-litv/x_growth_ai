@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { markPostAsReacted } from "@/lib/supabase/queries/queue";
 import { recordActivity } from "@/lib/supabase/queries/activities";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import { TwitterClient } from "@/lib/twitter/client";
 
 export async function POST(request: Request) {
   try {
@@ -16,9 +18,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Generate intent URL for reply
-    const encodedText = encodeURIComponent(reply);
-    const intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}&in_reply_to=${twitterPostId}`;
+    // Get Twitter token for API calls
+    const accessToken = await getValidTwitterToken(user.id);
+    if (!accessToken) {
+      return NextResponse.json(
+        { error: "Twitter not connected or token expired" },
+        { status: 400 },
+      );
+    }
+
+    // Post reply via Twitter API
+    const twitterClient = new TwitterClient(accessToken);
+    const result = await twitterClient.replyToTweet(twitterPostId, reply);
 
     // Update queue status
     await markPostAsReacted(supabase, postId, "liked");
@@ -26,12 +37,16 @@ export async function POST(request: Request) {
     // Record activity
     await recordActivity(supabase, user.id, "comment", twitterPostId);
 
-    return NextResponse.json({ success: true, intentUrl });
+    return NextResponse.json({
+      success: true,
+      replyTweetId: result.id,
+      replyText: result.text,
+    });
   } catch (error) {
     console.error("Failed to reply:", error);
     return NextResponse.json(
-      { error: "Failed to process reply" },
-      { status: 500 }
+      { error: "Failed to post reply" },
+      { status: 500 },
     );
   }
 }

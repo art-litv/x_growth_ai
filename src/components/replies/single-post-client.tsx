@@ -90,12 +90,13 @@ export function SinglePostClient({
 
       if (!response.ok) throw new Error("Failed to react");
 
-      const data = await response.json();
-
-      if (data.intentUrl) {
-        window.open(data.intentUrl, "_blank");
-        setPendingReaction(reaction);
-        setConfirmDialogOpen(true);
+      // Action performed via Twitter API
+      if (reaction === "like") {
+        setIsLiked(true);
+        toast.success("Post liked!");
+      } else {
+        toast.success("Post skipped!");
+        router.push("/replies");
       }
     } catch (error) {
       toast.error("Failed to process reaction");
@@ -107,29 +108,6 @@ export function SinglePostClient({
 
   const confirmReaction = async (confirmed: boolean) => {
     setConfirmDialogOpen(false);
-    if (confirmed && pendingReaction) {
-      try {
-        await fetch("/api/queue/react", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            postId: post.id,
-            twitterPostId: post.twitter_post_id,
-            reaction: pendingReaction,
-            confirmed: true,
-          }),
-        });
-        if (pendingReaction === "like") {
-          setIsLiked(true);
-          toast.success("Post liked!");
-        } else {
-          toast.success("Post skipped!");
-          router.push("/replies");
-        }
-      } catch (error) {
-        console.error("Failed to record activity:", error);
-      }
-    }
     setPendingReaction(null);
   };
 
@@ -178,17 +156,13 @@ export function SinglePostClient({
 
       if (!response.ok) throw new Error("Failed to reply");
 
-      const data = await response.json();
-
-      if (data.intentUrl) {
-        window.open(data.intentUrl, "_blank");
-      }
-
+      // Reply posted via Twitter API
       setReplyDialogOpen(false);
       setSelectedReply("");
-      setReplyConfirmDialogOpen(true);
+      toast.success("Reply posted!");
+      router.push("/replies");
     } catch (error) {
-      toast.error("Failed to process reply");
+      toast.error("Failed to post reply");
       console.error(error);
     } finally {
       setIsProcessing(false);
@@ -197,26 +171,6 @@ export function SinglePostClient({
 
   const confirmReplyDialog = async (confirmed: boolean) => {
     setReplyConfirmDialogOpen(false);
-    if (confirmed) {
-      if (likedPostCheckbox) {
-        try {
-          await fetch("/api/queue/react", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              postId: post.id,
-              twitterPostId: post.twitter_post_id,
-              reaction: "like",
-              confirmed: true,
-            }),
-          });
-        } catch (error) {
-          console.error("Failed to record like:", error);
-        }
-      }
-      toast.success("Reply confirmed!");
-      router.push("/replies");
-    }
     setLikedPostCheckbox(false);
   };
 
@@ -324,7 +278,7 @@ export function SinglePostClient({
                     </span>
                   ) : (
                     part
-                  )
+                  ),
                 )}
             </p>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,7 @@ import {
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useReplyGuy } from "./reply-guy-context";
 
 interface PublishedPost {
   id: string;
@@ -60,8 +61,15 @@ export function MyRepliesClient({
   initialPosts,
   initialReplies,
 }: MyRepliesClientProps) {
+  const { decrementUnansweredCount, setUnansweredCount } = useReplyGuy();
   const [posts] = useState(initialPosts);
   const [replies, setReplies] = useState(initialReplies);
+
+  // Sync unanswered count with actual data on mount
+  useEffect(() => {
+    const unansweredCount = initialReplies.filter((r) => !r.is_answered).length;
+    setUnansweredCount(unansweredCount);
+  }, [initialReplies, setUnansweredCount]);
   const [selectedReply, setSelectedReply] = useState<PostReply | null>(null);
   const [aiReplies, setAiReplies] = useState<string[]>([]);
   const [loadingAiReplies, setLoadingAiReplies] = useState(false);
@@ -115,18 +123,49 @@ export function MyRepliesClient({
     setReplyText(suggestion);
   };
 
-  const handleSendReply = () => {
+  const handleSendReply = async () => {
     if (!selectedReply || !replyText.trim()) return;
 
-    const encodedText = encodeURIComponent(
-      `@${selectedReply.twitter_author_username} ${replyText}`,
-    );
-    const twitterUrl = `https://twitter.com/intent/tweet?in_reply_to=${selectedReply.twitter_reply_id}&text=${encodedText}`;
-    window.open(twitterUrl, "_blank");
+    const replyId = selectedReply.id;
+    const tweetId = selectedReply.twitter_reply_id;
+    const fullReplyText = `@${selectedReply.twitter_author_username} ${replyText}`;
 
-    setPendingReplyId(selectedReply.id);
     setSelectedReply(null);
-    setReplyConfirmDialogOpen(true);
+
+    try {
+      // Post reply via Twitter API
+      const twitterResponse = await fetch("/api/twitter/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tweetId, text: fullReplyText }),
+      });
+
+      if (!twitterResponse.ok) {
+        const error = await twitterResponse.json();
+        throw new Error(error.error || "Failed to post reply");
+      }
+
+      // Mark as answered in our database
+      const response = await fetch("/api/replies/mark-answered", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ replyId }),
+      });
+
+      if (response.ok) {
+        setReplies((prev) =>
+          prev.map((r) => (r.id === replyId ? { ...r, is_answered: true } : r)),
+        );
+        decrementUnansweredCount();
+        toast.success("Reply posted successfully!");
+      }
+    } catch (error) {
+      console.error("Error posting reply:", error);
+      toast.error(
+        error instanceof Error ? error.message : "Failed to post reply",
+      );
+    }
+    setReplyText("");
   };
 
   const confirmReplySent = async (confirmed: boolean) => {
@@ -145,6 +184,7 @@ export function MyRepliesClient({
               r.id === pendingReplyId ? { ...r, is_answered: true } : r,
             ),
           );
+          decrementUnansweredCount();
           toast.success("Reply marked as answered!");
         }
       } catch (error) {
@@ -167,6 +207,7 @@ export function MyRepliesClient({
         setReplies((prev) =>
           prev.map((r) => (r.id === replyId ? { ...r, is_answered: true } : r)),
         );
+        decrementUnansweredCount();
         toast.success("Skipped");
       }
     } catch (error) {
@@ -175,12 +216,42 @@ export function MyRepliesClient({
     setSelectedReply(null);
   };
 
-  // Like flow - opens Twitter, then shows confirm dialog
-  const handleLikeReply = (reply: PostReply) => {
-    const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
-    window.open(twitterUrl, "_blank");
-    setPendingLikeReply(reply);
-    setLikeConfirmDialogOpen(true);
+  // Like flow - directly likes via Twitter API
+  const handleLikeReply = async (reply: PostReply) => {
+    try {
+      // Like via Twitter API
+      const twitterResponse = await fetch("/api/twitter/like", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tweetId: reply.twitter_reply_id }),
+      });
+
+      if (!twitterResponse.ok) {
+        const error = await twitterResponse.json();
+        throw new Error(error.error || "Failed to like tweet");
+      }
+
+      // Record like in our database
+      const response = await fetch("/api/replies/toggle-like", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ replyId: reply.id, isLiked: true }),
+      });
+
+      if (response.ok) {
+        setReplies((prev) =>
+          prev.map((r) =>
+            r.id === reply.id
+              ? { ...r, is_liked: true, liked_at: new Date().toISOString() }
+              : r,
+          ),
+        );
+        toast.success("Liked!");
+      }
+    } catch (error) {
+      console.error("Error liking tweet:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to like");
+    }
   };
 
   const confirmLike = async (confirmed: boolean) => {
@@ -213,12 +284,40 @@ export function MyRepliesClient({
     setPendingLikeReply(null);
   };
 
-  // Unlike flow - opens Twitter, then shows confirm dialog
-  const handleUnlikeReply = (reply: PostReply) => {
-    const twitterUrl = `https://twitter.com/i/status/${reply.twitter_reply_id}`;
-    window.open(twitterUrl, "_blank");
-    setPendingLikeReply(reply);
-    setUnlikeConfirmDialogOpen(true);
+  // Unlike flow - directly unlikes via Twitter API
+  const handleUnlikeReply = async (reply: PostReply) => {
+    try {
+      // Unlike via Twitter API
+      const twitterResponse = await fetch("/api/twitter/unlike", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tweetId: reply.twitter_reply_id }),
+      });
+
+      if (!twitterResponse.ok) {
+        const error = await twitterResponse.json();
+        throw new Error(error.error || "Failed to unlike tweet");
+      }
+
+      // Record unlike in our database
+      const response = await fetch("/api/replies/toggle-like", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ replyId: reply.id, isLiked: false }),
+      });
+
+      if (response.ok) {
+        setReplies((prev) =>
+          prev.map((r) =>
+            r.id === reply.id ? { ...r, is_liked: false, liked_at: null } : r,
+          ),
+        );
+        toast.success("Unliked!");
+      }
+    } catch (error) {
+      console.error("Error unliking tweet:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to unlike");
+    }
   };
 
   const confirmUnlike = async (confirmed: boolean) => {

@@ -5,17 +5,11 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { MessageSquare, Send } from "lucide-react";
 import { PageTitle } from "@/components/ui/page-title";
+import { useReplyGuy } from "./reply-guy-context";
 
-interface ReplyGuyTabsProps {
-  queueCount: number;
-  unansweredCount: number;
-}
-
-export function ReplyGuyTabs({
-  queueCount,
-  unansweredCount,
-}: ReplyGuyTabsProps) {
+export function ReplyGuyTabs() {
   const pathname = usePathname();
+  const { queueCount, unansweredCount } = useReplyGuy();
 
   const tabs = [
     {

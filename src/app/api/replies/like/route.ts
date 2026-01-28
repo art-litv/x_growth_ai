@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import { TwitterClient } from "@/lib/twitter/client";
 
 export async function POST(request: Request) {
   try {
@@ -21,39 +23,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: userData } = await supabase
-      .from("users")
-      .select("twitter_access_token")
-      .eq("id", user.id)
-      .single();
-
-    if (!userData?.twitter_access_token) {
+    const accessToken = await getValidTwitterToken(user.id);
+    if (!accessToken) {
       return NextResponse.json(
-        { error: "Twitter not connected" },
+        { error: "Twitter not connected or token expired" },
         { status: 400 },
       );
     }
 
-    const response = await fetch(
-      `https://api.twitter.com/2/users/${user.id}/likes`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${userData.twitter_access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ tweet_id: tweetId }),
-      },
-    );
+    const twitterClient = new TwitterClient(accessToken);
+    const result = await twitterClient.likeTweet(tweetId);
 
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: "Failed to like tweet" },
-        { status: response.status },
-      );
-    }
-
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, liked: result.liked });
   } catch (error) {
     console.error("Failed to like tweet:", error);
     return NextResponse.json(

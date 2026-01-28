@@ -143,6 +143,7 @@ export function ScheduleSinglePostDialog({
             <div className="space-y-2">
               <Label>Tone of Voice</Label>
               <ToneOfVoicePicker
+                value={selectedVoiceStyleId}
                 onChange={setSelectedVoiceStyleId}
                 showAuthorStyle={false}
               />

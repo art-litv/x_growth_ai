@@ -53,21 +53,25 @@ interface Author {
 }
 
 interface ToneOfVoicePickerProps {
+  value?: string | null;
   onChange: (styleId: string) => void;
   selectedAuthor?: Author | null;
   onAuthorChange?: (author: Author | null) => void;
   showAuthorStyle?: boolean;
   disabled?: boolean;
   className?: string;
+  fetchDefaultFromSettings?: boolean;
 }
 
 export function ToneOfVoicePicker({
+  value,
   onChange,
   selectedAuthor,
   onAuthorChange,
   showAuthorStyle = true,
   disabled = false,
   className,
+  fetchDefaultFromSettings = false,
 }: ToneOfVoicePickerProps) {
   const [authorDialogOpen, setAuthorDialogOpen] = useState(false);
   const [authorSource, setAuthorSource] = useState<"following" | "recommended">(
@@ -76,11 +80,16 @@ export function ToneOfVoicePicker({
   const [followingList, setFollowingList] = useState<Author[]>([]);
   const [recommendedAuthors, setRecommendedAuthors] = useState<Author[]>([]);
   const [loadingAuthors, setLoadingAuthors] = useState(false);
-  const [selectedStyleId, setSelectedStyleId] = useState<string | null>(null);
-  const [userDefaultTone, setUserDefaultTone] = useState<string | null>(null);
+  const [internalStyleId, setInternalStyleId] = useState<string | null>(null);
+  const [hasFetchedDefault, setHasFetchedDefault] = useState(false);
 
-  // Fetch user's default tone from settings and set as initial value
+  // Use value prop if provided, otherwise use internal state
+  const selectedStyleId = value ?? internalStyleId;
+
+  // Only fetch user's default tone from settings when explicitly requested and no value provided
   useEffect(() => {
+    if (!fetchDefaultFromSettings || hasFetchedDefault || value) return;
+
     const fetchDefaultTone = async () => {
       const supabase = createClient();
       const {
@@ -93,14 +102,14 @@ export function ToneOfVoicePicker({
           .eq("user_id", user.id)
           .single();
         if (data?.default_tone_of_voice) {
-          setUserDefaultTone(data.default_tone_of_voice);
-          setSelectedStyleId(data.default_tone_of_voice);
+          setInternalStyleId(data.default_tone_of_voice);
           onChange(data.default_tone_of_voice);
         }
       }
+      setHasFetchedDefault(true);
     };
     fetchDefaultTone();
-  }, [onChange]);
+  }, [fetchDefaultFromSettings, hasFetchedDefault, value, onChange]);
 
   const currentStyle = VOICE_STYLES.find((s) => s.id === selectedStyleId);
   const isAuthorStyle = currentStyle?.isAuthorStyle;
@@ -146,7 +155,7 @@ export function ToneOfVoicePicker({
   }, [authorDialogOpen, authorSource]);
 
   const handleStyleChange = (styleId: string) => {
-    setSelectedStyleId(styleId);
+    setInternalStyleId(styleId);
     onChange(styleId);
     const style = VOICE_STYLES.find((s) => s.id === styleId);
     if (style && !style.isAuthorStyle && onAuthorChange) {
@@ -197,11 +206,6 @@ export function ToneOfVoicePicker({
                       />
                     )}
                     <span>{style.name}</span>
-                    {userDefaultTone === style.id && (
-                      <span className="text-xs text-muted-foreground">
-                        (default)
-                      </span>
-                    )}
                   </div>
                 </SelectItem>
               );
