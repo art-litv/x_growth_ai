@@ -254,7 +254,9 @@ async function fetchPostsForUser(
 
   const { data: userCommunities } = await supabase
     .from("user_communities")
-    .select("community_id")
+    .select(
+      "community_id, twitter_communities!inner(twitter_community_id, name)",
+    )
     .eq("user_id", user.id);
 
   // Process sources in priority order, stop when posts found
@@ -455,20 +457,31 @@ async function fetchPostsForUser(
       case "communities": {
         // Fetch posts directly from communities using community_tweets endpoint
         if (userCommunities && userCommunities.length > 0) {
-          const communityIds = userCommunities.map((uc) => uc.community_id);
-          console.log(`  User communities: ${communityIds.length}`);
+          console.log(`  User communities: ${userCommunities.length}`);
 
           // Fetch from each community until we find posts
-          for (const communityId of communityIds) {
+          for (const uc of userCommunities) {
             if (postsToAdd.length > 0) break;
+
+            const communityData = uc.twitter_communities as {
+              twitter_community_id: string;
+              name: string;
+            };
+            const twitterCommunityId = communityData.twitter_community_id;
+            const communityName = communityData.name;
 
             const endpoint = `${TWITTER_API_BASE}/twitter/community/tweets`;
             console.log(`  API Endpoint: ${endpoint}`);
-            console.log(`  Community ID: ${communityId}`);
+            console.log(
+              `  Community: ${communityName} (Twitter ID: ${twitterCommunityId})`,
+            );
 
             try {
               const communityUrl = new URL(endpoint);
-              communityUrl.searchParams.append("communityId", communityId);
+              communityUrl.searchParams.append(
+                "communityId",
+                twitterCommunityId,
+              );
 
               const response = await fetch(communityUrl.toString(), {
                 headers: { "X-API-Key": apiKey },
@@ -480,25 +493,25 @@ async function fetchPostsForUser(
                 const tweetsRaw =
                   data.tweets || data.data || data.results || [];
                 const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-                console.log(`  Raw tweets returned: ${tweets.length}`);
+                console.log(`    Raw tweets returned: ${tweets.length}`);
                 const addedCount = processTweets(
                   tweets,
                   "community",
-                  `community:${communityId}`,
+                  communityName,
                   undefined,
                   true,
                 );
-                console.log(`  Posts added after filtering: ${addedCount}`);
+                console.log(`    Posts added after filtering: ${addedCount}`);
 
                 if (addedCount > 0) break;
               } else {
                 console.log(
-                  `  API error: ${response.status} ${response.statusText}`,
+                  `    API error: ${response.status} ${response.statusText}`,
                 );
               }
             } catch (e) {
               console.error(
-                `Error fetching community posts for ${communityId}:`,
+                `Error fetching community posts for ${communityName}:`,
                 e,
               );
             }
