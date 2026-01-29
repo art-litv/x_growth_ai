@@ -2,12 +2,30 @@ import { Suspense } from "react";
 import { ReplyGuyTabs } from "@/components/reply-guy/reply-guy-tabs";
 import { ReplyGuyProvider } from "@/components/reply-guy/reply-guy-context";
 import { Loader2 } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import { RequiredSourcesDialog } from "@/components/reply-guy/required-sources-dialog";
 
-export default function ReplyGuyLayout({
+export default async function ReplyGuyLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const { data: priorities } = await supabase
+    .from("content_source_priorities")
+    .select("id, is_enabled")
+    .eq("user_id", user.id);
+
+  const hasEnabledSources = priorities?.some((p) => p.is_enabled) ?? false;
+
   return (
     <ReplyGuyProvider>
       <div className="p-6 space-y-6 max-w-3xl mx-auto">
@@ -22,6 +40,7 @@ export default function ReplyGuyLayout({
           {children}
         </Suspense>
       </div>
+      {!hasEnabledSources && <RequiredSourcesDialog />}
     </ReplyGuyProvider>
   );
 }

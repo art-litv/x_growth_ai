@@ -120,12 +120,17 @@ export function RepliesPageClient({
 
       if (!response.ok) throw new Error("Failed to react");
 
-      // Action performed via Twitter API - no confirmation needed
       if (reaction === "like") {
         setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
         toast.success("Liked!");
+        // Only move to next if also replied
+        if (repliedPostIds.has(currentPost.id)) {
+          moveToNext();
+        }
+      } else {
+        // Skip/dislike always moves to next
+        moveToNext();
       }
-      moveToNext();
     } catch (error) {
       toast.error("Failed to process reaction");
       console.error(error);
@@ -231,7 +236,10 @@ export function RepliesPageClient({
       setReplyDialogOpen(false);
       setSelectedReply("");
       toast.success("Reply posted!");
-      moveToNext();
+      // Only move to next if also liked
+      if (likedPostIds.has(currentPost.id)) {
+        moveToNext();
+      }
     } catch (error) {
       toast.error("Failed to post reply");
       console.error(error);
@@ -516,9 +524,6 @@ export function RepliesPageClient({
 
             <div className="flex flex-col gap-2 mb-4">
               <div className="flex items-center gap-3">
-                {currentPost.source_type === "follower" && (
-                  <Badge variant="secondary">Following</Badge>
-                )}
                 {currentPost.twitter_author_follower_count !== null &&
                   currentPost.twitter_author_follower_count !== undefined &&
                   currentPost.twitter_author_follower_count > 0 && (
@@ -531,17 +536,28 @@ export function RepliesPageClient({
                     </div>
                   )}
               </div>
-              {currentPost.source_keyword && (
-                <div className="flex flex-wrap gap-2">
-                  {currentPost.source_keyword
-                    .split(/ OR |, /)
-                    .map((keyword, idx) => (
-                      <Badge key={idx} variant="outline">
-                        #{keyword.replace("#", "")}
-                      </Badge>
-                    ))}
-                </div>
+              {currentPost.source_type === "community" &&
+                currentPost.source_keyword && (
+                  <Badge variant="secondary">
+                    {currentPost.source_keyword}
+                  </Badge>
+                )}
+              {currentPost.source_type === "author" && (
+                <Badge variant="secondary">You follow</Badge>
               )}
+              {(currentPost.source_type === "topic" ||
+                currentPost.source_type === "keyword") &&
+                currentPost.source_keyword && (
+                  <div className="flex flex-wrap gap-2">
+                    {currentPost.source_keyword
+                      .split(/ OR |, /)
+                      .map((keyword, idx) => (
+                        <Badge key={idx} variant="outline">
+                          #{keyword.replace("#", "")}
+                        </Badge>
+                      ))}
+                  </div>
+                )}
             </div>
 
             <div className="flex items-center justify-center gap-3 pt-4 border-t flex-wrap">

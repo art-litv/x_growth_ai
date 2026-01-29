@@ -55,6 +55,7 @@ interface Topic {
 interface ContentSourcePriorityDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  required?: boolean;
 }
 
 const SOURCE_CONFIG: Record<
@@ -86,6 +87,7 @@ const SOURCE_CONFIG: Record<
 export function ContentSourcePriorityDialog({
   open,
   onOpenChange,
+  required = false,
 }: ContentSourcePriorityDialogProps) {
   const [sources, setSources] = useState<SourcePriority[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -224,14 +226,29 @@ export function ContentSourcePriorityDialog({
     Object.keys(SOURCE_CONFIG) as ContentSourceType[]
   ).filter((type) => !usedTypes.has(type));
 
+  const hasEnabledSources = sources.some((s) => s.is_enabled);
+
+  const handleOpenChange = (newOpen: boolean) => {
+    if (required && !newOpen && !hasEnabledSources) {
+      return;
+    }
+    onOpenChange(newOpen);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl!">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        className="max-w-xl!"
+        showCloseButton={!required || hasEnabledSources}
+      >
         <DialogHeader>
-          <DialogTitle>Content Source Priorities</DialogTitle>
+          <DialogTitle>
+            {required ? "Add Content Sources" : "Content Source Priorities"}
+          </DialogTitle>
           <DialogDescription>
-            Set the order in which posts are fetched. Higher priority sources
-            are checked first. If no posts are found, the next source is used.
+            {required
+              ? "You need to add at least one content source to start receiving posts. Choose where to fetch posts from."
+              : "Set the order in which posts are fetched. Higher priority sources are checked first. If no posts are found, the next source is used."}
           </DialogDescription>
         </DialogHeader>
 
@@ -377,12 +394,17 @@ export function ContentSourcePriorityDialog({
         )}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button onClick={handleSave} disabled={isSaving || isLoading}>
+          {!required && (
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+          )}
+          <Button
+            onClick={handleSave}
+            disabled={isSaving || isLoading || (required && !hasEnabledSources)}
+          >
             {isSaving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            Save Priorities
+            {required ? "Save & Continue" : "Save Priorities"}
           </Button>
         </DialogFooter>
       </DialogContent>
