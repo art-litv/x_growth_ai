@@ -16,7 +16,7 @@ export async function getPostGenerations(supabase: Client, userId: string) {
       `
       *,
       category:categories (*)
-    `
+    `,
     )
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
@@ -27,7 +27,7 @@ export async function getPostGenerations(supabase: Client, userId: string) {
 
 export async function getPostGeneration(
   supabase: Client,
-  generationId: string
+  generationId: string,
 ) {
   const { data, error } = await supabase
     .from("post_generations")
@@ -36,7 +36,7 @@ export async function getPostGeneration(
       *,
       category:categories (*),
       generated_posts (*)
-    `
+    `,
     )
     .eq("id", generationId)
     .single();
@@ -50,7 +50,7 @@ export async function createPostGeneration(
   data: Pick<
     TablesInsert<"post_generations">,
     "user_id" | "category_id" | "total_count"
-  >
+  >,
 ) {
   const { data: generation, error } = await supabase
     .from("post_generations")
@@ -69,7 +69,7 @@ export async function createPostGeneration(
 export async function updatePostGeneration(
   supabase: Client,
   generationId: string,
-  updates: Pick<TablesUpdate<"post_generations">, "status" | "generated_count">
+  updates: Pick<TablesUpdate<"post_generations">, "status" | "generated_count">,
 ) {
   const { data, error } = await supabase
     .from("post_generations")
@@ -85,7 +85,7 @@ export async function updatePostGeneration(
 // Generated Posts
 export async function getGeneratedPosts(
   supabase: Client,
-  generationId: string
+  generationId: string,
 ) {
   const { data, error } = await supabase
     .from("generated_posts")
@@ -112,8 +112,14 @@ export async function createGeneratedPost(
   supabase: Client,
   data: Pick<
     TablesInsert<"generated_posts">,
-    "generation_id" | "user_id" | "title" | "content" | "tags" | "image_url"
-  >
+    | "generation_id"
+    | "user_id"
+    | "title"
+    | "content"
+    | "tags"
+    | "image_url"
+    | "category_id"
+  >,
 ) {
   const { data: post, error } = await supabase
     .from("generated_posts")
@@ -131,7 +137,7 @@ export async function updateGeneratedPost(
   updates: Pick<
     TablesUpdate<"generated_posts">,
     "title" | "content" | "tags" | "status" | "published_at" | "twitter_post_id"
-  >
+  >,
 ) {
   const { data, error } = await supabase
     .from("generated_posts")
@@ -156,7 +162,7 @@ export async function deleteGeneratedPost(supabase: Client, postId: string) {
 export async function deletePostGeneration(
   supabase: Client,
   generationId: string,
-  userId: string
+  userId: string,
 ) {
   // Delete associated posts first
   const { error: postsError } = await supabase

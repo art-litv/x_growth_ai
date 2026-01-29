@@ -29,9 +29,17 @@ export async function generateSinglePostWithGemini(
 ): Promise<{ title: string; content: string }> {
   const previousContext =
     previousPosts.length > 0
-      ? `\n\nYou have already generated these posts (DO NOT repeat similar ideas):\n${previousPosts
-          .map((p, i) => `${i + 1}. ${p}`)
-          .join("\n")}`
+      ? `\n\n⚠️ CRITICAL - FORBIDDEN TOPICS ⚠️
+The following posts have ALREADY been published. You MUST NOT create posts about the same topics, concepts, tips, techniques, or ideas - even if worded differently:
+
+${previousPosts.map((p, i) => `${i + 1}. "${p}"`).join("\n\n")}
+
+RULES:
+- If a previous post discusses a specific programming concept (e.g., nullish coalescing, destructuring, async/await), you CANNOT write about that concept again
+- If a previous post gives a specific tip, you CANNOT give a similar tip
+- The new post MUST be about a COMPLETELY DIFFERENT subject matter
+- Semantic similarity is NOT allowed - different wording of the same idea is still a duplicate
+- When in doubt, pick an entirely different topic area`
       : "";
 
   const lengthGuidance =

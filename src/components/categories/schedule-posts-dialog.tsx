@@ -122,6 +122,9 @@ export function SchedulePostsDialog({
     if (dateRange === "month") d = 30;
 
     const total = d * dailyPostsGoal;
+    console.log(
+      `[ScheduleDialog] dateRange=${dateRange}, days=${d}, dailyPostsGoal=${dailyPostsGoal}, totalPosts=${total}`,
+    );
     return { totalPosts: total, days: d, postsPerDay: dailyPostsGoal };
   }, [dateRange, dailyPostsGoal]);
 
@@ -273,7 +276,9 @@ export function SchedulePostsDialog({
 
   const handleOpenChange = (newOpen: boolean) => {
     if (newOpen) {
-      // Reset to user's default tone when opening
+      // Reset all state when opening
+      setDateRange("date");
+      setSpecificDate(format(new Date(), "yyyy-MM-dd"));
       const style =
         VOICE_STYLES.find((s) => s.id === defaultTone) || DEFAULT_VOICE_STYLE;
       setVoiceStyle(style);

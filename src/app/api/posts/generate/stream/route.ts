@@ -117,6 +117,32 @@ export async function POST(request: Request) {
         const settings = await getUserSettings(supabase, user.id);
         const basePrompt = settings.post_prompt || "";
 
+        // Fetch recent posts for this category to avoid duplicate topics
+        const { data: recentPosts } = await supabase
+          .from("generated_posts")
+          .select("content")
+          .eq("user_id", user.id)
+          .eq("category_id", categoryId)
+          .order("created_at", { ascending: false })
+          .limit(20);
+
+        let previousPostsFromDB = recentPosts?.map((p) => p.content) || [];
+
+        // If no category-specific posts found, fetch ALL recent posts as fallback
+        if (previousPostsFromDB.length === 0) {
+          const { data: allRecentPosts } = await supabase
+            .from("generated_posts")
+            .select("content")
+            .eq("user_id", user.id)
+            .not("content", "eq", "")
+            .order("created_at", { ascending: false })
+            .limit(30);
+          previousPostsFromDB = allRecentPosts?.map((p) => p.content) || [];
+        }
+        console.log(
+          `[stream] Found ${previousPostsFromDB.length} previous posts to avoid duplicates`,
+        );
+
         // Build prompt with category description
         let fullPrompt = basePrompt;
         if (category.description) {
@@ -162,8 +188,8 @@ export async function POST(request: Request) {
 
         send({ type: "status", message: "Generating posts..." });
 
-        // Generate posts one at a time
-        const generatedContents: string[] = [];
+        // Generate posts one at a time - start with previous posts to avoid duplicates
+        const generatedContents: string[] = [...previousPostsFromDB];
 
         for (let i = 0; i < count; i++) {
           // Stop if client disconnected
@@ -202,6 +228,7 @@ export async function POST(request: Request) {
               content: post.content,
               tags: keywords,
               image_url: postImageUrl,
+              category_id: categoryId,
             });
 
             generatedContents.push(post.content);

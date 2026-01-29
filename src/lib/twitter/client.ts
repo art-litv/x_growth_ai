@@ -58,10 +58,90 @@ function mapTweetV2ToTwitterPost(tweet: TweetV2, author?: UserV2): TwitterPost {
 
 export class TwitterClient {
   private client: TwitterApi;
+  private accessToken: string;
   private userId?: string;
 
   constructor(accessToken: string) {
+    this.accessToken = accessToken;
     this.client = new TwitterApi(accessToken);
+  }
+
+  private async uploadMediaV2(
+    imageBuffer: Buffer,
+    mimeType: string,
+  ): Promise<string> {
+    const totalBytes = imageBuffer.length;
+
+    // Step 1: Initialize
+    console.log("[TwitterClient] v2 media init, size:", totalBytes);
+    const initRes = await fetch(
+      "https://api.twitter.com/2/media/upload/initialize",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          media_category: "tweet_image",
+          media_type: mimeType,
+          total_bytes: totalBytes,
+        }),
+      },
+    );
+
+    if (!initRes.ok) {
+      const err = await initRes.text();
+      throw new Error(`Media init failed: ${initRes.status} ${err}`);
+    }
+
+    const initData = await initRes.json();
+    const mediaId = initData.data.id;
+    console.log("[TwitterClient] Media initialized:", mediaId);
+
+    // Step 2: Append
+    const formData = new FormData();
+    formData.append(
+      "media",
+      new Blob([new Uint8Array(imageBuffer)], { type: mimeType }),
+    );
+    formData.append("segment_index", "0");
+
+    const appendRes = await fetch(
+      `https://api.twitter.com/2/media/upload/${mediaId}/append`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+        },
+        body: formData,
+      },
+    );
+
+    if (!appendRes.ok) {
+      const err = await appendRes.text();
+      throw new Error(`Media append failed: ${appendRes.status} ${err}`);
+    }
+    console.log("[TwitterClient] Media appended");
+
+    // Step 3: Finalize
+    const finalRes = await fetch(
+      `https://api.twitter.com/2/media/upload/${mediaId}/finalize`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+        },
+      },
+    );
+
+    if (!finalRes.ok) {
+      const err = await finalRes.text();
+      throw new Error(`Media finalize failed: ${finalRes.status} ${err}`);
+    }
+
+    console.log("[TwitterClient] Media finalized:", mediaId);
+    return mediaId;
   }
 
   private async getMyUserId(): Promise<string> {
@@ -155,21 +235,57 @@ export class TwitterClient {
     text: string,
     imageUrl?: string,
   ): Promise<{ id: string; text: string }> {
-    let mediaId: string | undefined;
+    console.log(
+      "[TwitterClient] Posting tweet, text length:",
+      text.length,
+      "hasImage:",
+      !!imageUrl,
+    );
 
-    if (imageUrl) {
-      // Download image and upload to Twitter
-      const imageResponse = await fetch(imageUrl);
-      const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
-      mediaId = await this.client.v1.uploadMedia(imageBuffer, {
-        mimeType: "image/png",
-      });
+    try {
+      if (imageUrl) {
+        console.log("[TwitterClient] Downloading image from:", imageUrl);
+        const imageResponse = await fetch(imageUrl);
+
+        if (!imageResponse.ok) {
+          console.error(
+            "[TwitterClient] Failed to download image:",
+            imageResponse.status,
+          );
+          const result = await this.client.v2.tweet(text);
+          return { id: result.data.id, text: result.data.text };
+        }
+
+        const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+        const contentType =
+          imageResponse.headers.get("content-type") || "image/png";
+
+        // Use v2 media upload API with OAuth 2.0
+        const mediaId = await this.uploadMediaV2(imageBuffer, contentType);
+
+        const result = await this.client.v2.tweet(text, {
+          media: { media_ids: [mediaId] },
+        });
+        console.log("[TwitterClient] Tweet with image posted:", result.data.id);
+        return { id: result.data.id, text: result.data.text };
+      } else {
+        const result = await this.client.v2.tweet(text);
+        console.log("[TwitterClient] Tweet posted:", result.data.id);
+        return { id: result.data.id, text: result.data.text };
+      }
+    } catch (tweetError: unknown) {
+      console.error("[TwitterClient] Tweet failed:", tweetError);
+      if (typeof tweetError === "object" && tweetError !== null) {
+        const err = tweetError as Record<string, unknown>;
+        console.error("[TwitterClient] Error details:", {
+          code: err.code,
+          data: err.data,
+          errors: err.errors,
+          rateLimit: err.rateLimit,
+        });
+      }
+      throw tweetError;
     }
-
-    const result = await this.client.v2.tweet(text, {
-      media: mediaId ? { media_ids: [mediaId] } : undefined,
-    });
-    return { id: result.data.id, text: result.data.text };
   }
 
   async retweet(tweetId: string): Promise<{ retweeted: boolean }> {

@@ -102,12 +102,13 @@ export async function POST(request: Request) {
             category: Awaited<ReturnType<typeof getCategory>>;
             keywords: string[];
             examplePosts: string[];
+            previousPosts: string[];
           }
         >();
 
         const twitter = createTwitterClient(bearerToken);
 
-        // Pre-fetch category data
+        // Pre-fetch category data and previous posts
         const uniqueCategoryIds = [...new Set(posts.map((p) => p.categoryId))];
         for (const categoryId of uniqueCategoryIds) {
           if (isClosed) break;
@@ -120,6 +121,32 @@ export async function POST(request: Request) {
               )
               .filter(Boolean) || [];
           const followers = category.category_followers || [];
+
+          // Fetch recent posts for this category to avoid duplicate topics
+          const { data: recentPosts } = await supabase
+            .from("generated_posts")
+            .select("content")
+            .eq("user_id", user.id)
+            .eq("category_id", categoryId)
+            .order("created_at", { ascending: false })
+            .limit(20);
+
+          let previousPostsFromDB = recentPosts?.map((p) => p.content) || [];
+
+          // If no category-specific posts found, fetch ALL recent posts as fallback
+          if (previousPostsFromDB.length === 0) {
+            const { data: allRecentPosts } = await supabase
+              .from("generated_posts")
+              .select("content")
+              .eq("user_id", user.id)
+              .not("content", "eq", "")
+              .order("created_at", { ascending: false })
+              .limit(30);
+            previousPostsFromDB = allRecentPosts?.map((p) => p.content) || [];
+          }
+          console.log(
+            `[scheduled] Category ${category.name}: Found ${previousPostsFromDB.length} previous posts`,
+          );
 
           const examplePosts: string[] = [];
 
@@ -154,13 +181,21 @@ export async function POST(request: Request) {
             }
           }
 
-          categoryCache.set(categoryId, { category, keywords, examplePosts });
+          categoryCache.set(categoryId, {
+            category,
+            keywords,
+            examplePosts,
+            previousPosts: previousPostsFromDB,
+          });
         }
 
         send({ type: "status", message: "Generating posts..." });
 
-        // Track generated content per category to avoid duplicates
+        // Track generated content per category to avoid duplicates (initialize with DB posts)
         const generatedByCategory = new Map<string, string[]>();
+        for (const [catId, cached] of categoryCache.entries()) {
+          generatedByCategory.set(catId, [...cached.previousPosts]);
+        }
 
         // Generate posts one by one
         for (let i = 0; i < posts.length; i++) {

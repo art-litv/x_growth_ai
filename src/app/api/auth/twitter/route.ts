@@ -36,6 +36,7 @@ export async function GET() {
           "like.read",
           "like.write",
           "offline.access",
+          "media.write",
         ],
       },
     );

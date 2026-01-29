@@ -666,7 +666,17 @@ export function CategoriesPageClient({
     voiceStyle?: VoiceStyle;
     authorUsername?: string;
   }) => {
-    console.log("handleSchedulePosts called with params:", params);
+    console.log("handleSchedulePosts called with params:", {
+      dateRange: params.dateRange,
+      totalPosts: params.totalPosts,
+      postsPerDay: params.postsPerDay,
+      days: params.days,
+      categoriesCount: params.categories.length,
+      categories: params.categories.map((c) => ({
+        name: c.categoryName,
+        percentage: c.percentage,
+      })),
+    });
     const startDate = params.specificDate || new Date();
     console.log("startDate:", startDate);
     const postsToCreate: ScheduledPost[] = [];
@@ -711,6 +721,9 @@ export function CategoriesPageClient({
     }[] = [];
     for (const cat of params.categories) {
       const count = Math.round((cat.percentage / 100) * params.totalPosts);
+      console.log(
+        `Category ${cat.categoryName}: ${cat.percentage}% of ${params.totalPosts} = ${count} posts`,
+      );
       if (count > 0) {
         const category = categories.find((c) => c.id === cat.categoryId);
         postsByCategory.push({
@@ -722,6 +735,10 @@ export function CategoriesPageClient({
         });
       }
     }
+    console.log(
+      "Total posts to create from categories:",
+      postsByCategory.reduce((sum, c) => sum + c.count, 0),
+    );
 
     // Helper to get existing posts on a specific day (including newly created ones)
     const getExistingPostsOnDay = (date: Date): Date[] => {
@@ -748,6 +765,30 @@ export function CategoriesPageClient({
 
       return [...existingTimes, ...newTimes];
     };
+
+    // For single-date mode, calculate effective time gap to fit all posts
+    let effectiveTimeGap = params.timeGapMinutes;
+    if (params.dateRange === "date") {
+      const { hour: startHour, minute: startMinute } =
+        getStartTimeForDate(startDate);
+      const startMinutes = startHour * 60 + startMinute;
+      const endMinutes = 23 * 60 + 59; // 23:59
+      const availableMinutes = endMinutes - startMinutes;
+      const postsToFit = params.totalPosts;
+
+      // Calculate max gap that fits all posts (need postsToFit-1 gaps)
+      if (postsToFit > 1) {
+        const maxGapForAllPosts = Math.floor(
+          availableMinutes / (postsToFit - 1),
+        );
+        if (effectiveTimeGap > maxGapForAllPosts) {
+          effectiveTimeGap = Math.max(30, maxGapForAllPosts); // Minimum 30 min gap
+          console.log(
+            `[single-date] Reduced time gap from ${params.timeGapMinutes} to ${effectiveTimeGap} to fit ${postsToFit} posts`,
+          );
+        }
+      }
+    }
 
     // Distribute posts across days with interleaved categories
     let postIndex = 0;
@@ -805,19 +846,25 @@ export function CategoriesPageClient({
               Math.max(...existingTimesOnDay.map((d) => d.getTime())),
             );
 
-            // Check if adding time gap would overflow past 23:00 or into next day
+            // Check if adding time gap would overflow past 23:59 or into next day
             const latestHour = latestTime.getHours();
             const latestMinute = latestTime.getMinutes();
             const newTotalMinutes =
-              latestHour * 60 + latestMinute + params.timeGapMinutes;
+              latestHour * 60 + latestMinute + effectiveTimeGap;
 
-            if (newTotalMinutes >= 23 * 60) {
+            if (newTotalMinutes > 23 * 60 + 59) {
+              console.log(
+                `Time overflow: latestTime=${latestHour}:${latestMinute}, gap=${effectiveTimeGap}, newTotal=${newTotalMinutes} > 1439`,
+              );
               if (params.dateRange === "date") {
                 // Single date mode - stop scheduling, don't overflow to next day
+                console.log(
+                  "Stopping due to time overflow in single-date mode",
+                );
                 shouldStop = true;
                 break;
               }
-              // Would overflow past 23:00, move to next day at start time
+              // Would overflow past 23:59, move to next day at start time
               currentDay++;
               currentDate = addDays(startDate, currentDay);
               postsCreatedToday = 0; // Reset for new day
@@ -835,7 +882,7 @@ export function CategoriesPageClient({
             } else {
               scheduledDateTime = new Date(latestTime);
               scheduledDateTime.setMinutes(
-                scheduledDateTime.getMinutes() + params.timeGapMinutes,
+                scheduledDateTime.getMinutes() + effectiveTimeGap,
               );
             }
           }
@@ -868,8 +915,15 @@ export function CategoriesPageClient({
 
       // Only move to next day if no category found (all posts scheduled)
       // Time overflow is already handled above when checking >= 23:00
-      if (!foundCategory) break;
+      if (!foundCategory) {
+        console.log("Breaking: no category found with remaining posts");
+        break;
+      }
     }
+
+    console.log(
+      `Loop ended: created ${postsToCreate.length} posts, postIndex=${postIndex}, shouldStop=${shouldStop}`,
+    );
 
     // Check if any posts were created
     if (postsToCreate.length === 0) {
@@ -1446,6 +1500,7 @@ export function CategoriesPageClient({
         body: JSON.stringify({
           posts: [
             {
+              id: post.id,
               categoryId: post.categoryId,
               categoryName: post.categoryName,
               scheduledDate: post.scheduledDate.toISOString(),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -101,6 +101,7 @@ export function PostEditDialog({
   const [contentHovered, setContentHovered] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [attachImage, setAttachImage] = useState(true);
+  const publishingRef = useRef(false);
 
   useEffect(() => {
     if (post) {
@@ -488,6 +489,8 @@ export function PostEditDialog({
               {!isPublished && (
                 <Button
                   onClick={async () => {
+                    if (publishingRef.current) return;
+                    publishingRef.current = true;
                     setIsPublishing(true);
                     try {
                       const response = await fetch("/api/twitter/tweet", {
@@ -532,6 +535,7 @@ export function PostEditDialog({
                       );
                     } finally {
                       setIsPublishing(false);
+                      publishingRef.current = false;
                     }
                   }}
                   disabled={isGenerating || isPublishing || !content}

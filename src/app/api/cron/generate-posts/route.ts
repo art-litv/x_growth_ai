@@ -274,12 +274,39 @@ export async function POST(request: Request) {
             ? `\n\nIMPORTANT: Study the writing style, tone, and patterns from the example posts by @${scheduleRunData.authorUsername}. Your generated post should closely match their unique voice and style.`
             : "";
 
+        // Fetch previous posts to avoid duplicate topics
+        const { data: recentPosts } = await supabase
+          .from("generated_posts")
+          .select("content")
+          .eq("user_id", post.user_id)
+          .eq("category_id", post.category_id)
+          .not("content", "eq", "")
+          .order("created_at", { ascending: false })
+          .limit(20);
+
+        let previousPosts = recentPosts?.map((p) => p.content) || [];
+
+        // Fallback: fetch ALL recent posts if no category-specific posts
+        if (previousPosts.length === 0) {
+          const { data: allRecentPosts } = await supabase
+            .from("generated_posts")
+            .select("content")
+            .eq("user_id", post.user_id)
+            .not("content", "eq", "")
+            .order("created_at", { ascending: false })
+            .limit(30);
+          previousPosts = allRecentPosts?.map((p) => p.content) || [];
+        }
+        console.log(
+          `[cron/generate] Post ${post.id}: Found ${previousPosts.length} previous posts to avoid duplicates`,
+        );
+
         // Generate the post
         const generatedPost = await generateSinglePostWithGemini(
           fullPrompt + authorInstruction,
           examplePostsToUse.slice(0, 20),
           categoryData.keywords,
-          [], // No previous content tracking in cron
+          previousPosts,
           characterLimit,
         );
 

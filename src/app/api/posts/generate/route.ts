@@ -85,6 +85,32 @@ async function generatePostsAsync(
     const settings = await getUserSettings(supabase, userId);
     const customPrompt = settings.post_prompt || "";
 
+    // Fetch recent posts for this category to avoid duplicate topics
+    const { data: recentPosts } = await supabase
+      .from("generated_posts")
+      .select("content")
+      .eq("user_id", userId)
+      .eq("category_id", categoryId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+
+    let previousPostContents = recentPosts?.map((p) => p.content) || [];
+
+    // If no category-specific posts found, fetch ALL recent posts as fallback
+    if (previousPostContents.length === 0) {
+      const { data: allRecentPosts } = await supabase
+        .from("generated_posts")
+        .select("content")
+        .eq("user_id", userId)
+        .not("content", "eq", "")
+        .order("created_at", { ascending: false })
+        .limit(30);
+      previousPostContents = allRecentPosts?.map((p) => p.content) || [];
+    }
+    console.log(
+      `[generate] Found ${previousPostContents.length} previous posts to avoid duplicates`,
+    );
+
     // Fetch example posts from Twitter
     const twitter = createTwitterClient(bearerToken);
     const examplePosts: string[] = [];
@@ -117,12 +143,13 @@ async function generatePostsAsync(
       }
     }
 
-    // Generate posts with OpenAI
+    // Generate posts with OpenAI (pass previous posts to avoid duplicate topics)
     const generatedPosts = await generatePosts(
       customPrompt,
       examplePosts.slice(0, 20),
       count,
       keywords,
+      previousPostContents,
     );
 
     // Save generated posts
@@ -134,6 +161,7 @@ async function generatePostsAsync(
         title: post.title,
         content: post.content,
         tags: keywords,
+        category_id: categoryId,
       });
 
       // Update progress
