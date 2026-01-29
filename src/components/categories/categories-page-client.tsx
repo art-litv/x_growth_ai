@@ -1625,36 +1625,16 @@ export function CategoriesPageClient({
   const handlePublishPost = async (post: ScheduledPost) => {
     const postId = post.id;
 
-    // Use API to update database and record activity
-    try {
-      const response = await fetch(`/api/posts/${postId}/publish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: post.content,
-          tags: [],
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to publish post");
-      }
-
-      // Update local state AFTER successful API call
-      setScheduledPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId ? { ...p, status: "published" as const } : p,
-        ),
-      );
-      setSelectedPost((prev) =>
-        prev?.id === postId ? { ...prev, status: "published" as const } : prev,
-      );
-
-      toast.success("Post marked as published!");
-    } catch (error) {
-      console.error("Failed to update post status:", error);
-      toast.error("Failed to update post status");
-    }
+    // Only update local state - the dialog already handles the API call
+    // to avoid duplicate publish calls and duplicate tweets
+    setScheduledPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId ? { ...p, status: "published" as const } : p,
+      ),
+    );
+    setSelectedPost((prev) =>
+      prev?.id === postId ? { ...prev, status: "published" as const } : prev,
+    );
   };
 
   const showEmptyState = categories.length === 0;
