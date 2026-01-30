@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { recordActivity } from "@/lib/supabase/queries/activities";
 
 export async function POST() {
   try {
@@ -12,6 +13,13 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Get all pending posts before marking them as skipped
+    const { data: pendingPosts } = await supabase
+      .from("post_queue")
+      .select("twitter_post_id")
+      .eq("user_id", user.id)
+      .eq("status", "pending");
+
     // Mark all pending posts as skipped
     const { error } = await supabase
       .from("post_queue")
@@ -23,8 +31,15 @@ export async function POST() {
       console.error("Error skipping posts:", error);
       return NextResponse.json(
         { error: "Failed to skip posts" },
-        { status: 500 }
+        { status: 500 },
       );
+    }
+
+    // Record skip activity for each skipped post
+    if (pendingPosts && pendingPosts.length > 0) {
+      for (const post of pendingPosts) {
+        await recordActivity(supabase, user.id, "skip", post.twitter_post_id);
+      }
     }
 
     return NextResponse.json({
@@ -34,7 +49,7 @@ export async function POST() {
     console.error("Failed to skip all posts:", error);
     return NextResponse.json(
       { error: "Failed to skip posts" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

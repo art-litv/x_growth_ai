@@ -52,22 +52,31 @@ export function PreferencesStep({
   const saveAndContinue = async () => {
     setIsSaving(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      // Use server-side validation API to enforce limits
+      const response = await fetch("/api/settings/limits", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          likesGoal,
+          commentsGoal,
+          postsGoal,
+          replySuggestionsCount: 3, // Default value for onboarding
+        }),
+      });
 
-      const { error } = await supabase
-        .from("user_settings")
-        .update({
-          daily_likes_goal: likesGoal,
-          daily_comments_goal: commentsGoal,
-          daily_posts_goal: postsGoal,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("user_id", user.id);
+      if (!response.ok) {
+        throw new Error("Failed to save preferences");
+      }
 
-      if (error) throw error;
+      const data = await response.json();
+
+      // Update local state with validated values from server
+      if (data.limits) {
+        setLikesGoal(data.limits.likesGoal);
+        setCommentsGoal(data.limits.commentsGoal);
+        setPostsGoal(data.limits.postsGoal);
+      }
+
       onNext();
     } catch (error) {
       toast.error("Failed to save preferences");
@@ -97,17 +106,21 @@ export function PreferencesStep({
 
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="likes">Daily Likes/Dislikes Goal</Label>
+          <Label htmlFor="likes">Daily Likes Goal</Label>
           <Input
             id="likes"
             type="number"
             min={1}
-            max={100}
+            max={50}
             value={likesGoal}
-            onChange={(e) => setLikesGoal(parseInt(e.target.value) || 1)}
+            onChange={(e) =>
+              setLikesGoal(
+                Math.min(50, Math.max(1, parseInt(e.target.value) || 1)),
+              )
+            }
           />
           <p className="text-xs text-muted-foreground">
-            Number of posts to react to (like or dislike) per day
+            Number of posts to like per day (max 50)
           </p>
         </div>
 
@@ -117,12 +130,16 @@ export function PreferencesStep({
             id="comments"
             type="number"
             min={1}
-            max={50}
+            max={10}
             value={commentsGoal}
-            onChange={(e) => setCommentsGoal(parseInt(e.target.value) || 1)}
+            onChange={(e) =>
+              setCommentsGoal(
+                Math.min(10, Math.max(1, parseInt(e.target.value) || 1)),
+              )
+            }
           />
           <p className="text-xs text-muted-foreground">
-            Number of replies to leave per day
+            Number of replies to leave per day (max 10)
           </p>
         </div>
 
@@ -132,12 +149,16 @@ export function PreferencesStep({
             id="posts"
             type="number"
             min={1}
-            max={20}
+            max={4}
             value={postsGoal}
-            onChange={(e) => setPostsGoal(parseInt(e.target.value) || 1)}
+            onChange={(e) =>
+              setPostsGoal(
+                Math.min(4, Math.max(1, parseInt(e.target.value) || 1)),
+              )
+            }
           />
           <p className="text-xs text-muted-foreground">
-            Number of posts to publish per day
+            Number of posts to publish per day (max 4)
           </p>
         </div>
       </div>

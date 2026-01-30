@@ -31,6 +31,7 @@ import {
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { AuthorCard } from "@/components/ui/author-card";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Sparkles,
@@ -74,11 +75,7 @@ export function ToneOfVoicePicker({
   fetchDefaultFromSettings = false,
 }: ToneOfVoicePickerProps) {
   const [authorDialogOpen, setAuthorDialogOpen] = useState(false);
-  const [authorSource, setAuthorSource] = useState<"following" | "recommended">(
-    "following",
-  );
-  const [followingList, setFollowingList] = useState<Author[]>([]);
-  const [recommendedAuthors, setRecommendedAuthors] = useState<Author[]>([]);
+  const [savedAuthors, setSavedAuthors] = useState<Author[]>([]);
   const [loadingAuthors, setLoadingAuthors] = useState(false);
   const [internalStyleId, setInternalStyleId] = useState<string | null>(null);
   const [hasFetchedDefault, setHasFetchedDefault] = useState(false);
@@ -118,41 +115,37 @@ export function ToneOfVoicePicker({
     ? VOICE_STYLES
     : VOICE_STYLES.filter((s) => !s.isAuthorStyle);
 
+  // Load user's saved authors from database (no Twitter API calls)
   useEffect(() => {
-    if (
-      authorDialogOpen &&
-      authorSource === "following" &&
-      followingList.length === 0
-    ) {
+    if (authorDialogOpen && savedAuthors.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoadingAuthors(true);
-      fetch("/api/twitter/following")
-        .then((res) => res.json())
-        .then((data) => {
-          setFollowingList(data.following || []);
-        })
-        .catch(console.error)
-        .finally(() => setLoadingAuthors(false));
+      const supabase = createClient();
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        if (user) {
+          supabase
+            .from("user_content_authors")
+            .select("id, username, name, avatar_url, description")
+            .eq("user_id", user.id)
+            .order("name")
+            .then(({ data }) => {
+              setSavedAuthors(
+                (data || []).map((a) => ({
+                  id: a.id,
+                  username: a.username,
+                  name: a.name,
+                  avatar: a.avatar_url || undefined,
+                  description: a.description || undefined,
+                })),
+              );
+              setLoadingAuthors(false);
+            });
+        } else {
+          setLoadingAuthors(false);
+        }
+      });
     }
-  }, [authorDialogOpen, authorSource, followingList.length]);
-
-  useEffect(() => {
-    if (authorDialogOpen && authorSource === "recommended") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLoadingAuthors(true);
-      fetch("/api/twitter/popular-accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keywords: [] }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          setRecommendedAuthors(data.accounts || []);
-        })
-        .catch(console.error)
-        .finally(() => setLoadingAuthors(false));
-    }
-  }, [authorDialogOpen, authorSource]);
+  }, [authorDialogOpen, savedAuthors.length]);
 
   const handleStyleChange = (styleId: string) => {
     setInternalStyleId(styleId);
@@ -169,9 +162,6 @@ export function ToneOfVoicePicker({
     }
     setAuthorDialogOpen(false);
   };
-
-  const authors =
-    authorSource === "following" ? followingList : recommendedAuthors;
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -247,7 +237,7 @@ export function ToneOfVoicePicker({
 
       {showAuthorStyle && onAuthorChange && (
         <Dialog open={authorDialogOpen} onOpenChange={setAuthorDialogOpen}>
-          <DialogContent className="max-w-md">
+          <DialogContent className="max-w-200! max-h-[80vh] flex flex-col">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-amber-500" />
@@ -255,66 +245,37 @@ export function ToneOfVoicePicker({
               </DialogTitle>
             </DialogHeader>
 
-            <div className="space-y-4">
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={authorSource === "following" ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setAuthorSource("following")}
-                >
-                  Following
-                </Button>
-                <Button
-                  type="button"
-                  variant={
-                    authorSource === "recommended" ? "default" : "outline"
-                  }
-                  size="sm"
-                  onClick={() => setAuthorSource("recommended")}
-                >
-                  Recommended
-                </Button>
-              </div>
+            <p className="text-sm text-muted-foreground">
+              Select from your saved content authors
+            </p>
 
-              <div className="max-h-64 overflow-y-auto space-y-2">
-                {loadingAuthors ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-                  </div>
-                ) : authors.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    {authorSource === "following"
-                      ? "No following found"
-                      : "No recommendations available"}
-                  </p>
-                ) : (
-                  authors.map((author) => (
-                    <button
+            <div className="flex-1 overflow-y-auto max-h-[400px]">
+              {loadingAuthors ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : savedAuthors.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-8">
+                  No authors added yet. Add authors in Content Sources.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {savedAuthors.map((author) => (
+                    <AuthorCard
                       key={author.id}
-                      type="button"
-                      className={cn(
-                        "w-full p-3 rounded-lg border text-left hover:bg-accent transition-colors",
-                        selectedAuthor?.id === author.id &&
-                          "border-amber-500 bg-amber-500/10",
-                      )}
+                      author={{
+                        id: author.id,
+                        username: author.username,
+                        name: author.name,
+                        avatar_url: author.avatar,
+                        description: author.description,
+                      }}
+                      isSelected={selectedAuthor?.id === author.id}
                       onClick={() => handleAuthorSelect(author)}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
-                          <User className="h-5 w-5" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium truncate">{author.name}</p>
-                          <p className="text-sm text-muted-foreground truncate">
-                            @{author.username}
-                          </p>
-                        </div>
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </DialogContent>
         </Dialog>

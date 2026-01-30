@@ -1,7 +1,0 @@
-{
-  "source": "google-gemini/gemini-cli",
-  "sourceType": "git",
-  "repoUrl": "https://github.com/google-gemini/gemini-cli",
-  "subpath": ".gemini/skills/docs-writer",
-  "installedAt": "2026-01-27T15:21:16.258Z"
-}

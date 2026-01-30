@@ -151,19 +151,33 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
   const saveLimitsSettings = async () => {
     setIsSaving(true);
     try {
-      await supabase
-        .from("user_settings")
-        .update({
-          daily_likes_goal: likesGoal,
-          daily_comments_goal: commentsGoal,
-          daily_posts_goal: postsGoal,
-          reply_suggestions_count: replySuggestionsCount,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("user_id", user.id);
+      const response = await fetch("/api/settings/limits", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          likesGoal,
+          commentsGoal,
+          postsGoal,
+          replySuggestionsCount,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save limits");
+      }
+
+      const data = await response.json();
+
+      // Update local state with validated values from server
+      if (data.limits) {
+        setLikesGoal(data.limits.likesGoal);
+        setCommentsGoal(data.limits.commentsGoal);
+        setPostsGoal(data.limits.postsGoal);
+        setReplySuggestionsCount(data.limits.replySuggestionsCount);
+      }
 
       toast.success("Limits saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save limits");
     } finally {
       setIsSaving(false);
@@ -436,38 +450,53 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="likesGoal">Likes/Dislikes Goal</Label>
+                  <Label htmlFor="likesGoal">Likes Goal (max 50)</Label>
                   <Input
                     id="likesGoal"
                     type="number"
                     min={1}
+                    max={50}
                     value={likesGoal}
                     onChange={(e) =>
-                      setLikesGoal(parseInt(e.target.value) || 1)
+                      setLikesGoal(
+                        Math.min(
+                          50,
+                          Math.max(1, parseInt(e.target.value) || 1),
+                        ),
+                      )
                     }
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="commentsGoal">Comments Goal</Label>
+                  <Label htmlFor="commentsGoal">Comments Goal (max 10)</Label>
                   <Input
                     id="commentsGoal"
                     type="number"
                     min={1}
+                    max={10}
                     value={commentsGoal}
                     onChange={(e) =>
-                      setCommentsGoal(parseInt(e.target.value) || 1)
+                      setCommentsGoal(
+                        Math.min(
+                          10,
+                          Math.max(1, parseInt(e.target.value) || 1),
+                        ),
+                      )
                     }
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="postsGoal">Posts Goal</Label>
+                  <Label htmlFor="postsGoal">Posts Goal (max 4)</Label>
                   <Input
                     id="postsGoal"
                     type="number"
                     min={1}
+                    max={4}
                     value={postsGoal}
                     onChange={(e) =>
-                      setPostsGoal(parseInt(e.target.value) || 1)
+                      setPostsGoal(
+                        Math.min(4, Math.max(1, parseInt(e.target.value) || 1)),
+                      )
                     }
                   />
                 </div>

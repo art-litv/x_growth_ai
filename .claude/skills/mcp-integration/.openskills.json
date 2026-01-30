@@ -1,7 +1,0 @@
-{
-  "source": "anthropics/claude-code",
-  "sourceType": "git",
-  "repoUrl": "https://github.com/anthropics/claude-code",
-  "subpath": "plugins/plugin-dev/skills/mcp-integration",
-  "installedAt": "2026-01-27T15:21:26.757Z"
-}

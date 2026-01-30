@@ -93,7 +93,7 @@ export async function POST(request: Request) {
       }
     >();
 
-    // Cache for schedule run data (voice style, author)
+    // Cache for schedule run data (voice style, author, community)
     const scheduleRunCache = new Map<
       string,
       {
@@ -137,8 +137,13 @@ export async function POST(request: Request) {
           interface ScheduleRunWithExtras {
             voice_style_prompt?: string | null;
             author_username?: string | null;
+            community_id?: string | null;
           }
           const runData = scheduleRun as ScheduleRunWithExtras | null;
+
+          console.log(
+            `[generate-posts] Schedule run data: voice_style_prompt=${runData?.voice_style_prompt}, author_username=${runData?.author_username}, community_id=${runData?.community_id}`,
+          );
 
           let authorPosts: string[] = [];
           if (runData?.author_username) {
@@ -262,17 +267,22 @@ export async function POST(request: Request) {
           fullPrompt = `${scheduleRunData.voiceStylePrompt}\n\n${fullPrompt}`;
         }
 
-        // Use author posts if available, otherwise use category example posts
-        const examplePostsToUse = scheduleRunData?.authorPosts?.length
-          ? scheduleRunData.authorPosts
-          : categoryData.examplePosts;
+        // Use author posts or category example posts (in order of priority)
+        let examplePostsToUse: string[];
+        let styleInstruction = "";
 
-        // Add author style instruction if using author posts
-        const authorInstruction =
-          scheduleRunData?.authorUsername &&
-          scheduleRunData?.authorPosts?.length
-            ? `\n\nIMPORTANT: Study the writing style, tone, and patterns from the example posts by @${scheduleRunData.authorUsername}. Your generated post should closely match their unique voice and style.`
-            : "";
+        console.log(
+          `[generate-posts] Post ${post.id}: authorPosts=${scheduleRunData?.authorPosts?.length || 0}, categoryExamplePosts=${categoryData.examplePosts.length}`,
+        );
+
+        if (scheduleRunData?.authorPosts?.length) {
+          // Author style - use author posts
+          examplePostsToUse = scheduleRunData.authorPosts;
+          styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from the example posts by @${scheduleRunData.authorUsername}. Your generated post should closely match their unique voice and style.`;
+        } else {
+          // Default - use category example posts
+          examplePostsToUse = categoryData.examplePosts;
+        }
 
         // Fetch previous posts to avoid duplicate topics
         const { data: recentPosts } = await supabase
@@ -303,7 +313,7 @@ export async function POST(request: Request) {
 
         // Generate the post
         const generatedPost = await generateSinglePostWithGemini(
-          fullPrompt + authorInstruction,
+          fullPrompt + styleInstruction,
           examplePostsToUse.slice(0, 20),
           categoryData.keywords,
           previousPosts,

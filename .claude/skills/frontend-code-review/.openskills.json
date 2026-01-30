@@ -1,7 +1,0 @@
-{
-  "source": "langgenius/dify",
-  "sourceType": "git",
-  "repoUrl": "https://github.com/langgenius/dify",
-  "subpath": ".agents/skills/frontend-code-review",
-  "installedAt": "2026-01-27T15:21:06.410Z"
-}

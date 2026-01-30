@@ -19,6 +19,7 @@ interface ScheduleRunMetadata {
   voiceStyleId?: string;
   voiceStylePrompt?: string;
   authorUsername?: string;
+  communityId?: string;
 }
 
 export async function POST(request: Request) {
@@ -56,23 +57,38 @@ export async function POST(request: Request) {
       status: "pending",
     }));
 
-    // Create a schedule run to track this batch
-    const { data: scheduleRun, error: runError } = await supabase
-      .from("schedule_runs")
-      .insert({
-        user_id: user.id,
-        total_posts: posts.length,
-        date_range_start: scheduleRunMetadata?.dateRangeStart || null,
-        date_range_end: scheduleRunMetadata?.dateRangeEnd || null,
-        categories: scheduleRunMetadata?.categories || [],
-        start_time: scheduleRunMetadata?.startTime || null,
-        time_gap: scheduleRunMetadata?.timeGap || null,
-        posts_per_day: scheduleRunMetadata?.postsPerDay || null,
-      })
+    // Create a schedule run to track this batch (include all fields in initial insert)
+    const insertData = {
+      user_id: user.id,
+      total_posts: posts.length,
+      date_range_start: scheduleRunMetadata?.dateRangeStart || null,
+      date_range_end: scheduleRunMetadata?.dateRangeEnd || null,
+      categories: scheduleRunMetadata?.categories || [],
+      start_time: scheduleRunMetadata?.startTime || null,
+      time_gap: scheduleRunMetadata?.timeGap || null,
+      posts_per_day: scheduleRunMetadata?.postsPerDay || null,
+      voice_style_id: scheduleRunMetadata?.voiceStyleId || null,
+      voice_style_prompt: scheduleRunMetadata?.voiceStylePrompt || null,
+      author_username: scheduleRunMetadata?.authorUsername || null,
+    };
+
+    const { data: scheduleRun, error: runError } = await (
+      supabase.from("schedule_runs") as unknown as {
+        insert: (data: typeof insertData) => {
+          select: () => {
+            single: () => Promise<{
+              data: { id: string } | null;
+              error: Error | null;
+            }>;
+          };
+        };
+      }
+    )
+      .insert(insertData)
       .select()
       .single();
 
-    if (runError) {
+    if (runError || !scheduleRun) {
       console.error("Failed to create schedule run:", runError);
       return NextResponse.json(
         { error: "Failed to create schedule run" },
@@ -80,15 +96,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Update posts_snapshot and voice style fields separately (TypeScript types don't include these columns yet)
+    console.log("[schedule] Created schedule_run:", scheduleRun.id);
+
+    // Update posts_snapshot separately (column not in initial types)
     const { error: snapshotError } = await supabase
       .from("schedule_runs")
-      .update({
-        posts_snapshot: initialSnapshot,
-        voice_style_id: scheduleRunMetadata?.voiceStyleId || null,
-        voice_style_prompt: scheduleRunMetadata?.voiceStylePrompt || null,
-        author_username: scheduleRunMetadata?.authorUsername || null,
-      } as Record<string, unknown>)
+      .update({ posts_snapshot: initialSnapshot } as Record<string, unknown>)
       .eq("id", scheduleRun.id);
 
     if (snapshotError) {

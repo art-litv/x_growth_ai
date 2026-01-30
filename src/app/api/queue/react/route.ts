@@ -47,8 +47,8 @@ export async function POST(request: Request) {
       reaction === "like" ? "liked" : "skipped",
     );
 
-    // Record activity only for likes and dislikes (NOT skips)
-    if (reaction === "like" || reaction === "dislike") {
+    // Record activity for likes and skips
+    if (reaction === "like" || reaction === "skip") {
       // Get post's source_keyword to use as tags (only for likes)
       let tags: string[] = [];
       if (reaction === "like" && postId) {

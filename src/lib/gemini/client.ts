@@ -1,4 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
+import { writeFileSync, mkdirSync } from "fs";
+import { join } from "path";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
 
@@ -60,6 +62,22 @@ ${lengthGuidance}
     .join(
       "\n\n",
     )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn ONLY valid JSON in this exact format: { "title": "...", "content": "..." }`;
+
+  // Save full prompt to .logs directory (dev only)
+  if (process.env.NODE_ENV === "development") {
+    try {
+      const logsDir = join(process.cwd(), ".logs");
+      mkdirSync(logsDir, { recursive: true });
+
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const filename = `prompt-${timestamp}.txt`;
+      const fullPrompt = `=== SYSTEM PROMPT ===\n${systemPrompt}\n\n=== USER PROMPT ===\n${userPrompt}`;
+
+      writeFileSync(join(logsDir, filename), fullPrompt, "utf-8");
+    } catch (logError) {
+      console.error("[gemini] Failed to save prompt log:", logError);
+    }
+  }
 
   let response;
   try {

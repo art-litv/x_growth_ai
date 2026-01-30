@@ -174,22 +174,157 @@ export class TwitterClient {
     return this.searchTweets(`${keyword} min_faves:100`, limit);
   }
 
+  async getCommunityTrendingPosts(
+    communityName: string,
+    limit = 20,
+  ): Promise<TwitterPost[]> {
+    // Twitter API v2 doesn't support community: operator
+    // Instead, search for popular posts related to the community's topic/name
+    try {
+      // Clean up community name for search (remove special chars, use as keywords)
+      const searchTerms = communityName
+        .replace(/[^\w\s]/g, " ")
+        .split(/\s+/)
+        .filter((term) => term.length > 2)
+        .slice(0, 3)
+        .join(" ");
+
+      console.log(
+        `[TwitterClient] Searching for community posts with terms: "${searchTerms}"`,
+      );
+
+      const result = await this.client.v2.search(
+        `${searchTerms} min_faves:100 -is:retweet -is:reply lang:en`,
+        {
+          max_results: Math.min(limit, 100),
+          "tweet.fields": ["created_at", "public_metrics", "author_id"],
+          "user.fields": ["profile_image_url", "description", "public_metrics"],
+          expansions: ["author_id"],
+          sort_order: "relevancy",
+        },
+      );
+
+      const users = new Map(result.includes?.users?.map((u) => [u.id, u]));
+      const posts =
+        result.data?.data?.map((tweet) =>
+          mapTweetV2ToTwitterPost(tweet, users.get(tweet.author_id || "")),
+        ) || [];
+
+      console.log(
+        `[TwitterClient] Found ${posts.length} posts for community "${communityName}"`,
+      );
+      return posts;
+    } catch (error) {
+      console.error(
+        `[TwitterClient] Failed to fetch community trending posts for ${communityName}:`,
+        error,
+      );
+      return [];
+    }
+  }
+
   async getUserTimeline(username: string, limit = 10): Promise<TwitterPost[]> {
-    const user = await this.client.v2.userByUsername(username);
-    if (!user.data) return [];
+    // Use twitterapi.io endpoint for fetching user tweets
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
+      console.error("[TwitterClient] TWITTER_API_KEY not configured");
+      return [];
+    }
 
-    const timeline = await this.client.v2.userTimeline(user.data.id, {
-      max_results: Math.min(limit, 100),
-      "tweet.fields": ["created_at", "public_metrics"],
-      "user.fields": ["profile_image_url", "description", "public_metrics"],
-      expansions: ["author_id"],
-    });
+    try {
+      const url = new URL("https://api.twitterapi.io/twitter/user/last_tweets");
+      url.searchParams.append("userName", username);
 
-    return (
-      timeline.data?.data?.map((tweet) =>
-        mapTweetV2ToTwitterPost(tweet, user.data),
-      ) || []
-    );
+      console.log(`[TwitterClient] Fetching timeline for @${username}`);
+
+      const response = await fetch(url.toString(), {
+        headers: {
+          "X-API-Key": apiKey,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        console.error(
+          `[TwitterClient] Failed to fetch timeline for @${username}:`,
+          response.status,
+        );
+        return [];
+      }
+
+      const data = await response.json();
+
+      // API returns { status, data: { tweets: [...] } }
+      const tweets = data.data?.tweets || data.tweets || [];
+
+      if (tweets.length === 0) {
+        console.log(
+          `[TwitterClient] No tweets found for @${username}. Response:`,
+          JSON.stringify(data).slice(0, 300),
+        );
+        return [];
+      }
+
+      console.log(
+        `[TwitterClient] Got ${tweets.length} tweets for @${username}`,
+      );
+
+      // Map twitterapi.io response to TwitterPost format
+      const posts: TwitterPost[] = tweets.slice(0, limit).map(
+        (tweet: {
+          id: string;
+          text: string;
+          createdAt: string;
+          likeCount?: number;
+          retweetCount?: number;
+          replyCount?: number;
+          viewCount?: number;
+          author?: {
+            id: string;
+            userName: string;
+            name: string;
+            profilePicture?: string;
+            description?: string;
+            followers?: number;
+            following?: number;
+          };
+        }) => ({
+          id: tweet.id,
+          text: tweet.text,
+          createdAt: tweet.createdAt,
+          likeCount: tweet.likeCount || 0,
+          retweetCount: tweet.retweetCount || 0,
+          replyCount: tweet.replyCount || 0,
+          viewCount: tweet.viewCount || 0,
+          author: tweet.author
+            ? {
+                id: tweet.author.id,
+                userName: tweet.author.userName,
+                name: tweet.author.name,
+                profilePicture: tweet.author.profilePicture || "",
+                description: tweet.author.description,
+                followersCount: tweet.author.followers || 0,
+                followingCount: tweet.author.following || 0,
+              }
+            : {
+                id: "",
+                userName: username,
+                name: username,
+                profilePicture: "",
+                followersCount: 0,
+                followingCount: 0,
+              },
+        }),
+      );
+
+      return posts;
+    } catch (error) {
+      console.error(
+        `[TwitterClient] Error fetching timeline for @${username}:`,
+        error,
+      );
+      return [];
+    }
   }
 
   async getFollowing(username: string): Promise<TwitterUser[]> {

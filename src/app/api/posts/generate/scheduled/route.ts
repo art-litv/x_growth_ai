@@ -9,6 +9,9 @@ interface ScheduledPostRequest {
   categoryId: string;
   categoryName: string;
   scheduledDate: string;
+  voiceStyleId?: string;
+  authorUsername?: string;
+  postDescription?: string;
 }
 
 export async function POST(request: Request) {
@@ -221,17 +224,55 @@ export async function POST(request: Request) {
             fullPrompt = `Category: ${category.name}\nDescription: ${category.description}\n\n${basePrompt}`;
           }
 
+          // Add post description if provided
+          if (postRequest.postDescription) {
+            fullPrompt += `\n\nSpecific instructions for this post: ${postRequest.postDescription}`;
+          }
+
           // Get previously generated content for this category
           const previousContent =
             generatedByCategory.get(postRequest.categoryId) || [];
+
+          // Determine which example posts to use based on voice style
+          let postsToUse = examplePosts;
+          let styleInstruction = "";
+
+          // Fetch author posts if authorUsername is provided
+          if (postRequest.authorUsername) {
+            try {
+              const authorPosts = await twitter.getUserTimeline(
+                postRequest.authorUsername,
+                20,
+              );
+              const authorPostTexts = authorPosts
+                .filter(
+                  (t: { text: string }) =>
+                    !t.text.startsWith("RT @") && !t.text.startsWith("@"),
+                )
+                .map((t: { text: string }) => t.text);
+
+              if (authorPostTexts.length > 0) {
+                postsToUse = authorPostTexts;
+                styleInstruction = `\n\nIMPORTANT: These are posts from @${postRequest.authorUsername}. Study their unique writing style, voice patterns, vocabulary, sentence structure, and typical topics. Your generated post MUST closely mimic their distinctive style while creating original content.`;
+                console.log(
+                  `[generate/scheduled] Fetched ${authorPostTexts.length} posts from author @${postRequest.authorUsername}`,
+                );
+              }
+            } catch (e) {
+              console.error(
+                "[generate/scheduled] Failed to fetch author posts:",
+                e,
+              );
+            }
+          }
 
           try {
             console.log(
               `[generate/scheduled] Generating post ${i + 1}/${posts.length} for category ${postRequest.categoryName}`,
             );
             const post = await generateSinglePostWithGemini(
-              fullPrompt,
-              examplePosts.slice(0, 20),
+              fullPrompt + styleInstruction,
+              postsToUse.slice(0, 20),
               keywords,
               previousContent,
               characterLimit,

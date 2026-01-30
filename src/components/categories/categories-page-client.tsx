@@ -1021,6 +1021,7 @@ export function CategoriesPageClient({
     categoryColor: string;
     voiceStyleId?: string;
     postDescription?: string;
+    authorUsername?: string;
   }) => {
     // Check if this is from week view (has specific hour set) vs monthly view (midnight)
     const isWeekViewClick =
@@ -1147,6 +1148,7 @@ export function CategoriesPageClient({
               scheduledDate: scheduledDateTime.toISOString(),
               voiceStyleId: params.voiceStyleId,
               postDescription: params.postDescription,
+              authorUsername: params.authorUsername,
             },
           ],
           scheduleRunMetadata: {
@@ -1156,6 +1158,8 @@ export function CategoriesPageClient({
             startTime: scheduledDateTime.toTimeString().slice(0, 5),
             timeGap: schedulingTimeGap,
             postsPerDay: 1,
+            voiceStyleId: params.voiceStyleId,
+            authorUsername: params.authorUsername,
           },
         }),
       });

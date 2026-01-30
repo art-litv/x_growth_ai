@@ -3,14 +3,19 @@ import type { Database } from "@/types/database";
 
 type Client = SupabaseClient<Database>;
 
-export type ActivityType = "like" | "dislike" | "comment" | "post_published";
+export type ActivityType =
+  | "like"
+  | "dislike"
+  | "comment"
+  | "post_published"
+  | "skip";
 
 export async function recordActivity(
   supabase: Client,
   userId: string,
   activityType: ActivityType,
   referenceId?: string,
-  tags?: string[]
+  tags?: string[],
 ) {
   const { data, error } = await supabase
     .from("user_activities")
@@ -48,9 +53,7 @@ export async function getTodayActivityCounts(supabase: Client, userId: string) {
   const activities = await getTodayActivities(supabase, userId);
 
   return {
-    likes: activities.filter(
-      (a) => a.activity_type === "like" || a.activity_type === "dislike"
-    ).length,
+    likes: activities.filter((a) => a.activity_type === "like").length,
     comments: activities.filter((a) => a.activity_type === "comment").length,
     posts: activities.filter((a) => a.activity_type === "post_published")
       .length,
@@ -67,7 +70,7 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
 
   const stats = {
     totalLikes: 0,
-    totalDislikes: 0,
+    totalSkipped: 0,
     totalComments: 0,
     totalPosts: 0,
     tagCounts: {} as Record<string, number>,
@@ -78,8 +81,8 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
       case "like":
         stats.totalLikes++;
         break;
-      case "dislike":
-        stats.totalDislikes++;
+      case "skip":
+        stats.totalSkipped++;
         break;
       case "comment":
         stats.totalComments++;
@@ -104,7 +107,7 @@ export async function deleteActivity(
   supabase: Client,
   userId: string,
   activityType: ActivityType,
-  referenceId: string
+  referenceId: string,
 ) {
   const { error } = await supabase
     .from("user_activities")
@@ -147,7 +150,7 @@ export async function getStreakWithStatus(supabase: Client, userId: string) {
     ...streak,
     todayCompleted,
     displayStreak: todayCompleted
-      ? streak?.current_streak ?? 0
+      ? (streak?.current_streak ?? 0)
       : Math.max(0, (streak?.current_streak ?? 1) - 1),
   };
 }

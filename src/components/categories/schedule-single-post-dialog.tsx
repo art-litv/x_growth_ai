@@ -16,6 +16,19 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { COLORS } from "./multi-range-slider";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
+import {
+  VOICE_STYLES,
+  DEFAULT_VOICE_STYLE,
+  type VoiceStyle,
+} from "@/lib/constants/voice-styles";
+
+interface Author {
+  id: string;
+  username: string;
+  name: string;
+  avatar?: string;
+  description?: string;
+}
 
 interface Category {
   id: string;
@@ -38,6 +51,7 @@ interface ScheduleSinglePostDialogProps {
     categoryColor: string;
     voiceStyleId?: string;
     postDescription?: string;
+    authorUsername?: string;
   }) => Promise<void>;
 }
 
@@ -52,8 +66,10 @@ export function ScheduleSinglePostDialog({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     null,
   );
-  const [selectedVoiceStyleId, setSelectedVoiceStyleId] =
-    useState<string>(defaultTone);
+  const defaultStyle =
+    VOICE_STYLES.find((s) => s.id === defaultTone) || DEFAULT_VOICE_STYLE;
+  const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(defaultStyle);
+  const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
   const [postDescription, setPostDescription] = useState("");
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
@@ -61,7 +77,11 @@ export function ScheduleSinglePostDialog({
   const handleCategorySelect = (categoryId: string) => {
     setSelectedCategoryId(categoryId);
     const category = categories.find((c) => c.id === categoryId);
-    setSelectedVoiceStyleId(category?.default_tone_of_voice || defaultTone);
+    const categoryTone = category?.default_tone_of_voice || defaultTone;
+    const style =
+      VOICE_STYLES.find((s) => s.id === categoryTone) || defaultStyle;
+    setVoiceStyle(style);
+    setSelectedAuthor(null);
   };
 
   const handleSubmit = () => {
@@ -70,18 +90,26 @@ export function ScheduleSinglePostDialog({
       return;
     }
 
+    // Validate author selection for author style
+    if (voiceStyle.isAuthorStyle && !selectedAuthor) {
+      toast.error("Please select an author for Author Style");
+      return;
+    }
+
     const params = {
       date,
       categoryId: selectedCategory.id,
       categoryName: selectedCategory.name,
       categoryColor: selectedCategory.color || COLORS[0],
-      voiceStyleId: selectedVoiceStyleId || undefined,
+      voiceStyleId: voiceStyle.id,
       postDescription: postDescription.trim() || undefined,
+      authorUsername: selectedAuthor?.username,
     };
 
     onOpenChange(false);
     setSelectedCategoryId(null);
-    setSelectedVoiceStyleId(defaultTone);
+    setVoiceStyle(defaultStyle);
+    setSelectedAuthor(null);
     setPostDescription("");
 
     onSchedule(params).catch((error) => {
@@ -94,7 +122,8 @@ export function ScheduleSinglePostDialog({
     if (newOpen) {
       // Reset to defaults when opening
       setSelectedCategoryId(null);
-      setSelectedVoiceStyleId(defaultTone);
+      setVoiceStyle(defaultStyle);
+      setSelectedAuthor(null);
       setPostDescription("");
     }
     onOpenChange(newOpen);
@@ -143,9 +172,19 @@ export function ScheduleSinglePostDialog({
             <div className="space-y-2">
               <Label>Tone of Voice</Label>
               <ToneOfVoicePicker
-                value={selectedVoiceStyleId}
-                onChange={setSelectedVoiceStyleId}
-                showAuthorStyle={false}
+                value={voiceStyle.id}
+                onChange={(id) => {
+                  const style = VOICE_STYLES.find((s) => s.id === id);
+                  if (style) {
+                    setVoiceStyle(style);
+                    if (!style.isAuthorStyle) {
+                      setSelectedAuthor(null);
+                    }
+                  }
+                }}
+                selectedAuthor={selectedAuthor}
+                onAuthorChange={setSelectedAuthor}
+                showAuthorStyle={true}
               />
             </div>
           )}

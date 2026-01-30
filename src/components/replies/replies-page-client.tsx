@@ -24,6 +24,7 @@ import {
   Users,
   Trash2,
   Check,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
@@ -609,16 +610,27 @@ export function RepliesPageClient({
                 </Button>
               )}
               {isCurrentPostLiked ? (
-                <Button
-                  size="lg"
-                  variant="destructive"
-                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                  onClick={removeLike}
-                  disabled={isProcessing}
-                >
-                  <HeartOff className="h-5 w-5 md:scale-100 scale-150" />
-                  <span className="hidden md:inline">Remove Like</span>
-                </Button>
+                <>
+                  <Button
+                    size="lg"
+                    variant="destructive"
+                    className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                    onClick={removeLike}
+                    disabled={isProcessing}
+                  >
+                    <HeartOff className="h-5 w-5 md:scale-100 scale-150" />
+                    <span className="hidden md:inline">Remove Like</span>
+                  </Button>
+                  <Button
+                    size="lg"
+                    className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                    onClick={moveToNext}
+                    disabled={isProcessing}
+                  >
+                    <span className="hidden md:inline">Next</span>
+                    <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
+                  </Button>
+                </>
               ) : (
                 <Button
                   size="lg"
