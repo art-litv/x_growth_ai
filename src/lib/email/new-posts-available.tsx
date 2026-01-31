@@ -34,7 +34,7 @@ export function NewPostsAvailableEmail({
             boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
           }}
         >
-          {/* Header with XGrowth branding */}
+          {/* Header with Commeta branding */}
           <div
             style={{
               backgroundColor: "#3266e4",
@@ -50,7 +50,7 @@ export function NewPostsAvailableEmail({
                 letterSpacing: "-0.5px",
               }}
             >
-              🚀 XGrowth
+              🚀 Commeta
             </div>
             <div
               style={{
@@ -172,7 +172,7 @@ export function NewPostsAvailableEmail({
                 margin: "0",
               }}
             >
-              Sent by XGrowth • Your AI-powered X growth assistant
+              Sent by Commeta • Your AI-powered X growth assistant
             </p>
           </div>
         </div>

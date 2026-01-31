@@ -529,7 +529,7 @@ export const CalendarWeekBody = <T,>({
                       }
                     }}
                   >
-                    {!isPast && onTimeSlotClick && (
+                    {!isPast && onTimeSlotClick && itemsInSlot.length === 0 && (
                       <button
                         className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/90 cursor-pointer z-10"
                         onClick={(e) => {

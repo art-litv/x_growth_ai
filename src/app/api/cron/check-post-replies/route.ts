@@ -264,17 +264,17 @@ async function sendNotificationEmail(
       }),
     );
 
-    const threadId = `<xgrowth-replies-${user.id}@aisosupport.space>`;
+    const threadId = `<Commeta-replies-${user.id}@aisosupport.space>`;
 
     await resend.emails.send({
-      from: "XGrowth <notifications@aisosupport.space>",
+      from: "Commeta <notifications@aisosupport.space>",
       to: user.email,
       subject: `You have ${unansweredCount} pending ${unansweredCount === 1 ? "reply" : "replies"} on your posts`,
       html: emailHtml,
       headers: {
-        "X-Entity-Ref-ID": `xgrowth-replies-${Date.now()}`,
+        "X-Entity-Ref-ID": `Commeta-replies-${Date.now()}`,
         "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-        "List-Id": "<replies.xgrowth.aisosupport.space>",
+        "List-Id": "<replies.Commeta.aisosupport.space>",
         Precedence: "bulk",
         References: threadId,
         "In-Reply-To": threadId,

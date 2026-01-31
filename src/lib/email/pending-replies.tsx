@@ -49,7 +49,7 @@ export function PendingRepliesEmail({
                 letterSpacing: "-0.5px",
               }}
             >
-              XGrowth
+              Commeta
             </div>
             <div
               style={{
@@ -167,7 +167,7 @@ export function PendingRepliesEmail({
                 margin: "0",
               }}
             >
-              Sent by XGrowth - Your AI-powered X growth assistant
+              Sent by Commeta - Your AI-powered X growth assistant
             </p>
           </div>
         </div>

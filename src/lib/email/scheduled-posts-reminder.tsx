@@ -36,7 +36,7 @@ export function ScheduledPostsReminderEmail({
             boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
           }}
         >
-          {/* Header with XGrowth branding */}
+          {/* Header with Commeta branding */}
           <div
             style={{
               backgroundColor: isEvening ? "#f59e0b" : "#3266e4",
@@ -52,7 +52,7 @@ export function ScheduledPostsReminderEmail({
                 letterSpacing: "-0.5px",
               }}
             >
-              🚀 XGrowth
+              🚀 Commeta
             </div>
             <div
               style={{
@@ -191,7 +191,7 @@ export function ScheduledPostsReminderEmail({
                 margin: "0",
               }}
             >
-              Sent by XGrowth • Your AI-powered X growth assistant
+              Sent by Commeta • Your AI-powered X growth assistant
             </p>
           </div>
         </div>

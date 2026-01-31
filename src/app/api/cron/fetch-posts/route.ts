@@ -554,17 +554,17 @@ async function fetchPostsForUser(
         );
 
         // Generate consistent thread ID based on user ID for email threading
-        const threadId = `<xgrowth-posts-${user.id}@aisosupport.space>`;
+        const threadId = `<Commeta-posts-${user.id}@aisosupport.space>`;
 
         await resend.emails.send({
-          from: "XGrowth <notifications@aisosupport.space>",
+          from: "Commeta <notifications@aisosupport.space>",
           to: user.email,
           subject: `🔥 New posts waiting for your reply!`,
           html: emailHtml,
           headers: {
-            "X-Entity-Ref-ID": `xgrowth-${Date.now()}`,
+            "X-Entity-Ref-ID": `Commeta-${Date.now()}`,
             "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-            "List-Id": "<notifications.xgrowth.aisosupport.space>",
+            "List-Id": "<notifications.Commeta.aisosupport.space>",
             Precedence: "bulk",
             References: threadId,
             "In-Reply-To": threadId,

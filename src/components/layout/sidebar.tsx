@@ -256,13 +256,12 @@ export function Sidebar() {
         <div className="px-3 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
             <Image
-              src="/logo.svg"
-              alt="XGrowth"
+              src="/logo_full.svg"
+              alt="Commeta"
               width={48}
               height={48}
               priority
             />
-            <h1 className="text-xl font-bold text-primary">XGrowth</h1>
           </div>
           <Button variant="ghost" size="icon" onClick={closeMobile}>
             <X className="h-5 w-5" />
@@ -293,15 +292,14 @@ export function Sidebar() {
       {/* Desktop sidebar - full width */}
       <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
         <div className="px-3 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1">
+          <div className="ml-4 pb-3">
             <Image
-              src="/logo.svg"
-              alt="XGrowth"
-              width={48}
-              height={48}
+              src="/logo_full.svg"
+              alt="Commeta"
+              width={120}
+              height={120}
               priority
             />
-            <h1 className="text-xl font-bold text-primary">XGrowth</h1>
           </div>
           <StreakStatus />
         </div>

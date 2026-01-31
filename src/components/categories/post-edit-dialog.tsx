@@ -265,7 +265,11 @@ export function PostEditDialog({
   const isGenerating = post.status === "generating";
   const isPublished = post.status === "published";
   const isDisabled =
-    isGenerating || isPublishing || !content || content.length > characterLimit;
+    isGenerating ||
+    isPublishing ||
+    isPublished ||
+    !content ||
+    content.length > characterLimit;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -384,6 +388,7 @@ export function PostEditDialog({
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="Write your post content..."
                 rows={8}
+                disabled={isPublished}
                 className="resize-none max-h-[240px] overflow-y-auto pr-10"
               />
               {contentHovered && !isDisabled && (

@@ -10,7 +10,7 @@ import { render } from "@react-email/components";
 export async function GET() {
   const supabase = createClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 
   try {
@@ -33,7 +33,7 @@ export async function GET() {
       // Get current hour in user's timezone
       const now = new Date();
       const userTime = new Date(
-        now.toLocaleString("en-US", { timeZone: timezone })
+        now.toLocaleString("en-US", { timeZone: timezone }),
       );
       const userHour = userTime.getHours();
 
@@ -73,23 +73,23 @@ export async function GET() {
             postCount: scheduledPosts.length,
             categoriesUrl: `${baseUrl}/categories`,
             isEvening: isEveningReminder,
-          })
+          }),
         );
 
         // Generate consistent thread ID for post reminders per user
-        const threadId = `<xgrowth-reminders-${user.id}@aisosupport.space>`;
+        const threadId = `<Commeta-reminders-${user.id}@aisosupport.space>`;
 
         await resend.emails.send({
-          from: "XGrowth <notifications@aisosupport.space>",
+          from: "Commeta <notifications@aisosupport.space>",
           to: user.email,
           subject: isEveningReminder
             ? `⏰ Don't forget to publish your ${scheduledPosts.length} scheduled post${scheduledPosts.length > 1 ? "s" : ""} today!`
             : `📅 You have ${scheduledPosts.length} post${scheduledPosts.length > 1 ? "s" : ""} scheduled for today!`,
           html: emailHtml,
           headers: {
-            "X-Entity-Ref-ID": `xgrowth-reminder-${Date.now()}`,
+            "X-Entity-Ref-ID": `Commeta-reminder-${Date.now()}`,
             "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-            "List-Id": "<reminders.xgrowth.aisosupport.space>",
+            "List-Id": "<reminders.Commeta.aisosupport.space>",
             Precedence: "bulk",
             References: threadId,
             "In-Reply-To": threadId,
@@ -98,7 +98,7 @@ export async function GET() {
 
         emailsSent++;
         console.log(
-          `Sent ${isEveningReminder ? "evening" : "morning"} reminder to ${user.email} for ${scheduledPosts.length} posts`
+          `Sent ${isEveningReminder ? "evening" : "morning"} reminder to ${user.email} for ${scheduledPosts.length} posts`,
         );
       } catch (emailError) {
         console.error(`Failed to send reminder to ${user.email}:`, emailError);
@@ -114,7 +114,7 @@ export async function GET() {
     console.error("Scheduled posts reminder cron error:", error);
     return NextResponse.json(
       { error: "Failed to send reminders" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

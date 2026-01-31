@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tailwind-animations";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
@@ -136,6 +137,6 @@
   }
 }
 
-.animate-flip {
+.animate-fade-in-down {
   animation: flip 1.5s ease-in-out infinite;
 }

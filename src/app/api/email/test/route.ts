@@ -29,7 +29,7 @@ export async function POST() {
 
     // Send mock email with headers for Gmail Updates tab
     const { error } = await resend.emails.send({
-      from: "XGrowth <notifications@aisosupport.space>",
+      from: "Commeta <notifications@aisosupport.space>",
       to: userData.email,
       subject: "🔥 3 new posts waiting for your reply!",
       react: NewPostsAvailableEmail({
@@ -37,9 +37,9 @@ export async function POST() {
         repliesUrl: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/replies`,
       }),
       headers: {
-        "X-Entity-Ref-ID": `xgrowth-${Date.now()}`,
+        "X-Entity-Ref-ID": `Commeta-${Date.now()}`,
         "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-        "List-Id": "<notifications.xgrowth.aisosupport.space>",
+        "List-Id": "<notifications.Commeta.aisosupport.space>",
         Precedence: "bulk",
       },
     });
@@ -48,7 +48,7 @@ export async function POST() {
       console.error("Failed to send test email:", error);
       return NextResponse.json(
         { error: "Failed to send email" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -57,7 +57,7 @@ export async function POST() {
     console.error("Failed to send test email:", error);
     return NextResponse.json(
       { error: "Failed to send email" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
