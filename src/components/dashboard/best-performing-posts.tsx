@@ -76,6 +76,9 @@ export function BestPerformingPosts({ posts }: BestPerformingPostsProps) {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Best Performing Posts</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            View counts update daily at 07:00
+          </p>
         </CardHeader>
         <CardContent>
           {sortedPosts.length === 0 ? (
