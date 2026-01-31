@@ -65,6 +65,7 @@ interface PostEditDialogProps {
   post: ScheduledPost | null;
   allPosts: ScheduledPost[];
   schedulingTimeGap: number;
+  characterLimit: number;
   onSave: (post: ScheduledPost) => void;
   onRegenerate: (post: ScheduledPost) => Promise<void>;
   onGenerateImage: (post: ScheduledPost) => Promise<void>;
@@ -78,6 +79,7 @@ export function PostEditDialog({
   post,
   allPosts,
   schedulingTimeGap,
+  characterLimit,
   onSave,
   onRegenerate,
   onGenerateImage,
@@ -113,6 +115,8 @@ export function PostEditDialog({
       setTimeError(null);
       setTimeWarning(null);
       setWarningConfirmed(false);
+      setIsRegenerating(false);
+      setIsGeneratingImage(false);
     }
   }, [post]);
 
@@ -260,7 +264,8 @@ export function PostEditDialog({
 
   const isGenerating = post.status === "generating";
   const isPublished = post.status === "published";
-  const isDisabled = isGenerating || isPublished;
+  const isDisabled =
+    isGenerating || isPublishing || !content || content.length > characterLimit;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -379,7 +384,6 @@ export function PostEditDialog({
                 onChange={(e) => setContent(e.target.value)}
                 placeholder="Write your post content..."
                 rows={8}
-                disabled={isDisabled}
                 className="resize-none max-h-[240px] overflow-y-auto pr-10"
               />
               {contentHovered && !isDisabled && (
@@ -395,8 +399,10 @@ export function PostEditDialog({
                 </Button>
               )}
             </div>
-            <p className="text-xs text-muted-foreground text-right">
-              {content.length} / 280 characters
+            <p
+              className={`text-xs text-right ${content.length > characterLimit ? "text-destructive font-medium" : "text-muted-foreground"}`}
+            >
+              {content.length} / {characterLimit.toLocaleString()} characters
             </p>
           </div>
 
@@ -538,7 +544,12 @@ export function PostEditDialog({
                       publishingRef.current = false;
                     }
                   }}
-                  disabled={isGenerating || isPublishing || !content}
+                  disabled={
+                    isGenerating ||
+                    isPublishing ||
+                    !content ||
+                    content.length > characterLimit
+                  }
                 >
                   {isPublishing ? (
                     <>

@@ -37,7 +37,28 @@ export async function POST(request: Request) {
     // Handle like via Twitter API
     if (reaction === "like" && accessToken) {
       const twitterClient = new TwitterClient(accessToken);
-      await twitterClient.likeTweet(twitterPostId);
+      try {
+        await twitterClient.likeTweet(twitterPostId);
+      } catch (error: unknown) {
+        // Check if tweet is deleted/unavailable (400 Invalid Request)
+        // twitter-api-v2 library can have code at different levels
+        const err = error as {
+          code?: number;
+          status?: number;
+          statusCode?: number;
+          data?: { status?: number };
+        };
+        const errorCode =
+          err.code || err.status || err.statusCode || err.data?.status;
+        console.log("[queue/react] Twitter error code:", errorCode, error);
+        if (errorCode === 400) {
+          return NextResponse.json(
+            { error: "Post unavailable", code: "POST_UNAVAILABLE" },
+            { status: 404 },
+          );
+        }
+        throw error;
+      }
     }
 
     // Update queue status
@@ -70,8 +91,23 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Failed to react:", error);
+    // Also check for 400 error in outer catch as fallback
+    const err = error as {
+      code?: number;
+      status?: number;
+      statusCode?: number;
+      data?: { status?: number };
+    };
+    const errorCode =
+      err.code || err.status || err.statusCode || err.data?.status;
+    if (errorCode === 400) {
+      return NextResponse.json(
+        { error: "Post unavailable", code: "POST_UNAVAILABLE" },
+        { status: 404 },
+      );
+    }
     return NextResponse.json(
       { error: "Failed to process reaction" },
       { status: 500 },

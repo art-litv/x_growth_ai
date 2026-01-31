@@ -910,6 +910,7 @@ export type Database = {
           twitter_refresh_token: string | null;
           twitter_oauth_state: string | null;
           twitter_oauth_verifier: string | null;
+          twitter_character_limit: number | null;
           updated_at: string | null;
         };
         Insert: {
@@ -942,6 +943,7 @@ export type Database = {
           twitter_refresh_token?: string | null;
           twitter_oauth_state?: string | null;
           twitter_oauth_verifier?: string | null;
+          twitter_character_limit?: number | null;
           updated_at?: string | null;
         };
         Update: {
@@ -974,6 +976,7 @@ export type Database = {
           twitter_refresh_token?: string | null;
           twitter_oauth_state?: string | null;
           twitter_oauth_verifier?: string | null;
+          twitter_character_limit?: number | null;
           updated_at?: string | null;
         };
         Relationships: [];

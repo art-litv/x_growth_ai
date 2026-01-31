@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
-import { Clock, AlertCircle } from "lucide-react";
+import { Clock, AlertCircle, AlertTriangle } from "lucide-react";
 import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
 
 interface QueuedPost {
@@ -94,10 +94,16 @@ export function RepliesPageClient({
   const [isSkippingAll, setIsSkippingAll] = useState(false);
   const [skipAllDialogOpen, setSkipAllDialogOpen] = useState(false);
   const [repliedPostIds, setRepliedPostIds] = useState<Set<string>>(new Set());
+  const [unavailablePostIds, setUnavailablePostIds] = useState<Set<string>>(
+    new Set(),
+  );
 
   const currentPost = queue[currentIndex];
   const isCurrentPostLiked = currentPost
     ? likedPostIds.has(currentPost.id)
+    : false;
+  const isCurrentPostUnavailable = currentPost
+    ? unavailablePostIds.has(currentPost.id)
     : false;
   const isNew =
     currentPost?.twitter_created_at &&
@@ -119,7 +125,16 @@ export function RepliesPageClient({
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to react");
+      if (!response.ok) {
+        const data = await response.json();
+        // Check if post is unavailable on X
+        if (data.code === "POST_UNAVAILABLE") {
+          setUnavailablePostIds((prev) => new Set(prev).add(currentPost.id));
+          toast.error("This post is no longer available on X");
+          return;
+        }
+        throw new Error("Failed to react");
+      }
 
       if (reaction === "like") {
         setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
@@ -441,209 +456,233 @@ export function RepliesPageClient({
           </Button>
         </div>
         <Card className="relative">
-          {isNew && (
-            <div className="absolute top-4 right-4">
-              <Badge className="gap-1 bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
-                <Flame className="h-3 w-3 fill-red-600 dark:fill-red-400" />
-                New
-              </Badge>
-            </div>
-          )}
-
-          <CardContent>
-            <div className="flex items-start gap-4 mb-4 md:text-md text-sm">
-              <Avatar>
-                <AvatarImage
-                  src={currentPost.twitter_author_avatar_url || undefined}
-                />
-                <AvatarFallback>
-                  {currentPost.twitter_author_username[0].toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 min-w-0">
-                <div className="flex md:items-center items-start md:gap-2 md:flex-row flex-col">
-                  <span className="font-semibold">
-                    {currentPost.twitter_author_display_name ||
-                      currentPost.twitter_author_username}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">
-                      @{currentPost.twitter_author_username}
-                    </span>
-                    <a
-                      href={`https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-muted-foreground hover:text-foreground pl-1"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                    </a>
-                  </div>
-                </div>
-                {currentPost.twitter_created_at && (
-                  <span className="block text-sm text-muted-foreground md:mt-0 mt-1">
-                    {formatDistanceToNow(
-                      new Date(currentPost.twitter_created_at),
-                      {
-                        addSuffix: true,
-                      },
-                    )}
-                  </span>
-                )}
+          {isCurrentPostUnavailable ? (
+            <CardContent className="py-12 text-center space-y-4">
+              <AlertTriangle className="h-12 w-12 mx-auto text-amber-500" />
+              <div className="space-y-2">
+                <p className="font-medium text-lg">Post No Longer Available</p>
+                <p className="text-sm text-muted-foreground">
+                  This post has been deleted or is no longer accessible on X.
+                </p>
               </div>
-            </div>
-
-            <p className="text-md mb-4 whitespace-pre-wrap">
-              {currentPost.post_content
-                .replace(/https?:\/\/t\.co\/\S+/g, "")
-                .trim()
-                .split(/(#\w+)/g)
-                .map((part, i) =>
-                  part.startsWith("#") ? (
-                    <span key={i} className="text-primary">
-                      {part}
-                    </span>
-                  ) : (
-                    part
-                  ),
-                )}
-            </p>
-
-            {currentPost.post_media_urls &&
-              currentPost.post_media_urls.length > 0 && (
-                <div className="grid gap-2 mb-4">
-                  {currentPost.post_media_urls.map((url, index) => (
-                    <img
-                      key={index}
-                      src={url}
-                      alt={`Post media ${index + 1}`}
-                      className="rounded-lg max-h-50 w-full object-cover"
-                    />
-                  ))}
-                </div>
-              )}
-
-            <div className="flex flex-col gap-2 mb-4">
-              <div className="flex items-center gap-3">
-                {currentPost.twitter_author_follower_count !== null &&
-                  currentPost.twitter_author_follower_count !== undefined &&
-                  currentPost.twitter_author_follower_count > 0 && (
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                      <Users className="h-4 w-4" />
-                      <span className="text-sm">
-                        {currentPost.twitter_author_follower_count.toLocaleString()}{" "}
-                        followers
-                      </span>
-                    </div>
-                  )}
-              </div>
-              {currentPost.source_type === "community" &&
-                currentPost.source_keyword && (
-                  <Badge variant="secondary">
-                    {currentPost.source_keyword}
-                  </Badge>
-                )}
-              {currentPost.source_type === "author" && (
-                <Badge variant="secondary">You follow</Badge>
-              )}
-              {(currentPost.source_type === "topic" ||
-                currentPost.source_type === "keyword") &&
-                currentPost.source_keyword && (
-                  <div className="flex flex-wrap gap-2">
-                    {currentPost.source_keyword
-                      .split(/ OR |, /)
-                      .map((keyword, idx) => (
-                        <Badge key={idx} variant="outline">
-                          #{keyword.replace("#", "")}
-                        </Badge>
-                      ))}
-                  </div>
-                )}
-            </div>
-
-            <div className="flex items-center justify-center gap-3 pt-4 border-t flex-wrap">
-              {canGoBack && lastRemovedPost && (
-                <Button
-                  size="lg"
-                  variant="ghost"
-                  className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
-                  onClick={goBack}
-                  disabled={isProcessing}
-                >
-                  <ChevronLeft className="h-5 w-5" />
-                  <span className="hidden md:inline">Back</span>
-                </Button>
-              )}
               <Button
-                size="lg"
-                variant="outline"
-                className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
                 onClick={() => handleReaction("skip")}
                 disabled={isProcessing}
+                className="mt-4"
               >
-                <ThumbsDown className="h-5 w-5 md:scale-100 scale-150" />
-                <span className="hidden md:inline">Skip</span>
+                {isProcessing ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                ) : null}
+                Skip Post
               </Button>
-              {currentPost && repliedPostIds.has(currentPost.id) ? (
-                <Button
-                  size="lg"
-                  variant="secondary"
-                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                  disabled
-                >
-                  <Check className="h-5 w-5 md:scale-100 scale-150" />
-                  <span className="hidden md:inline">Replied</span>
-                </Button>
-              ) : (
-                <Button
-                  size="lg"
-                  variant="outline"
-                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                  onClick={() => {
-                    loadSuggestions();
-                    openReplyDialog();
-                  }}
-                  disabled={isProcessing}
-                >
-                  <MessageSquare className="h-5 w-5 md:scale-100 scale-150" />
-                  <span className="hidden md:inline">Reply</span>
-                </Button>
+            </CardContent>
+          ) : (
+            <>
+              {isNew && (
+                <div className="absolute top-4 right-4">
+                  <Badge className="gap-1 bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-400">
+                    <Flame className="h-3 w-3 fill-red-600 dark:fill-red-400" />
+                    New
+                  </Badge>
+                </div>
               )}
-              {isCurrentPostLiked ? (
-                <>
+
+              <CardContent>
+                <div className="flex items-start gap-4 mb-4 md:text-md text-sm">
+                  <Avatar>
+                    <AvatarImage
+                      src={currentPost.twitter_author_avatar_url || undefined}
+                    />
+                    <AvatarFallback>
+                      {currentPost.twitter_author_username[0].toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex md:items-center items-start md:gap-2 md:flex-row flex-col">
+                      <span className="font-semibold">
+                        {currentPost.twitter_author_display_name ||
+                          currentPost.twitter_author_username}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground">
+                          @{currentPost.twitter_author_username}
+                        </span>
+                        <a
+                          href={`https://twitter.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-muted-foreground hover:text-foreground pl-1"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </div>
+                    </div>
+                    {currentPost.twitter_created_at && (
+                      <span className="block text-sm text-muted-foreground md:mt-0 mt-1">
+                        {formatDistanceToNow(
+                          new Date(currentPost.twitter_created_at),
+                          {
+                            addSuffix: true,
+                          },
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-md mb-4 whitespace-pre-wrap">
+                  {currentPost.post_content
+                    .replace(/https?:\/\/t\.co\/\S+/g, "")
+                    .trim()
+                    .split(/(#\w+)/g)
+                    .map((part, i) =>
+                      part.startsWith("#") ? (
+                        <span key={i} className="text-primary">
+                          {part}
+                        </span>
+                      ) : (
+                        part
+                      ),
+                    )}
+                </p>
+
+                {currentPost.post_media_urls &&
+                  currentPost.post_media_urls.length > 0 && (
+                    <div className="grid gap-2 mb-4">
+                      {currentPost.post_media_urls.map((url, index) => (
+                        <img
+                          key={index}
+                          src={url}
+                          alt={`Post media ${index + 1}`}
+                          className="rounded-lg max-h-50 w-full object-cover"
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                <div className="flex flex-col gap-2 mb-4">
+                  <div className="flex items-center gap-3">
+                    {currentPost.twitter_author_follower_count !== null &&
+                      currentPost.twitter_author_follower_count !== undefined &&
+                      currentPost.twitter_author_follower_count > 0 && (
+                        <div className="flex items-center gap-1 text-muted-foreground">
+                          <Users className="h-4 w-4" />
+                          <span className="text-sm">
+                            {currentPost.twitter_author_follower_count.toLocaleString()}{" "}
+                            followers
+                          </span>
+                        </div>
+                      )}
+                  </div>
+                  {currentPost.source_type === "community" &&
+                    currentPost.source_keyword && (
+                      <Badge variant="secondary">
+                        {currentPost.source_keyword}
+                      </Badge>
+                    )}
+                  {currentPost.source_type === "author" && (
+                    <Badge variant="secondary">You follow</Badge>
+                  )}
+                  {(currentPost.source_type === "topic" ||
+                    currentPost.source_type === "keyword") &&
+                    currentPost.source_keyword && (
+                      <div className="flex flex-wrap gap-2">
+                        {currentPost.source_keyword
+                          .split(/ OR |, /)
+                          .map((keyword, idx) => (
+                            <Badge key={idx} variant="outline">
+                              #{keyword.replace("#", "")}
+                            </Badge>
+                          ))}
+                      </div>
+                    )}
+                </div>
+
+                <div className="flex items-center justify-center gap-3 pt-4 border-t flex-wrap">
+                  {canGoBack && lastRemovedPost && (
+                    <Button
+                      size="lg"
+                      variant="ghost"
+                      className="gap-2 md:w-auto md:rounded-md w-10 h-10 rounded-full p-0 md:p-2"
+                      onClick={goBack}
+                      disabled={isProcessing}
+                    >
+                      <ChevronLeft className="h-5 w-5" />
+                      <span className="hidden md:inline">Back</span>
+                    </Button>
+                  )}
                   <Button
                     size="lg"
-                    variant="destructive"
+                    variant="outline"
                     className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                    onClick={removeLike}
+                    onClick={() => handleReaction("skip")}
                     disabled={isProcessing}
                   >
-                    <HeartOff className="h-5 w-5 md:scale-100 scale-150" />
-                    <span className="hidden md:inline">Remove Like</span>
+                    <ThumbsDown className="h-5 w-5 md:scale-100 scale-150" />
+                    <span className="hidden md:inline">Skip</span>
                   </Button>
-                  <Button
-                    size="lg"
-                    className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                    onClick={moveToNext}
-                    disabled={isProcessing}
-                  >
-                    <span className="hidden md:inline">Next</span>
-                    <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  size="lg"
-                  className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                  onClick={() => handleReaction("like")}
-                  disabled={isProcessing}
-                >
-                  <ThumbsUp className="h-5 w-5 md:scale-100 scale-150" />
-                  <span className="hidden md:inline">Like</span>
-                </Button>
-              )}
-            </div>
-          </CardContent>
+                  {currentPost && repliedPostIds.has(currentPost.id) ? (
+                    <Button
+                      size="lg"
+                      variant="secondary"
+                      className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                      disabled
+                    >
+                      <Check className="h-5 w-5 md:scale-100 scale-150" />
+                      <span className="hidden md:inline">Replied</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                      onClick={() => {
+                        loadSuggestions();
+                        openReplyDialog();
+                      }}
+                      disabled={isProcessing}
+                    >
+                      <MessageSquare className="h-5 w-5 md:scale-100 scale-150" />
+                      <span className="hidden md:inline">Reply</span>
+                    </Button>
+                  )}
+                  {isCurrentPostLiked ? (
+                    <>
+                      <Button
+                        size="lg"
+                        variant="destructive"
+                        className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                        onClick={removeLike}
+                        disabled={isProcessing}
+                      >
+                        <HeartOff className="h-5 w-5 md:scale-100 scale-150" />
+                        <span className="hidden md:inline">Remove Like</span>
+                      </Button>
+                      <Button
+                        size="lg"
+                        className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                        onClick={moveToNext}
+                        disabled={isProcessing}
+                      >
+                        <span className="hidden md:inline">Next</span>
+                        <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="lg"
+                      className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                      onClick={() => handleReaction("like")}
+                      disabled={isProcessing}
+                    >
+                      <ThumbsUp className="h-5 w-5 md:scale-100 scale-150" />
+                      <span className="hidden md:inline">Like</span>
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </>
+          )}
         </Card>
       </div>
 

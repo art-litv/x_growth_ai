@@ -63,7 +63,7 @@ export async function getTodayActivityCounts(supabase: Client, userId: string) {
 export async function getTotalActivityStats(supabase: Client, userId: string) {
   const { data, error } = await supabase
     .from("user_activities")
-    .select("activity_type, tags")
+    .select("activity_type")
     .eq("user_id", userId);
 
   if (error) throw error;
@@ -73,7 +73,6 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
     totalSkipped: 0,
     totalComments: 0,
     totalPosts: 0,
-    tagCounts: {} as Record<string, number>,
   };
 
   data.forEach((activity) => {
@@ -90,13 +89,6 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
       case "post_published":
         stats.totalPosts++;
         break;
-    }
-
-    // Count tags for liked posts
-    if (activity.activity_type === "like" && activity.tags) {
-      activity.tags.forEach((tag) => {
-        stats.tagCounts[tag] = (stats.tagCounts[tag] || 0) + 1;
-      });
     }
   });
 

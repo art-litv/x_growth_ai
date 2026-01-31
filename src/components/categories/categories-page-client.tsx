@@ -129,6 +129,7 @@ interface CategoriesPageClientProps {
   initialScheduledPosts?: ScheduledPost[];
   schedulingStartTime: string;
   schedulingTimeGap: number;
+  twitterCharacterLimit: number;
 }
 
 // List View Component
@@ -532,6 +533,7 @@ export function CategoriesPageClient({
   initialScheduledPosts = [],
   schedulingStartTime: initialStartTime,
   schedulingTimeGap: initialTimeGap,
+  twitterCharacterLimit,
 }: CategoriesPageClientProps) {
   const { resolvedTheme } = useTheme();
   const isDarkMode = resolvedTheme === "dark";
@@ -1097,17 +1099,50 @@ export function CategoriesPageClient({
           latestHour * 60 + latestMinute + schedulingTimeGap;
 
         if (newTotalMinutes >= 23 * 60) {
-          // Would overflow past 23:00, move to next day at start time
+          // Would overflow past 23:00, move to next day
           targetDate = addDays(params.date, 1);
-          scheduledDateTime = new Date(
-            targetDate.getFullYear(),
-            targetDate.getMonth(),
-            targetDate.getDate(),
-            startHour,
-            startMinute,
-            0,
-            0,
-          );
+
+          // Check for existing posts on the next day
+          const postsOnNextDay = scheduledPosts
+            .filter((p) => p.status !== "published")
+            .filter((p) => {
+              return (
+                p.scheduledDate.getFullYear() === targetDate.getFullYear() &&
+                p.scheduledDate.getMonth() === targetDate.getMonth() &&
+                p.scheduledDate.getDate() === targetDate.getDate()
+              );
+            });
+
+          if (postsOnNextDay.length === 0) {
+            // No existing posts on next day, use default start time
+            scheduledDateTime = new Date(
+              targetDate.getFullYear(),
+              targetDate.getMonth(),
+              targetDate.getDate(),
+              defaultStartHour,
+              defaultStartMinute,
+              0,
+              0,
+            );
+          } else {
+            // Find latest post on next day and add time gap
+            const latestNextDay = new Date(
+              Math.max(...postsOnNextDay.map((p) => p.scheduledDate.getTime())),
+            );
+            const nextDayMinutes =
+              latestNextDay.getHours() * 60 +
+              latestNextDay.getMinutes() +
+              schedulingTimeGap;
+            scheduledDateTime = new Date(
+              targetDate.getFullYear(),
+              targetDate.getMonth(),
+              targetDate.getDate(),
+              Math.floor(nextDayMinutes / 60),
+              nextDayMinutes % 60,
+              0,
+              0,
+            );
+          }
         } else {
           // Add time gap to latest post
           scheduledDateTime = new Date(
@@ -1773,6 +1808,7 @@ export function CategoriesPageClient({
         post={selectedPost}
         allPosts={scheduledPosts}
         schedulingTimeGap={schedulingTimeGap}
+        characterLimit={twitterCharacterLimit}
         onSave={handleSavePost}
         onRegenerate={handleRegeneratePost}
         onGenerateImage={handleGenerateImage}

@@ -11,7 +11,11 @@ interface RouteParams {
 export async function POST(request: Request, { params }: RouteParams) {
   try {
     const { postId } = await params;
-    const { content, tags } = await request.json();
+    const {
+      content,
+      tags,
+      twitterPostId: providedTwitterPostId,
+    } = await request.json();
 
     const supabase = await createClient();
     const {
@@ -41,27 +45,30 @@ export async function POST(request: Request, { params }: RouteParams) {
       .eq("id", user.id)
       .single();
 
-    let twitterPostId: string | null = null;
+    let twitterPostId: string | null = providedTwitterPostId || null;
     let intentUrl: string | null = null;
 
-    if (userData?.twitter_access_token) {
-      // Post via Twitter API
-      try {
-        const twitterClient = createTwitterClient(
-          userData.twitter_access_token,
-        );
-        const result = await twitterClient.postTweet(content);
-        twitterPostId = result.id;
-      } catch (twitterError) {
-        console.error("Twitter API post failed:", twitterError);
-        // Fall back to intent URL
+    // Only post to Twitter if no twitterPostId was provided (already posted via /api/twitter/tweet)
+    if (!twitterPostId) {
+      if (userData?.twitter_access_token) {
+        // Post via Twitter API
+        try {
+          const twitterClient = createTwitterClient(
+            userData.twitter_access_token,
+          );
+          const result = await twitterClient.postTweet(content);
+          twitterPostId = result.id;
+        } catch (twitterError) {
+          console.error("Twitter API post failed:", twitterError);
+          // Fall back to intent URL
+          const encodedText = encodeURIComponent(content);
+          intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
+        }
+      } else {
+        // No token, use intent URL
         const encodedText = encodeURIComponent(content);
         intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
       }
-    } else {
-      // No token, use intent URL
-      const encodedText = encodeURIComponent(content);
-      intentUrl = `https://twitter.com/intent/tweet?text=${encodedText}`;
     }
 
     // Update post status with twitter_post_id if available

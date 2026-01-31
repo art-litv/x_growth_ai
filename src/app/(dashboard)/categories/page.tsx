@@ -30,10 +30,12 @@ export default async function CategoriesPage() {
     .eq("user_id", user.id)
     .single();
 
-  // Get user scheduling preferences
+  // Get user scheduling preferences and character limit
   const { data: userData } = await supabase
     .from("users")
-    .select("scheduling_start_time, scheduling_time_gap")
+    .select(
+      "scheduling_start_time, scheduling_time_gap, twitter_character_limit",
+    )
     .eq("id", user.id)
     .single();
 
@@ -141,6 +143,7 @@ export default async function CategoriesPage() {
       initialScheduledPosts={initialScheduledPosts}
       schedulingStartTime={userData?.scheduling_start_time || "10:00"}
       schedulingTimeGap={userData?.scheduling_time_gap || 60}
+      twitterCharacterLimit={userData?.twitter_character_limit || 280}
     />
   );
 }

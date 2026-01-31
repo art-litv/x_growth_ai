@@ -66,10 +66,20 @@ export async function GET(request: NextRequest) {
       redirectUri: TWITTER_REDIRECT_URI,
     });
 
-    // Fetch user profile
+    // Fetch user profile including verified status
     const { data: twitterUser } = await loggedClient.v2.me({
-      "user.fields": ["description", "profile_image_url", "public_metrics"],
+      "user.fields": [
+        "description",
+        "profile_image_url",
+        "public_metrics",
+        "verified_type",
+      ],
     });
+
+    // Determine character limit based on premium status
+    // Twitter Blue/Premium users get 25000 characters, regular users get 280
+    const isPremium = twitterUser.verified_type === "blue";
+    const characterLimit = isPremium ? 25000 : 280;
 
     // Save Twitter data to user profile (including cached profile data)
     await supabase
@@ -84,6 +94,7 @@ export async function GET(request: NextRequest) {
         twitter_refresh_token: refreshToken,
         twitter_oauth_state: null,
         twitter_oauth_verifier: null,
+        twitter_character_limit: characterLimit,
       })
       .eq("id", user.id);
 
