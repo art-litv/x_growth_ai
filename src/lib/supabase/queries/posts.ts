@@ -1,12 +1,11 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import type {
-  Database,
   TablesInsert,
   TablesUpdate,
   GeneratedPost,
 } from "@/types/database";
 
-type Client = SupabaseClient<Database>;
+type Client = SupabaseClient;
 
 // Post Generations
 export async function getPostGenerations(supabase: Client, userId: string) {
@@ -69,7 +68,9 @@ export async function createPostGeneration(
 export async function updatePostGeneration(
   supabase: Client,
   generationId: string,
-  updates: Pick<TablesUpdate<"post_generations">, "status" | "generated_count">,
+  updates: Partial<
+    Pick<TablesUpdate<"post_generations">, "status" | "generated_count">
+  >,
 ) {
   const { data, error } = await supabase
     .from("post_generations")
@@ -110,16 +111,18 @@ export async function getGeneratedPost(supabase: Client, postId: string) {
 
 export async function createGeneratedPost(
   supabase: Client,
-  data: Pick<
-    TablesInsert<"generated_posts">,
-    | "generation_id"
-    | "user_id"
-    | "title"
-    | "content"
-    | "tags"
-    | "image_url"
-    | "category_id"
-  >,
+  data: Partial<
+    Pick<
+      TablesInsert<"generated_posts">,
+      | "generation_id"
+      | "user_id"
+      | "title"
+      | "content"
+      | "tags"
+      | "image_url"
+      | "category_id"
+    >
+  > & { user_id: string; content: string },
 ) {
   const { data: post, error } = await supabase
     .from("generated_posts")
@@ -134,9 +137,16 @@ export async function createGeneratedPost(
 export async function updateGeneratedPost(
   supabase: Client,
   postId: string,
-  updates: Pick<
-    TablesUpdate<"generated_posts">,
-    "title" | "content" | "tags" | "status" | "published_at" | "twitter_post_id"
+  updates: Partial<
+    Pick<
+      TablesUpdate<"generated_posts">,
+      | "title"
+      | "content"
+      | "tags"
+      | "status"
+      | "published_at"
+      | "twitter_post_id"
+    >
   >,
 ) {
   const { data, error } = await supabase

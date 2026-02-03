@@ -13,6 +13,8 @@ interface ContentAuthor {
   followers_count: number;
   profile_url: string | null;
   source: string;
+  group_id: string | null;
+  list_name: string | null;
 }
 
 interface RecommendedAuthor {

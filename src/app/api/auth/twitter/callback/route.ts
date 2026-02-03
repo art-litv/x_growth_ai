@@ -106,6 +106,19 @@ export async function GET(request: NextRequest) {
       })
       .eq("id", user.id);
 
+    // Create initial follower snapshot for dashboard
+    const followerCount = twitterUser.public_metrics?.followers_count || 0;
+    const today = new Date().toISOString().split("T")[0];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (supabase as any).from("follower_snapshots").upsert(
+      {
+        user_id: user.id,
+        follower_count: followerCount,
+        recorded_at: today,
+      },
+      { onConflict: "user_id,recorded_at" },
+    );
+
     // Redirect to settings if onboarding completed, otherwise onboarding
     const finalRedirectUrl = userData.onboarding_completed
       ? new URL("/settings", process.env.NEXT_PUBLIC_APP_URL)

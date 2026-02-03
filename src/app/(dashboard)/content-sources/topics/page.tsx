@@ -28,7 +28,7 @@ export default async function TopicsPage() {
     .from("user_settings")
     .select("default_tone_of_voice")
     .eq("user_id", user.id)
-    .single();
+    .single<{ default_tone_of_voice: string | null }>();
 
   return (
     <TopicsPageClient

@@ -66,8 +66,9 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
         default_tone_of_voice: c.default_tone_of_voice,
         author_username: c.author_username,
         keywords: (c.category_keywords
-          ?.map((ck: { keyword: Keyword | null }) => ck.keyword)
-          .filter((k): k is Keyword => k !== null) || []) as {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ?.map((ck: any) => ck.keyword)
+          .filter((k: Keyword | null): k is Keyword => k !== null) || []) as {
           id: string;
           keyword: string;
         }[],

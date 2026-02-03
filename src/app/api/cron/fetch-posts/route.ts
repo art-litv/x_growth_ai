@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
 import { resend } from "@/lib/resend";
 import { NewPostsAvailableEmail } from "@/lib/email/new-posts-available";
 import { render } from "@react-email/components";
@@ -41,7 +40,7 @@ function shouldSendNotification(
 
 // Cron job to fetch posts for all users with Twitter API keys
 export async function GET() {
-  const supabase = createClient<Database>(
+  const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
@@ -145,7 +144,7 @@ interface SourcePriority {
 }
 
 async function fetchPostsForUser(
-  supabase: SupabaseClient<Database>,
+  supabase: SupabaseClient,
   user: {
     id: string;
     email: string | null;
@@ -165,7 +164,8 @@ async function fetchPostsForUser(
     .order("priority", { ascending: true });
 
   // Only use explicitly enabled sources - no defaults
-  const sourcePriorities: SourcePriority[] = priorities || [];
+  const sourcePriorities: SourcePriority[] = (priorities ||
+    []) as SourcePriority[];
 
   if (sourcePriorities.length === 0) {
     console.log(`No enabled content sources for user ${user.id} - skipping`);
@@ -411,7 +411,8 @@ async function fetchPostsForUser(
 
           topicKeywords =
             categoryKeywords
-              ?.map((ck) => (ck.keyword as { keyword: string })?.keyword)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              ?.map((ck: any) => ck.keyword?.keyword)
               .filter(Boolean) || [];
         } else {
           // Use all category keywords if no specific topics selected
@@ -425,7 +426,8 @@ async function fetchPostsForUser(
 
           topicKeywords =
             categoryKeywords
-              ?.map((ck) => (ck.keyword as { keyword: string })?.keyword)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              ?.map((ck: any) => ck.keyword?.keyword)
               .filter(Boolean) || [];
         }
 
@@ -532,7 +534,8 @@ async function fetchPostsForUser(
           console.log(`  User communities: ${userCommunities.length}`);
 
           for (const uc of userCommunities) {
-            const communityData = uc.twitter_communities as {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const communityData = (uc as any).twitter_communities as {
               twitter_community_id: string;
               name: string;
             };

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
 import { resend } from "@/lib/resend";
 import { PendingRepliesEmail } from "@/lib/email/pending-replies";
 import { render } from "@react-email/components";
@@ -8,7 +7,7 @@ import { render } from "@react-email/components";
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
 export async function GET() {
-  const supabase = createClient<Database>(
+  const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
@@ -75,7 +74,8 @@ export async function GET() {
 }
 
 async function checkRepliesForUser(
-  supabase: ReturnType<typeof createClient<Database>>,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
   user: { id: string; twitter_username: string | null },
   apiKey: string,
 ): Promise<number> {
@@ -147,7 +147,8 @@ async function checkRepliesForUser(
         .eq("post_id", post.id);
 
       const existingReplyIds = new Set(
-        existingReplies?.map((r) => r.twitter_reply_id) || [],
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        existingReplies?.map((r: any) => r.twitter_reply_id) || [],
       );
 
       for (const reply of replies) {
@@ -249,7 +250,8 @@ async function checkRepliesForUser(
 }
 
 async function sendNotificationEmail(
-  supabase: ReturnType<typeof createClient<Database>>,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
   user: { id: string; email: string },
   unansweredCount: number,
 ): Promise<boolean> {

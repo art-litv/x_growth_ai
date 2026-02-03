@@ -47,40 +47,43 @@ export function DailyChecklist({
   const allCompleted = tasks.every((t) => t.completed);
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
+    <Card className="flex-1/2">
+      <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg">Today&apos;s Goals</CardTitle>
-          <StreakStatus />
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium px-2 py-1 rounded-full bg-muted text-muted-foreground">
+              Done {tasks.filter((t) => t.completed).length}/{tasks.length}
+            </span>
+            <StreakStatus />
+          </div>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4 flex flex-col w-full gap-4">
-        <div className="flex w-full gap-4">
-          {tasks.map((task) => (
-            <div key={task.label} className="space-y-2 flex-1">
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-2">
-                  {task.completed ? (
-                    <CheckCircle2 className="h-4 w-4 text-green-500" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-muted-foreground" />
+      <CardContent className="space-y-3">
+        {tasks.map((task) => (
+          <div key={task.label} className="space-y-1.5">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2">
+                {task.completed ? (
+                  <CheckCircle2 className="h-4 w-4 text-green-500" />
+                ) : (
+                  <Circle className="h-4 w-4 text-muted-foreground" />
+                )}
+                <span
+                  className={cn(
+                    task.completed && "text-muted-foreground line-through",
                   )}
-                  <span
-                    className={cn(
-                      task.completed && "text-muted-foreground line-through"
-                    )}
-                  >
-                    {task.label}
-                  </span>
-                </div>
-                <span className="text-muted-foreground">
-                  {task.done}/{task.goal}
+                >
+                  {task.label}
                 </span>
               </div>
-              <Progress value={(task.done / task.goal) * 100} className="h-2" />
+              <span className="text-muted-foreground">
+                {task.done}/{task.goal}
+              </span>
             </div>
-          ))}
-        </div>
+            <Progress value={(task.done / task.goal) * 100} className="h-2" />
+          </div>
+        ))}
 
         {allCompleted && (
           <div className="text-center py-2 text-sm text-green-500 font-medium">

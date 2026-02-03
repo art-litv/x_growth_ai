@@ -19,10 +19,10 @@ export default async function CommunitiesPage() {
     .order("member_count", { ascending: false });
 
   // Get user's followed communities
-  const { data: userCommunities } = await supabase
+  const { data: userCommunities } = (await supabase
     .from("user_communities")
     .select("community_id")
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)) as { data: { community_id: string }[] | null };
 
   const followedCommunityIds =
     userCommunities?.map((uc) => uc.community_id) || [];

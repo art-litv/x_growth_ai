@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { ThemeLogo } from "@/components/ui/theme-logo";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 type NavChild = {
   name: string;
@@ -53,12 +53,37 @@ const navigation: NavItem[] = [
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
+interface UserInfo {
+  fullName: string;
+  avatarUrl: string | null;
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
+
+  useEffect(() => {
+    const fetchUserInfo = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        const fullName =
+          user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+        const avatarUrl = user.user_metadata?.avatar_url || null;
+        setUserInfo({ fullName, avatarUrl });
+      }
+    };
+    fetchUserInfo();
+  }, [supabase]);
+
+  const getInitials = (name: string) => {
+    return name.charAt(0).toUpperCase();
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -254,8 +279,22 @@ export function Sidebar() {
         )}
       >
         <div className="px-3 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1">
-            <ThemeLogo width={48} height={48} />
+          <div className="flex items-center gap-2">
+            <Avatar className="h-10 w-10">
+              <AvatarImage
+                src={userInfo?.avatarUrl || undefined}
+                alt={userInfo?.fullName}
+              />
+              <AvatarFallback className="bg-primary text-primary-foreground">
+                {userInfo ? getInitials(userInfo.fullName) : "U"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col">
+              <span className="text-sm font-semibold truncate max-w-[120px]">
+                {userInfo?.fullName || "User"}
+              </span>
+              <span className="text-xs text-muted-foreground">Pro Plan</span>
+            </div>
           </div>
           <Button variant="ghost" size="icon" onClick={closeMobile}>
             <X className="h-5 w-5" />
@@ -285,11 +324,24 @@ export function Sidebar() {
 
       {/* Desktop sidebar - full width */}
       <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
-        <div className="px-3 py-4 flex items-center justify-between gap-3">
-          <div className="ml-4 pb-3">
-            <ThemeLogo width={120} height={120} />
+        <div className="px-4 py-6 pt-8">
+          <div className="flex items-center gap-3">
+            <Avatar className="h-10 w-10">
+              <AvatarImage
+                src={userInfo?.avatarUrl || undefined}
+                alt={userInfo?.fullName}
+              />
+              <AvatarFallback className="bg-primary text-primary-foreground">
+                {userInfo ? getInitials(userInfo.fullName) : "U"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col">
+              <span className="text-sm font-semibold truncate max-w-[140px]">
+                {userInfo?.fullName || "User"}
+              </span>
+              <span className="text-xs text-muted-foreground">Pro Plan</span>
+            </div>
           </div>
-          <StreakStatus />
         </div>
         <nav className="flex-1 px-3 space-y-1">
           {navigation.map((item) => renderNavItem(item))}

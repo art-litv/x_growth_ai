@@ -1,7 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TablesUpdate } from "@/types/database";
+import type { TablesUpdate } from "@/types/database";
 
-type Client = SupabaseClient<Database>;
+type Client = SupabaseClient;
 
 export async function getUser(supabase: Client, userId: string) {
   const { data, error } = await supabase

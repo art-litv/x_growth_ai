@@ -1,7 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, TablesInsert, TablesUpdate } from "@/types/database";
+import type { TablesInsert, TablesUpdate } from "@/types/database";
 
-type Client = SupabaseClient<Database>;
+type Client = SupabaseClient;
 
 export async function getPostQueue(supabase: Client, userId: string) {
   const { data, error } = await supabase
@@ -29,7 +29,7 @@ export async function getQueuedPost(supabase: Client, postId: string) {
 
 export async function addToQueue(
   supabase: Client,
-  post: Omit<TablesInsert<"post_queue">, "id" | "created_at" | "status">
+  post: Omit<TablesInsert<"post_queue">, "id" | "created_at" | "status">,
 ) {
   const { data, error } = await supabase
     .from("post_queue")
@@ -44,10 +44,12 @@ export async function addToQueue(
 export async function updateQueuedPost(
   supabase: Client,
   postId: string,
-  updates: Pick<
-    TablesUpdate<"post_queue">,
-    "status" | "reply_suggestions" | "email_sent"
-  >
+  updates: Partial<
+    Pick<
+      TablesUpdate<"post_queue">,
+      "status" | "reply_suggestions" | "email_sent"
+    >
+  >,
 ) {
   const { data, error } = await supabase
     .from("post_queue")
@@ -63,7 +65,7 @@ export async function updateQueuedPost(
 export async function markPostAsReacted(
   supabase: Client,
   postId: string,
-  reaction: "liked" | "disliked" | "skipped"
+  reaction: "liked" | "disliked" | "skipped",
 ) {
   return updateQueuedPost(supabase, postId, { status: reaction });
 }
@@ -94,7 +96,7 @@ export async function getQueueCount(supabase: Client, userId: string) {
 export async function markPostAsSeen(
   supabase: Client,
   userId: string,
-  twitterPostId: string
+  twitterPostId: string,
 ) {
   const { error } = await supabase
     .from("seen_posts")

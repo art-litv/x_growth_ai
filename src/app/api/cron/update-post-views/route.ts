@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
+
 
 const TWITTER_API_KEY = process.env.TWITTER_API_KEY;
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
 
   try {
     // Get all published posts with twitter_post_id

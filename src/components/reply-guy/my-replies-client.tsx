@@ -47,8 +47,8 @@ interface PostReply {
   twitter_author_avatar_url: string | null;
   reply_content: string;
   reply_created_at: string | null;
-  is_answered: boolean;
-  is_liked?: boolean;
+  is_answered: boolean | null;
+  is_liked?: boolean | null;
   liked_at?: string | null;
 }
 

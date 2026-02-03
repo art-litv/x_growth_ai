@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
+
 import { generateSinglePostWithGemini } from "@/lib/gemini/client";
 import { createTwitterClient } from "@/lib/twitter/client";
 
 export async function POST(request: Request) {
-  const supabase = createClient<Database>(
+  const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
@@ -201,7 +201,8 @@ export async function POST(request: Request) {
 
           const keywords =
             (category.category_keywords
-              ?.map((ck) => ck.keyword?.keyword)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              ?.map((ck: any) => ck.keyword?.keyword)
               .filter(Boolean) as string[]) || [];
 
           const examplePosts: string[] = [];
@@ -370,7 +371,8 @@ export async function POST(request: Request) {
             const currentSnapshot = runData?.posts_snapshot || [];
             // Find matching entry by scheduled_date and category_id (initial snapshot has pending-X id)
             const existingIndex = currentSnapshot.findIndex(
-              (p) =>
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (p: any) =>
                 p.scheduled_date === post.scheduled_date &&
                 p.category_id === post.category_id,
             );

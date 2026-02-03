@@ -105,6 +105,75 @@ ${lengthGuidance}
   return JSON.parse(text);
 }
 
+export interface PostPerformanceData {
+  publishedAt: string;
+  viewsCount: number;
+  likesCount: number;
+  repliesCount: number;
+}
+
+export interface DashboardInsightResult {
+  insightText: string;
+  actionText?: string;
+  actionTime?: string;
+}
+
+export async function generateDashboardInsight(
+  posts: PostPerformanceData[],
+): Promise<DashboardInsightResult> {
+  if (posts.length < 5) {
+    return {
+      insightText:
+        "No insights available yet. Keep posting to gain more insights about your optimal posting times and content performance.",
+    };
+  }
+
+  const postsData = posts.map((p) => ({
+    day: new Date(p.publishedAt).toLocaleDateString("en-US", {
+      weekday: "long",
+    }),
+    hour: new Date(p.publishedAt).getHours(),
+    views: p.viewsCount,
+    likes: p.likesCount,
+    replies: p.repliesCount,
+    engagement:
+      p.viewsCount > 0
+        ? ((p.likesCount + p.repliesCount) / p.viewsCount) * 100
+        : 0,
+  }));
+
+  const systemPrompt = `You are an AI growth coach analyzing X (Twitter) post performance. 
+Look at the data and share ONE genuinely useful observation - something the user might not have noticed.
+Be conversational and specific. Use actual numbers from the data when relevant.
+Keep it to 1-2 sentences max. No generic advice.`;
+
+  const userPrompt = `Post performance data:
+${JSON.stringify(postsData, null, 2)}
+
+Share one specific insight based on patterns you see. Just the insight text, nothing else.`;
+
+  try {
+    const response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
+    const text = (response.text || "").trim();
+
+    // Return plain text response as insight
+    if (text) {
+      return { insightText: text };
+    }
+
+    return {
+      insightText:
+        "Keep posting consistently to gather more data for personalized insights.",
+    };
+  } catch (error) {
+    console.error("[gemini] Failed to generate dashboard insight:", error);
+    return {
+      insightText:
+        "Unable to generate insights at this time. Keep posting to build your performance history.",
+    };
+  }
+}
+
 export async function generateImageWithGemini(
   prompt: string,
   postContent?: string,

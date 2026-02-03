@@ -14,6 +14,7 @@ interface Category {
   description: string | null;
   color: string | null;
   default_tone_of_voice: string | null;
+  author_username: string | null;
   category_keywords: CategoryKeyword[];
   category_followers: { id: string; twitter_username: string }[];
 }

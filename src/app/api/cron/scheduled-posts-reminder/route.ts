@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/types/database";
+
 import { resend } from "@/lib/resend";
 import { ScheduledPostsReminderEmail } from "@/lib/email/scheduled-posts-reminder";
 import { render } from "@react-email/components";
@@ -8,7 +8,7 @@ import { render } from "@react-email/components";
 // Cron job to send scheduled post reminders
 // Should run every hour to catch users at their 10:00 and 17:00 local times
 export async function GET() {
-  const supabase = createClient<Database>(
+  const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
