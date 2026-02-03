@@ -11,10 +11,10 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { signUp } from "../login/actions";
 import { Loader2, CheckCircle } from "lucide-react";
+import { ThemeLogo } from "@/components/ui/theme-logo";
 
 export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +45,12 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
+    <div className="min-h-screen flex items-center justify-center bg-background">
       <Card className="w-full max-w-md mx-4">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl font-bold">X Growth AI</CardTitle>
+          <div className="flex justify-center mb-2">
+            <ThemeLogo width={200} height={50} />
+          </div>
           <CardDescription>Create your account</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

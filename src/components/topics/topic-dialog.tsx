@@ -38,7 +38,7 @@ export interface TopicFormData {
   description: string;
   color: string;
   defaultToneOfVoice: string | null;
-  authorUsername?: string | null;
+  authorUsername: string | null;
   selectedKeywordIds: string[];
 }
 
@@ -184,8 +184,6 @@ export function TopicDialog({
   const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const wordCount = description.trim().split(/\s+/).filter(Boolean).length;
-
   useEffect(() => {
     if (open) {
       if (mode === "edit" && initialData) {
@@ -194,7 +192,13 @@ export function TopicDialog({
         setColor(initialData.color);
         setDefaultToneOfVoice(initialData.defaultToneOfVoice);
         setSelectedKeywordIds(initialData.selectedKeywordIds);
-        setSelectedAuthor(null);
+        // Restore selected author from saved username
+        if (initialData.authorUsername) {
+          // Author will be fetched/selected by ToneOfVoicePicker based on username
+          setSelectedAuthor(null);
+        } else {
+          setSelectedAuthor(null);
+        }
       } else {
         setName("");
         setDescription("");
@@ -215,7 +219,7 @@ export function TopicDialog({
   };
 
   const handleSubmit = async () => {
-    if (!name.trim() || wordCount < 50) return;
+    if (!name.trim()) return;
 
     setIsSubmitting(true);
     try {
@@ -255,19 +259,15 @@ export function TopicDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="description">Description (min. 50 words)</Label>
+            <Label htmlFor="description">Prompt</Label>
             <Textarea
               id="description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe what kind of content this topic will cover, the target audience, key themes, and any specific points..."
+              placeholder="Add unique prompt for better content generation relevant to topic..."
               rows={4}
               className="resize-none max-h-24 overflow-y-auto"
-              required
             />
-            <p className="text-xs text-muted-foreground">
-              {wordCount} / 50 words
-            </p>
           </div>
 
           <div className="space-y-2">
@@ -279,6 +279,7 @@ export function TopicDialog({
               onAuthorChange={setSelectedAuthor}
               showAuthorStyle={true}
               fetchDefaultFromSettings={mode === "create"}
+              initialAuthorUsername={initialData?.authorUsername}
             />
           </div>
 
@@ -316,10 +317,7 @@ export function TopicDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={loading || !name.trim() || wordCount < 50}
-            >
+            <Button onClick={handleSubmit} disabled={loading || !name.trim()}>
               {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               {mode === "edit" ? "Save" : "Create topic"}
             </Button>

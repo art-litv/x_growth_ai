@@ -31,6 +31,7 @@ interface Category {
   description: string | null;
   color: string | null;
   default_tone_of_voice: string | null;
+  author_username: string | null;
   category_keywords: CategoryKeyword[];
   category_followers: { id: string; twitter_username: string }[];
 }
@@ -98,6 +99,7 @@ export function TopicsTab({
             description: data.description || null,
             color: data.color,
             default_tone_of_voice: data.defaultToneOfVoice,
+            author_username: data.authorUsername,
           })
           .select()
           .single();
@@ -121,6 +123,7 @@ export function TopicsTab({
             keyword: keywords.find((k) => k.id === id) || null,
           })),
           category_followers: [],
+          author_username: data.authorUsername,
         };
 
         onCategoriesChange([...categories, categoryWithRelations]);
@@ -134,6 +137,7 @@ export function TopicsTab({
             description: data.description || null,
             color: data.color,
             default_tone_of_voice: data.defaultToneOfVoice,
+            author_username: data.authorUsername,
           })
           .eq("id", editingCategory.id);
 
@@ -160,6 +164,7 @@ export function TopicsTab({
           description: data.description || null,
           color: data.color,
           default_tone_of_voice: data.defaultToneOfVoice,
+          author_username: data.authorUsername,
           category_keywords: data.selectedKeywordIds.map((id) => ({
             id: crypto.randomUUID(),
             keyword: keywords.find((k) => k.id === id) || null,
@@ -270,6 +275,7 @@ export function TopicsTab({
                 description: editingCategory.description || "",
                 color: editingCategory.color || "#3b82f6",
                 defaultToneOfVoice: editingCategory.default_tone_of_voice,
+                authorUsername: editingCategory.author_username,
                 selectedKeywordIds: editingCategory.category_keywords
                   .filter((ck) => ck.keyword)
                   .map((ck) => ck.keyword!.id),

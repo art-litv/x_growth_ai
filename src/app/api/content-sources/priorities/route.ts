@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-export type ContentSourceType = "communities" | "authors" | "topics" | "keywords";
+export type ContentSourceType =
+  | "communities"
+  | "authors"
+  | "topics"
+  | "keywords";
 
 export interface ContentSourcePriority {
   id: string;
@@ -35,7 +39,7 @@ export async function GET() {
     console.error("Error fetching priorities:", error);
     return NextResponse.json(
       { error: "Failed to fetch priorities" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
@@ -60,31 +64,32 @@ export async function POST(request: Request) {
       priority: number;
       is_enabled: boolean;
       selected_topic_ids?: string[] | null;
+      selected_author_group_ids?: string[] | null;
     }>;
   };
 
   if (!priorities || !Array.isArray(priorities)) {
     return NextResponse.json(
       { error: "Invalid priorities data" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   // Validate: max 4 sources, one of each type
   const sourceTypes = priorities.map((p) => p.source_type);
   const uniqueTypes = new Set(sourceTypes);
-  
+
   if (sourceTypes.length !== uniqueTypes.size) {
     return NextResponse.json(
       { error: "Duplicate source types not allowed" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
   if (priorities.length > 4) {
     return NextResponse.json(
       { error: "Maximum 4 content sources allowed" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -106,14 +111,15 @@ export async function POST(request: Request) {
             priority: p.priority,
             is_enabled: p.is_enabled,
             selected_topic_ids: p.selected_topic_ids || null,
-          }))
+            selected_author_group_ids: p.selected_author_group_ids || null,
+          })),
         );
 
       if (insertError) {
         console.error("Error inserting priorities:", insertError);
         return NextResponse.json(
           { error: "Failed to save priorities" },
-          { status: 500 }
+          { status: 500 },
         );
       }
     }
@@ -123,7 +129,7 @@ export async function POST(request: Request) {
     console.error("Error saving priorities:", error);
     return NextResponse.json(
       { error: "Failed to save priorities" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

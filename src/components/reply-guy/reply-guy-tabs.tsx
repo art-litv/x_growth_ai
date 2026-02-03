@@ -4,16 +4,18 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { MessageSquare, Send, Settings2 } from "lucide-react";
+import { MessageSquare, Send, Settings2, Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/components/ui/page-title";
 import { useReplyGuy } from "./reply-guy-context";
 import { ContentSourcePriorityDialog } from "./content-source-priority-dialog";
+import { NotificationSettingsDialog } from "./notification-settings-dialog";
 
 export function ReplyGuyTabs() {
   const pathname = usePathname();
   const { queueCount, unansweredCount } = useReplyGuy();
   const [priorityDialogOpen, setPriorityDialogOpen] = useState(false);
+  const [notificationDialogOpen, setNotificationDialogOpen] = useState(false);
 
   const tabs = [
     {
@@ -45,15 +47,26 @@ export function ReplyGuyTabs() {
           description={activeTab.description}
           infoTooltip="Engage with posts and manage replies to grow your audience"
         />
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          onClick={() => setPriorityDialogOpen(true)}
-        >
-          <Settings2 className="h-4 w-4" />
-          Sources
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            onClick={() => setNotificationDialogOpen(true)}
+          >
+            <Bell className="h-4 w-4" />
+            Notifications
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            onClick={() => setPriorityDialogOpen(true)}
+          >
+            <Settings2 className="h-4 w-4" />
+            Sources
+          </Button>
+        </div>
       </div>
       <div className="flex border-b">
         {tabs.map((tab) => {
@@ -85,6 +98,11 @@ export function ReplyGuyTabs() {
       <ContentSourcePriorityDialog
         open={priorityDialogOpen}
         onOpenChange={setPriorityDialogOpen}
+      />
+
+      <NotificationSettingsDialog
+        open={notificationDialogOpen}
+        onOpenChange={setNotificationDialogOpen}
       />
     </div>
   );

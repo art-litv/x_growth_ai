@@ -7,6 +7,38 @@ import { render } from "@react-email/components";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
+// Notification frequency intervals in hours
+const FREQUENCY_INTERVALS: Record<string, number> = {
+  default: 0, // Send immediately
+  occasionally: 2,
+  rare: 4,
+  daily: 24,
+  disabled: Infinity,
+};
+
+// Check if notification should be sent based on frequency settings
+function shouldSendNotification(
+  frequency: string | null,
+  lastSentAt: string | null,
+): boolean {
+  const freq = frequency || "default";
+
+  if (freq === "disabled") return false;
+  if (freq === "default") return true;
+
+  const intervalHours = FREQUENCY_INTERVALS[freq] || 0;
+  if (intervalHours === 0) return true;
+
+  if (!lastSentAt) return true;
+
+  const lastSent = new Date(lastSentAt);
+  const now = new Date();
+  const hoursSinceLastSent =
+    (now.getTime() - lastSent.getTime()) / (1000 * 60 * 60);
+
+  return hoursSinceLastSent >= intervalHours;
+}
+
 // Cron job to fetch posts for all users with Twitter API keys
 export async function GET() {
   const supabase = createClient<Database>(
@@ -18,7 +50,7 @@ export async function GET() {
     // Clean up expired posts first
     await supabase
       .from("post_queue")
-      .update({ status: "expired" })
+      .update({ status: "expired" } as { status: string })
       .eq("status", "pending")
       .lt("expires_at", new Date().toISOString());
 
@@ -34,7 +66,7 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count",
       );
 
     if (usersError) throw usersError;
@@ -109,6 +141,7 @@ interface SourcePriority {
   priority: number;
   is_enabled: boolean;
   selected_topic_ids: string[] | null;
+  selected_author_group_ids: string[] | null;
 }
 
 async function fetchPostsForUser(
@@ -117,6 +150,9 @@ async function fetchPostsForUser(
     id: string;
     email: string | null;
     twitter_username: string | null;
+    notification_frequency: string | null;
+    last_notification_sent_at: string | null;
+    pending_notification_count: number | null;
   },
   apiKey: string,
 ) {
@@ -251,10 +287,16 @@ async function fetchPostsForUser(
   );
 
   // Fetch data needed for different source types
-  const { data: userAuthors } = await supabase
+  const { data: userAuthorsRaw } = await supabase
     .from("user_content_authors")
-    .select("twitter_user_id, username")
+    .select("twitter_user_id, username, group_id")
     .eq("user_id", user.id);
+
+  const userAuthors = userAuthorsRaw as Array<{
+    twitter_user_id: string;
+    username: string;
+    group_id: string | null;
+  }> | null;
 
   const { data: globalKeywords } = await supabase
     .from("keywords")
@@ -283,13 +325,32 @@ async function fetchPostsForUser(
 
     switch (source.source_type) {
       case "authors": {
-        // Fetch posts from ALL user's content authors
-        if (userAuthors && userAuthors.length > 0) {
+        // Fetch posts from user's content authors, filtered by selected groups
+        let authorsToFetch = userAuthors;
+
+        // Filter by selected author groups if specified
+        if (
+          source.selected_author_group_ids &&
+          source.selected_author_group_ids.length > 0
+        ) {
+          console.log(
+            `  Filtering authors by groups: ${source.selected_author_group_ids.join(", ")}`,
+          );
+          authorsToFetch =
+            userAuthors?.filter(
+              (author) =>
+                author.group_id &&
+                source.selected_author_group_ids?.includes(author.group_id),
+            ) || [];
+          console.log(`  Authors after group filter: ${authorsToFetch.length}`);
+        }
+
+        if (authorsToFetch && authorsToFetch.length > 0) {
           const endpoint = `${TWITTER_API_BASE}/twitter/user/last_tweets`;
           console.log(`  API Endpoint: ${endpoint}`);
-          console.log(`  Authors to fetch: ${userAuthors.length}`);
+          console.log(`  Authors to fetch: ${authorsToFetch.length}`);
 
-          for (const author of userAuthors) {
+          for (const author of authorsToFetch) {
             console.log(`  Fetching from @${author.username}...`);
 
             try {
@@ -328,7 +389,9 @@ async function fetchPostsForUser(
             }
           }
         } else {
-          console.log(`  No authors configured for this user`);
+          console.log(
+            `  No authors configured for this user (or no authors match selected groups)`,
+          );
         }
         break;
       }
@@ -540,38 +603,75 @@ async function fetchPostsForUser(
       return 0;
     }
 
-    // Send single email notification when new posts are available
+    // Check notification frequency settings before sending email
     if (user.email && insertedPosts && insertedPosts.length > 0) {
-      const baseUrl =
-        process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
+      const shouldSend = shouldSendNotification(
+        user.notification_frequency,
+        user.last_notification_sent_at,
+      );
 
-      try {
-        const emailHtml = await render(
-          NewPostsAvailableEmail({
-            postCount: insertedPosts.length,
-            repliesUrl: `${baseUrl}/replies`,
-          }),
+      if (shouldSend) {
+        // Calculate total posts (new + pending)
+        const pendingCount = user.pending_notification_count || 0;
+        const totalPostCount = insertedPosts.length + pendingCount;
+
+        const baseUrl =
+          process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
+
+        try {
+          const emailHtml = await render(
+            NewPostsAvailableEmail({
+              postCount: totalPostCount,
+              repliesUrl: `${baseUrl}/replies`,
+            }),
+          );
+
+          // Generate consistent thread ID based on user ID for email threading
+          const threadId = `<Commeta-posts-${user.id}@aisosupport.space>`;
+
+          await resend.emails.send({
+            from: "Commeta <notifications@aisosupport.space>",
+            to: user.email,
+            subject: `🔥 New posts waiting for your reply!`,
+            html: emailHtml,
+            headers: {
+              "X-Entity-Ref-ID": `Commeta-${Date.now()}`,
+              "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
+              "List-Id": "<notifications.Commeta.aisosupport.space>",
+              Precedence: "bulk",
+              References: threadId,
+              "In-Reply-To": threadId,
+            },
+          });
+
+          // Reset pending count and update last sent timestamp
+          await supabase
+            .from("users")
+            .update({
+              last_notification_sent_at: new Date().toISOString(),
+              pending_notification_count: 0,
+            })
+            .eq("id", user.id);
+
+          console.log(
+            `Email sent to ${user.email} with ${totalPostCount} posts`,
+          );
+        } catch (emailError) {
+          console.error(`Failed to send email notification:`, emailError);
+        }
+      } else {
+        // Increment pending notification count
+        await supabase
+          .from("users")
+          .update({
+            pending_notification_count:
+              (user.pending_notification_count || 0) + insertedPosts.length,
+          })
+          .eq("id", user.id);
+
+        console.log(
+          `Skipped email for ${user.email} (frequency: ${user.notification_frequency}), added ${insertedPosts.length} to pending`,
         );
-
-        // Generate consistent thread ID based on user ID for email threading
-        const threadId = `<Commeta-posts-${user.id}@aisosupport.space>`;
-
-        await resend.emails.send({
-          from: "Commeta <notifications@aisosupport.space>",
-          to: user.email,
-          subject: `🔥 New posts waiting for your reply!`,
-          html: emailHtml,
-          headers: {
-            "X-Entity-Ref-ID": `Commeta-${Date.now()}`,
-            "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-            "List-Id": "<notifications.Commeta.aisosupport.space>",
-            Precedence: "bulk",
-            References: threadId,
-            "In-Reply-To": threadId,
-          },
-        });
-      } catch (emailError) {
-        console.error(`Failed to send email notification:`, emailError);
       }
     }
   }

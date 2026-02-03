@@ -27,6 +27,7 @@ import {
   Minus,
   User,
   Loader2,
+  UserPlus,
 } from "lucide-react";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,7 @@ interface ToneOfVoicePickerProps {
   disabled?: boolean;
   className?: string;
   fetchDefaultFromSettings?: boolean;
+  initialAuthorUsername?: string | null;
 }
 
 export function ToneOfVoicePicker({
@@ -73,6 +75,7 @@ export function ToneOfVoicePicker({
   disabled = false,
   className,
   fetchDefaultFromSettings = false,
+  initialAuthorUsername,
 }: ToneOfVoicePickerProps) {
   const [authorDialogOpen, setAuthorDialogOpen] = useState(false);
   const [savedAuthors, setSavedAuthors] = useState<Author[]>([]);
@@ -117,7 +120,10 @@ export function ToneOfVoicePicker({
 
   // Load user's saved authors from database (no Twitter API calls)
   useEffect(() => {
-    if (authorDialogOpen && savedAuthors.length === 0) {
+    if (
+      (authorDialogOpen || initialAuthorUsername) &&
+      savedAuthors.length === 0
+    ) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoadingAuthors(true);
       const supabase = createClient();
@@ -129,23 +135,36 @@ export function ToneOfVoicePicker({
             .eq("user_id", user.id)
             .order("name")
             .then(({ data }) => {
-              setSavedAuthors(
-                (data || []).map((a) => ({
-                  id: a.id,
-                  username: a.username,
-                  name: a.name,
-                  avatar: a.avatar_url || undefined,
-                  description: a.description || undefined,
-                })),
-              );
+              const authors = (data || []).map((a) => ({
+                id: a.id,
+                username: a.username,
+                name: a.name,
+                avatar: a.avatar_url || undefined,
+                description: a.description || undefined,
+              }));
+              setSavedAuthors(authors);
               setLoadingAuthors(false);
+              // Restore selected author from username if provided
+              if (initialAuthorUsername && onAuthorChange) {
+                const matchedAuthor = authors.find(
+                  (a) => a.username === initialAuthorUsername,
+                );
+                if (matchedAuthor) {
+                  onAuthorChange(matchedAuthor);
+                }
+              }
             });
         } else {
           setLoadingAuthors(false);
         }
       });
     }
-  }, [authorDialogOpen, savedAuthors.length]);
+  }, [
+    authorDialogOpen,
+    savedAuthors.length,
+    initialAuthorUsername,
+    onAuthorChange,
+  ]);
 
   const handleStyleChange = (styleId: string) => {
     setInternalStyleId(styleId);
@@ -235,6 +254,13 @@ export function ToneOfVoicePicker({
         </p>
       )}
 
+      {isAuthorStyle && (
+        <p className="text-xs text-amber-600">
+          By selecting a specific author, our tool will generate content with a
+          similar tone of voice and writing style as the selected author.
+        </p>
+      )}
+
       {showAuthorStyle && onAuthorChange && (
         <Dialog open={authorDialogOpen} onOpenChange={setAuthorDialogOpen}>
           <DialogContent className="max-w-200! max-h-[80vh] flex flex-col">
@@ -255,8 +281,14 @@ export function ToneOfVoicePicker({
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
               ) : savedAuthors.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-8">
+                <p className="text-sm text-muted-foreground text-center py-8 flex flex-col gap-6">
                   No authors added yet. Add authors in Content Sources.
+                  <a href="/content-sources/authors">
+                    <Button>
+                      <UserPlus className="h-4 w-4 mr-2" />
+                      Go to Authors
+                    </Button>
+                  </a>
                 </p>
               ) : (
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">

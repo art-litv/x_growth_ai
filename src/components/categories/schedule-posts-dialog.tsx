@@ -11,7 +11,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { X, ChevronDown, ChevronUp } from "lucide-react";
+import { X, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import {
   VOICE_STYLES,
@@ -32,6 +32,7 @@ interface Category {
   description: string | null;
   color: string | null;
   default_tone_of_voice: string | null;
+  author_username: string | null;
 }
 
 type DateRangeType = "date" | "week" | "month";
@@ -91,7 +92,7 @@ export function SchedulePostsDialog({
   const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(defaultStyle);
   const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
 
-  // Update voice style when single category is selected
+  // Update voice style and author when single category is selected
   useEffect(() => {
     if (selectedCategories.length === 1) {
       const selectedCat = selectedCategories[0];
@@ -101,6 +102,11 @@ export function SchedulePostsDialog({
       if (style) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setVoiceStyle(style);
+      }
+      // Preselect author from category if available
+      if (category?.author_username) {
+        // The ToneOfVoicePicker will load the author based on initialAuthorUsername
+        // We don't set selectedAuthor here because the author data needs to be fetched
       }
     }
   }, [selectedCategories, categories, defaultTone]);
@@ -235,7 +241,9 @@ export function SchedulePostsDialog({
     [],
   );
 
-  const handleSubmit = () => {
+  const [isScheduling, setIsScheduling] = useState(false);
+
+  const handleSubmit = async () => {
     if (selectedCategories.length === 0) {
       toast.error("Please select at least one category");
       return;
@@ -247,31 +255,36 @@ export function SchedulePostsDialog({
       return;
     }
 
-    // Close dialog immediately and start generation in background
-    const params = {
-      dateRange,
-      specificDate: dateRange === "date" ? new Date(specificDate) : null,
-      categories: [...selectedCategories],
-      totalPosts,
-      postsPerDay,
-      days,
-      startTime: initialStartTime,
-      timeGapMinutes: initialTimeGap,
-      voiceStyle,
-      authorUsername: selectedAuthor?.username,
-    };
+    setIsScheduling(true);
 
-    onOpenChange(false);
-    setSelectedCategories([]);
-    setDateRange("date");
-    setVoiceStyle(DEFAULT_VOICE_STYLE);
-    setSelectedAuthor(null);
+    try {
+      const params = {
+        dateRange,
+        specificDate: dateRange === "date" ? new Date(specificDate) : null,
+        categories: [...selectedCategories],
+        totalPosts,
+        postsPerDay,
+        days,
+        startTime: initialStartTime,
+        timeGapMinutes: initialTimeGap,
+        voiceStyle,
+        authorUsername: selectedAuthor?.username,
+      };
 
-    // Start generation after closing (don't await)
-    onSchedule(params).catch((error) => {
+      await onSchedule(params);
+
+      // Only close and reset after successful schedule
+      onOpenChange(false);
+      setSelectedCategories([]);
+      setDateRange("date");
+      setVoiceStyle(DEFAULT_VOICE_STYLE);
+      setSelectedAuthor(null);
+    } catch (error) {
       console.error(error);
       toast.error("Failed to schedule posts");
-    });
+    } finally {
+      setIsScheduling(false);
+    }
   };
 
   const handleOpenChange = (newOpen: boolean) => {
@@ -429,6 +442,13 @@ export function SchedulePostsDialog({
                 selectedAuthor={selectedAuthor}
                 onAuthorChange={setSelectedAuthor}
                 showAuthorStyle={true}
+                initialAuthorUsername={
+                  selectedCategories.length === 1
+                    ? categories.find(
+                        (c) => c.id === selectedCategories[0].categoryId,
+                      )?.author_username
+                    : null
+                }
               />
             </div>
           )}
@@ -491,8 +511,11 @@ export function SchedulePostsDialog({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={selectedCategories.length === 0}
+              disabled={selectedCategories.length === 0 || isScheduling}
             >
+              {isScheduling && (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              )}
               Schedule {totalPosts} posts
             </Button>
           </div>

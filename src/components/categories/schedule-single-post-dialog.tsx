@@ -11,7 +11,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Check } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { COLORS } from "./multi-range-slider";
@@ -36,6 +36,7 @@ interface Category {
   description: string | null;
   color: string | null;
   default_tone_of_voice: string | null;
+  author_username: string | null;
 }
 
 interface ScheduleSinglePostDialogProps {
@@ -81,10 +82,12 @@ export function ScheduleSinglePostDialog({
     const style =
       VOICE_STYLES.find((s) => s.id === categoryTone) || defaultStyle;
     setVoiceStyle(style);
-    setSelectedAuthor(null);
+    // Don't reset author here - let ToneOfVoicePicker handle it via initialAuthorUsername
   };
 
-  const handleSubmit = () => {
+  const [isScheduling, setIsScheduling] = useState(false);
+
+  const handleSubmit = async () => {
     if (!selectedCategory) {
       toast.error("Please select a category");
       return;
@@ -96,26 +99,33 @@ export function ScheduleSinglePostDialog({
       return;
     }
 
-    const params = {
-      date,
-      categoryId: selectedCategory.id,
-      categoryName: selectedCategory.name,
-      categoryColor: selectedCategory.color || COLORS[0],
-      voiceStyleId: voiceStyle.id,
-      postDescription: postDescription.trim() || undefined,
-      authorUsername: selectedAuthor?.username,
-    };
+    setIsScheduling(true);
 
-    onOpenChange(false);
-    setSelectedCategoryId(null);
-    setVoiceStyle(defaultStyle);
-    setSelectedAuthor(null);
-    setPostDescription("");
+    try {
+      const params = {
+        date,
+        categoryId: selectedCategory.id,
+        categoryName: selectedCategory.name,
+        categoryColor: selectedCategory.color || COLORS[0],
+        voiceStyleId: voiceStyle.id,
+        postDescription: postDescription.trim() || undefined,
+        authorUsername: selectedAuthor?.username,
+      };
 
-    onSchedule(params).catch((error) => {
+      await onSchedule(params);
+
+      // Only close and reset after successful schedule
+      onOpenChange(false);
+      setSelectedCategoryId(null);
+      setVoiceStyle(defaultStyle);
+      setSelectedAuthor(null);
+      setPostDescription("");
+    } catch (error) {
       console.error(error);
       toast.error("Failed to schedule post");
-    });
+    } finally {
+      setIsScheduling(false);
+    }
   };
 
   const handleOpenChange = (newOpen: boolean) => {
@@ -185,6 +195,9 @@ export function ScheduleSinglePostDialog({
                 selectedAuthor={selectedAuthor}
                 onAuthorChange={setSelectedAuthor}
                 showAuthorStyle={true}
+                initialAuthorUsername={
+                  selectedCategory?.author_username || null
+                }
               />
             </div>
           )}
@@ -210,7 +223,13 @@ export function ScheduleSinglePostDialog({
             <Button variant="outline" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSubmit} disabled={!selectedCategoryId}>
+            <Button
+              onClick={handleSubmit}
+              disabled={!selectedCategoryId || isScheduling}
+            >
+              {isScheduling && (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              )}
               Schedule post
             </Button>
           </div>

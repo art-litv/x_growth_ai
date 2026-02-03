@@ -23,6 +23,7 @@ interface Category {
   description: string | null;
   color: string | null;
   default_tone_of_voice: string | null;
+  author_username: string | null;
   keywords: { id: string; keyword: string }[];
 }
 
@@ -63,6 +64,7 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
         description: c.description,
         color: c.color,
         default_tone_of_voice: c.default_tone_of_voice,
+        author_username: c.author_username,
         keywords: (c.category_keywords
           ?.map((ck: { keyword: Keyword | null }) => ck.keyword)
           .filter((k): k is Keyword => k !== null) || []) as {
@@ -93,6 +95,7 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
         description: data.description || null,
         color: data.color,
         default_tone_of_voice: data.defaultToneOfVoice,
+        author_username: data.authorUsername,
       })
       .select()
       .single();
@@ -123,6 +126,7 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
         description: data.description || null,
         color: data.color,
         default_tone_of_voice: data.defaultToneOfVoice,
+        author_username: data.authorUsername,
       })
       .eq("id", editingCategory.id);
 
@@ -248,6 +252,7 @@ export function CategoriesStep({ onNext }: CategoriesStepProps) {
                 description: editingCategory.description || "",
                 color: editingCategory.color || "#3b82f6",
                 defaultToneOfVoice: editingCategory.default_tone_of_voice,
+                authorUsername: editingCategory.author_username,
                 selectedKeywordIds: editingCategory.keywords.map((k) => k.id),
               }
             : undefined

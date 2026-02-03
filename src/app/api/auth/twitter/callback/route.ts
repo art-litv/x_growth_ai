@@ -56,6 +56,14 @@ export async function GET(request: NextRequest) {
       clientSecret: TWITTER_CLIENT_SECRET,
     });
 
+    console.log("[Twitter OAuth] Exchange params:", {
+      code: code ? "present" : "missing",
+      codeVerifier: userData.twitter_oauth_verifier ? "present" : "missing",
+      redirectUri: TWITTER_REDIRECT_URI,
+      clientId: TWITTER_CLIENT_ID ? "present" : "missing",
+      clientSecret: TWITTER_CLIENT_SECRET ? "present" : "missing",
+    });
+
     const {
       client: loggedClient,
       accessToken,
@@ -106,6 +114,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(finalRedirectUrl);
   } catch (error) {
     console.error("Twitter callback error:", error);
+    // Log more details about the error
+    if (error && typeof error === "object") {
+      console.error("Error details:", JSON.stringify(error, null, 2));
+    }
     redirectUrl.searchParams.set("twitter_error", "callback_failed");
     return NextResponse.redirect(redirectUrl);
   }

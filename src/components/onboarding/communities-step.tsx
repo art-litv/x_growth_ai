@@ -7,10 +7,11 @@ import { Loader2, Search, Check, Users } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
+import { type Topic, TOPICS } from "./topics-step";
 
 interface CommunitiesStepProps {
   onNext: () => void;
-  profileDescription?: string;
+  selectedTopics?: Topic[];
   onSelectionChange?: (count: number) => void;
 }
 
@@ -36,18 +37,16 @@ function formatMemberCount(count: number): string {
   return `${count}+`;
 }
 
-// Calculate match score based on profile hashtags and community keywords
+// Calculate match score based on selected topics and community keywords
 function calculateMatchScore(
   community: Community,
-  profileDesc: string,
+  selectedTopics: Topic[] | undefined,
 ): number {
-  if (!profileDesc) return 0;
+  if (!selectedTopics || selectedTopics.length === 0) return 0;
 
-  // Extract only hashtags from profile - these are intentional tags
-  const hashtagMatches = profileDesc.toLowerCase().match(/#(\w+)/g) || [];
-  const profileTags = hashtagMatches.map((tag) => tag.replace("#", ""));
-
-  if (profileTags.length === 0) return 0;
+  const allTopicKeywords = selectedTopics.flatMap((t) =>
+    t.keywords.map((k) => k.toLowerCase()),
+  );
 
   const communityKeywords = (community.keywords || []).map((k) =>
     k.toLowerCase(),
@@ -55,10 +54,14 @@ function calculateMatchScore(
 
   let score = 0;
 
-  for (const tag of profileTags) {
-    for (const keyword of communityKeywords) {
-      // Exact match or one contains the other (for compound tags like "fullstack" matching "stack")
-      if (tag === keyword || keyword.includes(tag) || tag.includes(keyword)) {
+  for (const topicKeyword of allTopicKeywords) {
+    for (const communityKeyword of communityKeywords) {
+      // Exact match or one contains the other
+      if (
+        topicKeyword === communityKeyword ||
+        communityKeyword.includes(topicKeyword) ||
+        topicKeyword.includes(communityKeyword)
+      ) {
         score += 2;
       }
     }
@@ -67,9 +70,47 @@ function calculateMatchScore(
   return score;
 }
 
+// Derive primary topic from the 12 predefined TOPICS by matching community keywords
+function derivePrimaryTopic(
+  community: Community,
+  allTopics: Topic[],
+): string | undefined {
+  const communityKeywords = (community.keywords || []).map((k) =>
+    k.toLowerCase(),
+  );
+
+  if (communityKeywords.length === 0) return undefined;
+
+  // Find the best matching topic from the 12 predefined topics
+  let bestMatch: { topic: Topic; score: number } | null = null;
+
+  for (const topic of allTopics) {
+    const topicKeywordsLower = topic.keywords.map((k) => k.toLowerCase());
+    let score = 0;
+
+    for (const communityKeyword of communityKeywords) {
+      for (const topicKeyword of topicKeywordsLower) {
+        if (
+          communityKeyword === topicKeyword ||
+          communityKeyword.includes(topicKeyword) ||
+          topicKeyword.includes(communityKeyword)
+        ) {
+          score++;
+        }
+      }
+    }
+
+    if (score > 0 && (!bestMatch || score > bestMatch.score)) {
+      bestMatch = { topic, score };
+    }
+  }
+
+  return bestMatch?.topic.name;
+}
+
 export function CommunitiesStep({
   onNext,
-  profileDescription = "",
+  selectedTopics = [],
   onSelectionChange,
 }: CommunitiesStepProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -80,9 +121,9 @@ export function CommunitiesStep({
   const supabase = createClient();
 
   useEffect(() => {
-    loadData(profileDescription);
+    loadData(selectedTopics);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileDescription]);
+  }, [selectedTopics]);
 
   // Notify parent of selection changes
   useEffect(() => {
@@ -95,9 +136,29 @@ export function CommunitiesStep({
     }
   }, [selectedIds.size]);
 
-  const loadData = async (profileDesc: string) => {
+  const loadData = async (topics: Topic[]) => {
     setIsLoading(true);
     try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      // Load saved topics from database if no topics passed in
+      let topicsToUse = topics;
+      if (topicsToUse.length === 0 && user) {
+        const { data: userTopics } = await supabase
+          .from("user_topics")
+          .select("topic_id")
+          .eq("user_id", user.id);
+
+        if (userTopics && userTopics.length > 0) {
+          const savedTopicIds = new Set(userTopics.map((t) => t.topic_id));
+          // Import TOPICS from topics-step to match saved topics
+          const { TOPICS } = await import("./topics-step");
+          topicsToUse = TOPICS.filter((t) => savedTopicIds.has(t.id));
+        }
+      }
+
       // Fetch all communities from DB with their keywords
       const { data: communities } = await supabase
         .from("twitter_communities")
@@ -124,7 +185,8 @@ export function CommunitiesStep({
           const communityWithKeywords = { ...c, keywords } as Community;
           return {
             ...communityWithKeywords,
-            matchScore: calculateMatchScore(communityWithKeywords, profileDesc),
+            matchScore: calculateMatchScore(communityWithKeywords, topicsToUse),
+            primary_topic: derivePrimaryTopic(communityWithKeywords, TOPICS),
           };
         })
         .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
@@ -132,9 +194,6 @@ export function CommunitiesStep({
       setAllCommunities(validCommunities);
 
       // Load user's existing selections
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
       if (!user) return;
 
       const { data: userCommunities } = await supabase
@@ -158,46 +217,52 @@ export function CommunitiesStep({
     }
   };
 
-  const toggleCommunity = async (community: Community) => {
+  const toggleCommunity = (community: Community) => {
     if (!community.id) return;
 
+    // Clone the current state properly
+    const previousSelected = new Set(selectedIds);
     const newSelected = new Set(selectedIds);
     const isSelected = newSelected.has(community.twitter_community_id);
 
-    // Optimistic update
+    // Optimistic update - immediately update UI
     if (isSelected) {
       newSelected.delete(community.twitter_community_id);
     } else {
       newSelected.add(community.twitter_community_id);
     }
+
+    // Update UI immediately - just the selection, no loading state
     setSelectedIds(newSelected);
 
-    // Persist to database
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+    // Persist to database asynchronously
+    (async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (!user) throw new Error("Not authenticated");
 
-      if (isSelected) {
-        const { error } = await supabase
-          .from("user_communities")
-          .delete()
-          .eq("user_id", user.id)
-          .eq("community_id", community.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("user_communities").insert({
-          user_id: user.id,
-          community_id: community.id,
-        });
-        if (error) throw error;
+        if (isSelected) {
+          const { error } = await supabase
+            .from("user_communities")
+            .delete()
+            .eq("user_id", user.id)
+            .eq("community_id", community.id!);
+          if (error) throw error;
+        } else {
+          const { error } = await supabase.from("user_communities").insert({
+            user_id: user.id,
+            community_id: community.id!,
+          });
+          if (error) throw error;
+        }
+      } catch {
+        // Revert to previous state on failure
+        setSelectedIds(previousSelected);
+        toast.error("Failed to update selection");
       }
-    } catch {
-      // Revert on failure
-      setSelectedIds(selectedIds);
-      toast.error("Failed to update selection");
-    }
+    })();
   };
 
   // Save selections and advance - exposed via window for parent to call
@@ -297,23 +362,26 @@ export function CommunitiesStep({
               <Users className="h-8 w-8 text-muted-foreground/50" />
             </div>
           )}
-          {/* Best match badge */}
-          {isBestMatch && (
-            <span className="absolute top-2 left-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-medium rounded-full">
-              ✨ Recommended
-            </span>
-          )}
-          {/* Category chip or Selected checkmark */}
-          {isSelected ? (
+          {/* Chips container - top left, stacked vertically */}
+          <div className="absolute top-2 left-2 flex flex-col gap-1">
+            {/* Recommended badge */}
+            {isBestMatch && (
+              <span className="px-2 py-0.5 bg-primary text-primary-foreground text-xs font-medium rounded-full">
+                ✨ Recommended
+              </span>
+            )}
+            {/* Category chip */}
+            {community.primary_topic && (
+              <span className="px-2 py-0.5 bg-black/60 text-white text-xs font-medium rounded-full w-fit">
+                {community.primary_topic}
+              </span>
+            )}
+          </div>
+          {/* Selected checkmark */}
+          {isSelected && (
             <div className="absolute top-2 right-2 h-6 w-6 bg-primary rounded-full flex items-center justify-center">
               <Check className="h-4 w-4 text-primary-foreground" />
             </div>
-          ) : (
-            community.primary_topic && (
-              <span className="absolute top-2 right-2 px-2 py-0.5 bg-black/60 text-white text-xs font-medium rounded">
-                {community.primary_topic}
-              </span>
-            )
           )}
         </div>
 

@@ -103,6 +103,7 @@ interface Category {
   description: string | null;
   color: string | null;
   default_tone_of_voice: string | null;
+  author_username: string | null;
   category_keywords: CategoryKeyword[];
   category_followers: { id: string; twitter_username: string }[];
 }
@@ -1699,9 +1700,9 @@ export function CategoriesPageClient({
                 </p>
               </div>
               <Button size="lg" asChild>
-                <a href="/content-sources">
+                <a href="/content-sources/topics">
                   <CalendarPlus className="h-4 w-4 mr-2" />
-                  Go to Content Sources
+                  Go to Topics
                 </a>
               </Button>
             </div>

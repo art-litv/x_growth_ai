@@ -26,6 +26,12 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
   GripVertical,
   Plus,
   Trash2,
@@ -34,6 +40,7 @@ import {
   UserCircle,
   Hash,
   FolderOpen,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -45,9 +52,15 @@ interface SourcePriority {
   priority: number;
   is_enabled: boolean;
   selected_topic_ids: string[] | null;
+  selected_author_group_ids: string[] | null;
 }
 
 interface Topic {
+  id: string;
+  name: string;
+}
+
+interface AuthorGroup {
   id: string;
   name: string;
 }
@@ -91,6 +104,7 @@ export function ContentSourcePriorityDialog({
 }: ContentSourcePriorityDialogProps) {
   const [sources, setSources] = useState<SourcePriority[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [authorGroups, setAuthorGroups] = useState<AuthorGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -105,9 +119,10 @@ export function ContentSourcePriorityDialog({
   const loadPriorities = async () => {
     setIsLoading(true);
     try {
-      const [prioritiesRes, topicsRes] = await Promise.all([
+      const [prioritiesRes, topicsRes, groupsRes] = await Promise.all([
         fetch("/api/content-sources/priorities"),
         fetch("/api/content-sources/topics"),
+        fetch("/api/content-sources/author-groups"),
       ]);
 
       if (prioritiesRes.ok) {
@@ -118,6 +133,7 @@ export function ContentSourcePriorityDialog({
             priority: p.priority,
             is_enabled: p.is_enabled,
             selected_topic_ids: p.selected_topic_ids,
+            selected_author_group_ids: p.selected_author_group_ids,
           })),
         );
       }
@@ -125,6 +141,11 @@ export function ContentSourcePriorityDialog({
       if (topicsRes.ok) {
         const data = await topicsRes.json();
         setTopics(data.topics || []);
+      }
+
+      if (groupsRes.ok) {
+        const data = await groupsRes.json();
+        setAuthorGroups(data.groups || []);
       }
     } catch (error) {
       console.error("Error loading priorities:", error);
@@ -143,6 +164,7 @@ export function ContentSourcePriorityDialog({
         priority: newPriority,
         is_enabled: true,
         selected_topic_ids: type === "topics" ? [] : null,
+        selected_author_group_ids: type === "authors" ? [] : null,
       },
     ]);
   };
@@ -169,6 +191,14 @@ export function ContentSourcePriorityDialog({
     setSources(
       sources.map((s, i) =>
         i === index ? { ...s, selected_topic_ids: topicIds } : s,
+      ),
+    );
+  };
+
+  const updateAuthorGroupSelection = (index: number, groupIds: string[]) => {
+    setSources(
+      sources.map((s, i) =>
+        i === index ? { ...s, selected_author_group_ids: groupIds } : s,
       ),
     );
   };
@@ -338,6 +368,112 @@ export function ContentSourcePriorityDialog({
                             </Select>
                           </div>
                         )}
+
+                        {source.source_type === "authors" &&
+                          authorGroups.length > 0 && (
+                            <div className="mt-2">
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <Button
+                                    variant="outline"
+                                    className="h-8 text-xs w-full justify-between"
+                                  >
+                                    {(() => {
+                                      const selectedCount =
+                                        source.selected_author_group_ids
+                                          ?.length || 0;
+                                      const totalGroups = authorGroups.length;
+                                      if (
+                                        selectedCount === 0 ||
+                                        selectedCount === totalGroups
+                                      ) {
+                                        return "All groups";
+                                      } else if (selectedCount === 1) {
+                                        const group = authorGroups.find(
+                                          (g) =>
+                                            g.id ===
+                                            source
+                                              .selected_author_group_ids?.[0],
+                                        );
+                                        return group?.name || "1 group";
+                                      } else {
+                                        return `${selectedCount} groups selected`;
+                                      }
+                                    })()}
+                                    <ChevronDown className="h-3 w-3 ml-2" />
+                                  </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[200px] p-0">
+                                  <div className="p-2 space-y-1">
+                                    <div
+                                      className="flex items-center space-x-2 p-2 rounded hover:bg-muted cursor-pointer"
+                                      onClick={() => {
+                                        const allSelected =
+                                          source.selected_author_group_ids
+                                            ?.length === authorGroups.length;
+                                        if (allSelected) {
+                                          updateAuthorGroupSelection(index, []);
+                                        } else {
+                                          updateAuthorGroupSelection(
+                                            index,
+                                            authorGroups.map((g) => g.id),
+                                          );
+                                        }
+                                      }}
+                                    >
+                                      <Checkbox
+                                        checked={
+                                          source.selected_author_group_ids
+                                            ?.length === authorGroups.length
+                                        }
+                                      />
+                                      <span className="text-sm">
+                                        All groups
+                                      </span>
+                                    </div>
+                                    {authorGroups.map((group) => (
+                                      <div
+                                        key={group.id}
+                                        className="flex items-center space-x-2 p-2 rounded hover:bg-muted cursor-pointer"
+                                        onClick={() => {
+                                          const currentSelected =
+                                            source.selected_author_group_ids ||
+                                            [];
+                                          const isSelected =
+                                            currentSelected.includes(group.id);
+                                          let newSelection: string[];
+                                          if (isSelected) {
+                                            newSelection =
+                                              currentSelected.filter(
+                                                (id) => id !== group.id,
+                                              );
+                                          } else {
+                                            newSelection = [
+                                              ...currentSelected,
+                                              group.id,
+                                            ];
+                                          }
+                                          updateAuthorGroupSelection(
+                                            index,
+                                            newSelection,
+                                          );
+                                        }}
+                                      >
+                                        <Checkbox
+                                          checked={source.selected_author_group_ids?.includes(
+                                            group.id,
+                                          )}
+                                        />
+                                        <span className="text-sm">
+                                          {group.name}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
+                            </div>
+                          )}
                       </div>
 
                       <Switch

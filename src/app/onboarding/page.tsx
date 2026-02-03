@@ -8,15 +8,22 @@ import { TwitterSetupStep } from "@/components/onboarding/twitter-setup-step";
 import { KeywordsStep } from "@/components/onboarding/keywords-step";
 import { PreferencesStep } from "@/components/onboarding/preferences-step";
 import { CommunitiesStep } from "@/components/onboarding/communities-step";
+import { TopicsStep, Topic } from "@/components/onboarding/topics-step";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, Loader2 } from "lucide-react";
+import { ThemeLogo } from "@/components/ui/theme-logo";
 
 const STEPS = [
   {
     id: "twitter-setup",
     title: "Connect Twitter",
     description: "Link your Twitter account",
+  },
+  {
+    id: "topics",
+    title: "Topics",
+    description: "Select your areas of interest",
   },
   {
     id: "communities",
@@ -41,7 +48,8 @@ const PROFILE_STORAGE_KEY = "onboarding_profile";
 export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [profileDescription, setProfileDescription] = useState("");
+  const [selectedTopics, setSelectedTopics] = useState<Topic[]>([]);
+  const [topicsSelected, setTopicsSelected] = useState(0);
   const [isHydrated, setIsHydrated] = useState(false);
   const [canProceed, setCanProceed] = useState(false);
   const [communitiesSelected, setCommunitiesSelected] = useState(0);
@@ -57,7 +65,8 @@ export default function OnboardingPage() {
     }
     const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
     if (savedProfile) {
-      setProfileDescription(savedProfile);
+      // Profile saved for reference, not used in current flow
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
     }
     setIsHydrated(true);
   }, []);
@@ -88,7 +97,7 @@ export default function OnboardingPage() {
             .eq("id", user.id)
             .single();
           if (data?.twitter_description) {
-            setProfileDescription(data.twitter_description);
+            // Profile loaded for reference, not used in current flow
             localStorage.setItem(PROFILE_STORAGE_KEY, data.twitter_description);
           }
         }
@@ -102,15 +111,18 @@ export default function OnboardingPage() {
     }
   }, [searchParams, router, supabase]);
 
+  const handleTopicsComplete = (topics: Topic[]) => {
+    setSelectedTopics(topics);
+    handleNext();
+  };
+
   const handleNext = () => {
     if (currentStep < STEPS.length - 1) {
       setCurrentStep(currentStep + 1);
     }
   };
 
-  const handleTwitterSetupComplete = (description: string) => {
-    setProfileDescription(description);
-    localStorage.setItem(PROFILE_STORAGE_KEY, description);
+  const handleTwitterSetupComplete = () => {
     handleNext();
   };
 
@@ -158,11 +170,18 @@ export default function OnboardingPage() {
             onReady={(ready) => setCanProceed(ready)}
           />
         );
+      case "topics":
+        return (
+          <TopicsStep
+            onNext={handleTopicsComplete}
+            onSelectionChange={setTopicsSelected}
+          />
+        );
       case "communities":
         return (
           <CommunitiesStep
             onNext={handleNext}
-            profileDescription={profileDescription}
+            selectedTopics={selectedTopics}
             onSelectionChange={setCommunitiesSelected}
           />
         );
@@ -182,6 +201,9 @@ export default function OnboardingPage() {
       {/* Main content area */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 pb-32">
         <div className="w-full max-w-3xl">
+          <div className="mb-6">
+            <ThemeLogo width={160} height={40} />
+          </div>
           <div className="mb-8">
             <h1 className="text-3xl font-bold">{STEPS[currentStep].title}</h1>
             <p className="text-muted-foreground mt-2">
@@ -223,6 +245,7 @@ export default function OnboardingPage() {
               onClick={async () => {
                 const win = window as unknown as {
                   twitterProfileData?: { description: string };
+                  topicsSave?: () => Promise<void>;
                   communitiesSave?: () => Promise<void>;
                   keywordsSave?: () => Promise<void>;
                   preferencesSave?: () => Promise<void>;
@@ -231,10 +254,11 @@ export default function OnboardingPage() {
                 switch (STEPS[currentStep].id) {
                   case "twitter-setup":
                     if (win.twitterProfileData) {
-                      handleTwitterSetupComplete(
-                        win.twitterProfileData.description,
-                      );
+                      handleTwitterSetupComplete();
                     }
+                    break;
+                  case "topics":
+                    if (win.topicsSave) await win.topicsSave();
                     break;
                   case "communities":
                     if (win.communitiesSave) await win.communitiesSave();
@@ -251,8 +275,10 @@ export default function OnboardingPage() {
                 currentStep === 0
                   ? !canProceed
                   : currentStep === 1
-                    ? communitiesSelected === 0
-                    : isLoading
+                    ? topicsSelected === 0
+                    : currentStep === 2
+                      ? communitiesSelected === 0
+                      : isLoading
               }
               size="lg"
             >
