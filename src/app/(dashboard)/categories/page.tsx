@@ -28,7 +28,10 @@ export default async function CategoriesPage() {
     .from("user_settings")
     .select("daily_posts_goal, default_tone_of_voice")
     .eq("user_id", user.id)
-    .single();
+    .single<{
+      daily_posts_goal: number | null;
+      default_tone_of_voice: string | null;
+    }>();
 
   // Get user scheduling preferences and character limit
   const { data: userData } = await supabase
@@ -37,7 +40,11 @@ export default async function CategoriesPage() {
       "scheduling_start_time, scheduling_time_gap, twitter_character_limit",
     )
     .eq("id", user.id)
-    .single();
+    .single<{
+      scheduling_start_time: string | null;
+      scheduling_time_gap: number | null;
+      twitter_character_limit: number | null;
+    }>();
 
   // Get scheduled posts with their categories
   // Note: scheduled_date and category_id columns need migration to be added

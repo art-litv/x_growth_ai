@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import {
@@ -20,6 +19,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ThemeLogo } from "@/components/ui/theme-logo";
 
 type NavChild = {
   name: string;
@@ -255,13 +255,7 @@ export function Sidebar() {
       >
         <div className="px-3 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <Image
-              src="/logo_full.svg"
-              alt="Commeta"
-              width={48}
-              height={48}
-              priority
-            />
+            <ThemeLogo width={48} height={48} />
           </div>
           <Button variant="ghost" size="icon" onClick={closeMobile}>
             <X className="h-5 w-5" />
@@ -293,13 +287,7 @@ export function Sidebar() {
       <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
         <div className="px-3 py-4 flex items-center justify-between gap-3">
           <div className="ml-4 pb-3">
-            <Image
-              src="/logo_full.svg"
-              alt="Commeta"
-              width={120}
-              height={120}
-              priority
-            />
+            <ThemeLogo width={120} height={120} />
           </div>
           <StreakStatus />
         </div>
