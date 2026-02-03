@@ -107,7 +107,6 @@ export default async function DashboardPage() {
     }
   }
 
-  // Calculate net changes for follower growth chart
   const calculateNetChange = (data: { followers: number }[]) => {
     if (data.length < 2) return 0;
     return data[data.length - 1].followers - data[0].followers;

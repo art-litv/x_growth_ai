@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Loader2, Bell, BellOff, Clock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 interface NotificationSettingsDialogProps {
@@ -36,25 +37,25 @@ interface FrequencyOption {
 const FREQUENCY_OPTIONS: FrequencyOption[] = [
   {
     value: "default",
-    label: "Every scan",
-    description: "Get notified immediately after each hourly scan",
+    label: "Hourly",
+    description: "Get notified every hour with new posts",
     icon: <Bell className="h-4 w-4" />,
   },
   {
     value: "occasionally",
-    label: "Occasionally",
+    label: "Bi-hourly",
     description: "Get notified every 2 hours with accumulated posts",
     icon: <Clock className="h-4 w-4" />,
   },
   {
     value: "rare",
-    label: "Rare",
+    label: "Twice a day",
     description: "Get notified every 4 hours with accumulated posts",
     icon: <Clock className="h-4 w-4" />,
   },
   {
     value: "daily",
-    label: "Daily",
+    label: "Once a day",
     description: "Get one daily digest with all new posts",
     icon: <Clock className="h-4 w-4" />,
   },
@@ -148,9 +149,17 @@ export function NotificationSettingsDialog({
               {FREQUENCY_OPTIONS.map((option) => (
                 <div
                   key={option.value}
-                  className="flex items-start space-x-3 rounded-lg border p-3 cursor-pointer hover:bg-accent/50 transition-colors"
+                  className="relative flex items-start space-x-3 rounded-lg border p-3 cursor-pointer hover:bg-accent/50 transition-colors"
                   onClick={() => setFrequency(option.value)}
                 >
+                  {option.value === "default" && (
+                    <Badge
+                      variant="secondary"
+                      className="absolute -top-2 -right-2 text-xs"
+                    >
+                      Recommended
+                    </Badge>
+                  )}
                   <RadioGroupItem
                     value={option.value}
                     id={option.value}

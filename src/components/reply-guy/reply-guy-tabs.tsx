@@ -4,18 +4,20 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { MessageSquare, Send, Settings2, Bell } from "lucide-react";
+import { MessageSquare, Send, Settings2, Bell, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/components/ui/page-title";
 import { useReplyGuy } from "./reply-guy-context";
 import { ContentSourcePriorityDialog } from "./content-source-priority-dialog";
 import { NotificationSettingsDialog } from "./notification-settings-dialog";
+import { BlacklistSettingsDialog } from "./blacklist-settings-dialog";
 
 export function ReplyGuyTabs() {
   const pathname = usePathname();
   const { queueCount, unansweredCount } = useReplyGuy();
   const [priorityDialogOpen, setPriorityDialogOpen] = useState(false);
   const [notificationDialogOpen, setNotificationDialogOpen] = useState(false);
+  const [blacklistDialogOpen, setBlacklistDialogOpen] = useState(false);
 
   const tabs = [
     {
@@ -66,6 +68,15 @@ export function ReplyGuyTabs() {
             <Settings2 className="h-4 w-4" />
             Sources
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            onClick={() => setBlacklistDialogOpen(true)}
+          >
+            <Ban className="h-4 w-4" />
+            Blacklist
+          </Button>
         </div>
       </div>
       <div className="flex border-b">
@@ -103,6 +114,11 @@ export function ReplyGuyTabs() {
       <NotificationSettingsDialog
         open={notificationDialogOpen}
         onOpenChange={setNotificationDialogOpen}
+      />
+
+      <BlacklistSettingsDialog
+        open={blacklistDialogOpen}
+        onOpenChange={setBlacklistDialogOpen}
       />
     </div>
   );

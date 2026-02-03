@@ -3,7 +3,13 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { TrendingUp, TrendingDown } from "lucide-react";
-import { Area, AreaChart, ResponsiveContainer } from "recharts";
+import { Line, LineChart, ResponsiveContainer } from "recharts";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface StatsCardV2Props {
   title: string;
@@ -33,24 +39,33 @@ export function StatsCardV2({
       <CardContent>
         <div className="flex items-start justify-between">
           <p className="text-sm text-muted-foreground">{title}</p>
-          <div
-            className={cn(
-              "flex items-center gap-0.5 text-xs font-medium px-1.5 py-0.5 rounded",
-              isPositive
-                ? "bg-green-500/10 text-green-500"
-                : "bg-red-500/10 text-red-500",
-            )}
-          >
-            {isPositive ? (
-              <TrendingUp className="h-3 w-3" />
-            ) : (
-              <TrendingDown className="h-3 w-3" />
-            )}
-            <span>
-              {isPositive ? "+" : ""}
-              {changePercent}%
-            </span>
-          </div>
+          <TooltipProvider>
+            <Tooltip delayDuration={100}>
+              <TooltipTrigger asChild>
+                <div
+                  className={cn(
+                    "flex items-center gap-0.5 text-xs font-medium px-1.5 py-0.5 rounded cursor-help",
+                    isPositive
+                      ? "bg-green-500/10 text-green-500"
+                      : "bg-red-500/10 text-red-500",
+                  )}
+                >
+                  {isPositive ? (
+                    <TrendingUp className="h-3 w-3" />
+                  ) : (
+                    <TrendingDown className="h-3 w-3" />
+                  )}
+                  <span>
+                    {isPositive ? "+" : ""}
+                    {changePercent}%
+                  </span>
+                </div>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                <p className="text-xs">Change compared to the week before</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
         <div className="flex items-end justify-between mt-2">
           <span className="text-2xl font-bold">
@@ -60,35 +75,15 @@ export function StatsCardV2({
           {hasChartData && (
             <div className="h-10 w-16">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData}>
-                  <defs>
-                    <linearGradient
-                      id={`gradient-${title}`}
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="0%"
-                        stopColor={isPositive ? "#22c55e" : "#ef4444"}
-                        stopOpacity={0.3}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor={isPositive ? "#22c55e" : "#ef4444"}
-                        stopOpacity={0}
-                      />
-                    </linearGradient>
-                  </defs>
-                  <Area
+                <LineChart data={chartData}>
+                  <Line
                     type="monotone"
                     dataKey="value"
                     stroke={isPositive ? "#22c55e" : "#ef4444"}
                     strokeWidth={1.5}
-                    fill={`url(#gradient-${title})`}
+                    dot={false}
                   />
-                </AreaChart>
+                </LineChart>
               </ResponsiveContainer>
             </div>
           )}

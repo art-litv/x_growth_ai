@@ -14,6 +14,7 @@ import {
   X,
   ChevronDown,
   BookSearch,
+  FlaskConical,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,7 @@ const navigation: NavItem[] = [
     href: "/content-sources/communities",
     icon: BookSearch,
   },
+  { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -170,7 +172,10 @@ export function Sidebar() {
       pathname === item.href ||
       (item.href?.includes("/content-sources") &&
         pathname.startsWith("/content-sources")) ||
-      (item.href?.includes("/reply-guy") && pathname.startsWith("/reply-guy"));
+      (item.href?.includes("/reply-guy") &&
+        pathname.startsWith("/reply-guy")) ||
+      (item.href?.includes("/post-analyzer") &&
+        pathname.startsWith("/post-analyzer"));
     return (
       <Link
         key={item.name}
@@ -213,7 +218,10 @@ export function Sidebar() {
       pathname === item.href ||
       (item.href?.includes("/content-sources") &&
         pathname.startsWith("/content-sources")) ||
-      (item.href?.includes("/reply-guy") && pathname.startsWith("/reply-guy"));
+      (item.href?.includes("/reply-guy") &&
+        pathname.startsWith("/reply-guy")) ||
+      (item.href?.includes("/post-analyzer") &&
+        pathname.startsWith("/post-analyzer"));
     return (
       <Link
         key={item.name}

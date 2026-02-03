@@ -1,11 +1,11 @@
-import Image from "next/image";
+import { Loader2Icon } from "lucide-react";
 
 export default function Loading() {
   return (
     <div className="flex items-center justify-center min-h-[calc(80vh-4rem)]">
       <div className="flex flex-col items-center gap-4">
-        <div className="animate-fade-in-down">
-          <Image src="/logo.svg" alt="Loading" width={270} height={270} />
+        <div className="animate-spin">
+          <Loader2Icon className="text-primary w-28 h-28" />
         </div>
       </div>
     </div>

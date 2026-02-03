@@ -109,6 +109,10 @@ export function ContentSourcePriorityDialog({
   const [isSaving, setIsSaving] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [notificationFrequency, setNotificationFrequency] = useState<
+    string | null
+  >(null);
+  const [isNotificationUpdated, setIsNotificationUpdated] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -119,11 +123,13 @@ export function ContentSourcePriorityDialog({
   const loadPriorities = async () => {
     setIsLoading(true);
     try {
-      const [prioritiesRes, topicsRes, groupsRes] = await Promise.all([
-        fetch("/api/content-sources/priorities"),
-        fetch("/api/content-sources/topics"),
-        fetch("/api/content-sources/author-groups"),
-      ]);
+      const [prioritiesRes, topicsRes, groupsRes, settingsRes] =
+        await Promise.all([
+          fetch("/api/content-sources/priorities"),
+          fetch("/api/content-sources/topics"),
+          fetch("/api/content-sources/author-groups"),
+          fetch("/api/user/notification-settings"),
+        ]);
 
       if (prioritiesRes.ok) {
         const data = await prioritiesRes.json();
@@ -146,6 +152,11 @@ export function ContentSourcePriorityDialog({
       if (groupsRes.ok) {
         const data = await groupsRes.json();
         setAuthorGroups(data.groups || []);
+      }
+
+      if (settingsRes.ok) {
+        const data = await settingsRes.json();
+        setNotificationFrequency(data.notification_frequency || null);
       }
     } catch (error) {
       console.error("Error loading priorities:", error);
@@ -526,6 +537,52 @@ export function ContentSourcePriorityDialog({
                 </DropdownMenu>
               </div>
             )}
+
+            {/* Authors priority recommendation */}
+            {sources[0]?.source_type === "authors" &&
+              notificationFrequency !== "default" && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/20 p-3 space-y-2">
+                  <p className="text-sm text-amber-800 dark:text-amber-200">
+                    Since you&apos;ve set Authors as your first priority, we
+                    recommend setting notifications to <strong>Hourly</strong>{" "}
+                    so you can react to new posts right away. Authors typically
+                    post less frequently than communities, so you won&apos;t be
+                    overwhelmed.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-xs border-amber-200 hover:bg-white dark:border-amber-800 dark:hover:bg-amber-900/30"
+                    disabled={isNotificationUpdated}
+                    onClick={async () => {
+                      try {
+                        const res = await fetch(
+                          "/api/user/notification-settings",
+                          {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              notification_frequency: "default",
+                            }),
+                          },
+                        );
+                        if (res.ok) {
+                          setIsNotificationUpdated(true);
+                          toast.success("Notifications set to Hourly");
+                        } else {
+                          toast.error("Failed to update notification settings");
+                        }
+                      } catch {
+                        toast.error("Failed to update notification settings");
+                      }
+                    }}
+                  >
+                    {isNotificationUpdated
+                      ? "Notifications set to hourly"
+                      : "Set notifications to Hourly"}
+                  </Button>
+                </div>
+              )}
           </div>
         )}
 

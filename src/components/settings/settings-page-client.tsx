@@ -105,8 +105,11 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isReconnecting, setIsReconnecting] = useState(false);
 
-  const router = useRouter();
+  // Notification email state
+  const [notificationEmail, setNotificationEmail] = useState(user.email || "");
+  const [isSavingEmail, setIsSavingEmail] = useState(false);
   const supabase = createClient();
+  const router = useRouter();
 
   const saveGeneralSettings = async () => {
     // Check if warning is shown and not confirmed
@@ -219,6 +222,26 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
     }
   };
 
+  const saveNotificationEmail = async () => {
+    setIsSavingEmail(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        email: notificationEmail,
+      });
+
+      if (error) throw error;
+
+      toast.success(
+        "Notification email updated. Please check your inbox to confirm.",
+      );
+    } catch (error) {
+      console.error("Failed to update email:", error);
+      toast.error("Failed to update notification email");
+    } finally {
+      setIsSavingEmail(false);
+    }
+  };
+
   const deleteAccount = async () => {
     if (
       !user.twitter_username ||
@@ -310,6 +333,41 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                   Reconnect
                 </Button>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Notification Email</CardTitle>
+              <CardDescription>
+                Email address for receiving notifications
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="notification-email">Email Address</Label>
+                <Input
+                  id="notification-email"
+                  type="email"
+                  value={notificationEmail}
+                  onChange={(e) => setNotificationEmail(e.target.value)}
+                  placeholder="your@email.com"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Used for post notifications and important updates.
+                </p>
+              </div>
+              <Button
+                onClick={saveNotificationEmail}
+                disabled={isSavingEmail || notificationEmail === user.email}
+              >
+                {isSavingEmail ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                ) : (
+                  <Save className="h-4 w-4 mr-2" />
+                )}
+                Update Email
+              </Button>
             </CardContent>
           </Card>
 

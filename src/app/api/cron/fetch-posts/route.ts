@@ -3,6 +3,21 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { resend } from "@/lib/resend";
 import { NewPostsAvailableEmail } from "@/lib/email/new-posts-available";
 import { render } from "@react-email/components";
+import LanguageDetect from "languagedetect";
+
+const langDetector = new LanguageDetect();
+langDetector.setLanguageType("iso2");
+
+// Default blacklist settings
+const DEFAULT_ALLOWED_LANGUAGES = ["english"];
+const DEFAULT_BAN_WORDS = [
+  "hiring",
+  "crypto",
+  "job post",
+  "giveaway",
+  "airdrop",
+  "web3",
+];
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
@@ -65,7 +80,7 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words",
       );
 
     if (usersError) throw usersError;
@@ -143,6 +158,26 @@ interface SourcePriority {
   selected_author_group_ids: string[] | null;
 }
 
+// Helper to detect language of text
+function detectLanguage(text: string): string | null {
+  try {
+    const results = langDetector.detect(text, 1);
+    if (results && results.length > 0) {
+      // languagedetect returns language names in lowercase
+      return results[0][0].toLowerCase();
+    }
+  } catch {
+    // Ignore detection errors
+  }
+  return null;
+}
+
+// Helper to check if text contains any banned words
+function containsBanWord(text: string, banWords: string[]): boolean {
+  const lowerText = text.toLowerCase();
+  return banWords.some((word) => lowerText.includes(word.toLowerCase()));
+}
+
 async function fetchPostsForUser(
   supabase: SupabaseClient,
   user: {
@@ -152,9 +187,15 @@ async function fetchPostsForUser(
     notification_frequency: string | null;
     last_notification_sent_at: string | null;
     pending_notification_count: number | null;
+    allowed_languages: string[] | null;
+    ban_words: string[] | null;
   },
   apiKey: string,
 ) {
+  // Get blacklist settings with defaults
+  const allowedLanguages = user.allowed_languages || DEFAULT_ALLOWED_LANGUAGES;
+  const banWords = user.ban_words || DEFAULT_BAN_WORDS;
+
   // Get user's content source priorities
   const { data: priorities } = await supabase
     .from("content_source_priorities")
@@ -222,7 +263,7 @@ async function fetchPostsForUser(
   };
 
   // Minimum follower count for community posts
-  const MIN_FOLLOWERS_COMMUNITY = 5000;
+  const MIN_FOLLOWERS_COMMUNITY = 1000;
 
   // Helper to process tweets and add to postsToAdd
   const processTweets = (
@@ -248,6 +289,14 @@ async function fetchPostsForUser(
       if (minFollowers > 0 && followerCount < minFollowers) continue;
 
       const tweetContent = tweet.text || tweet.full_text || "";
+
+      // Apply blacklist filtering: check for banned words
+      if (containsBanWord(tweetContent, banWords)) continue;
+
+      // Apply blacklist filtering: check language
+      const detectedLang = detectLanguage(tweetContent);
+      if (detectedLang && !allowedLanguages.includes(detectedLang)) continue;
+
       const matchedKeyword = searchKeywords
         ? findMatchingKeywords(tweetContent, searchKeywords)
         : sourceKeyword;
