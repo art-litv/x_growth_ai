@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AutopostingToggle } from "@/components/layout/autoposting-toggle";
 
 type NavChild = {
   name: string;
@@ -340,19 +341,22 @@ export function Sidebar() {
             </Link>
           )}
         </nav>
-        <div className="absolute bottom-0 left-0 right-0 p-3 border-t space-y-1 bg-card">
-          <div className="flex items-center justify-between px-3 py-2">
-            <span className="text-sm text-muted-foreground">Theme</span>
-            <ThemeToggle />
+        <div className="absolute bottom-0 left-0 right-0 p-3 bg-card">
+          <AutopostingToggle />
+          <div className="border-t pt-1 mt-1 space-y-1">
+            <div className="flex items-center justify-between px-3 py-2">
+              <span className="text-sm text-muted-foreground">Theme</span>
+              <ThemeToggle />
+            </div>
+            <Button
+              variant="ghost"
+              className="w-full justify-start gap-3"
+              onClick={handleLogout}
+            >
+              <LogOut className="h-5 w-5" />
+              Logout
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            className="w-full justify-start gap-3"
-            onClick={handleLogout}
-          >
-            <LogOut className="h-5 w-5" />
-            Logout
-          </Button>
         </div>
       </div>
 
@@ -399,19 +403,22 @@ export function Sidebar() {
             </Link>
           </div>
         )}
-        <div className="p-3 border-t space-y-1">
-          <div className="flex items-center justify-between px-3 py-2">
-            <span className="text-sm text-muted-foreground">Theme</span>
-            <ThemeToggle />
+        <div className="p-3">
+          <AutopostingToggle />
+          <div className="border-t pt-1 mt-1 space-y-1">
+            <div className="flex items-center justify-between px-3 py-2">
+              <span className="text-sm text-muted-foreground">Theme</span>
+              <ThemeToggle />
+            </div>
+            <Button
+              variant="ghost"
+              className="w-full justify-start gap-3"
+              onClick={handleLogout}
+            >
+              <LogOut className="h-5 w-5" />
+              Logout
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            className="w-full justify-start gap-3"
-            onClick={handleLogout}
-          >
-            <LogOut className="h-5 w-5" />
-            Logout
-          </Button>
         </div>
       </div>
     </>
