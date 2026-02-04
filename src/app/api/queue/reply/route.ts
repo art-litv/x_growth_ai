@@ -31,8 +31,14 @@ export async function POST(request: Request) {
     const twitterClient = new TwitterClient(accessToken);
     const result = await twitterClient.replyToTweet(twitterPostId, reply);
 
-    // Update queue status
+    // Update queue status and store user's reply tweet ID
     await markPostAsReacted(supabase, postId, "liked");
+
+    // Store user's reply tweet ID for tracking replies to our replies
+    await supabase
+      .from("post_queue")
+      .update({ user_reply_tweet_id: result.id })
+      .eq("id", postId);
 
     // Record activity
     await recordActivity(supabase, user.id, "comment", twitterPostId);

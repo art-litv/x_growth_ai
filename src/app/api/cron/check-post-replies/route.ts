@@ -43,12 +43,21 @@ export async function GET() {
       if (!user.email || !user.twitter_username) continue;
 
       try {
+        // Check replies to user's own published posts
         const newRepliesCount = await checkRepliesForUser(
           supabase,
           user,
           apiKey,
         );
-        totalNewReplies += newRepliesCount;
+
+        // Check replies to user's own replies on others' posts
+        const newRepliesToMyReplies = await checkRepliesToUserReplies(
+          supabase,
+          user,
+          apiKey,
+        );
+
+        totalNewReplies += newRepliesCount + newRepliesToMyReplies;
         usersProcessed++;
 
         const { count: unansweredCount } = await supabase
@@ -263,6 +272,215 @@ async function checkRepliesForUser(
     } catch (e) {
       console.error(`Error fetching replies for post ${post.id}:`, e);
     }
+  }
+
+  return newRepliesCount;
+}
+
+// Check replies to user's comments using multiple approaches
+async function checkRepliesToUserReplies(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  user: { id: string; twitter_username: string | null },
+  apiKey: string,
+): Promise<number> {
+  if (!user.twitter_username) return 0;
+
+  console.log(`Searching for replies to @${user.twitter_username}'s comments`);
+
+  let newRepliesCount = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const allReplies: any[] = [];
+
+  try {
+    // 1. Use advanced search to find all tweets mentioning user (excluding user's own) with pagination
+    let cursor: string | null = null;
+    let pageCount = 0;
+    const maxPages = 5; // Limit to avoid too many API calls
+
+    do {
+      const baseQuery = encodeURIComponent(
+        `@${user.twitter_username} -from:${user.twitter_username}`,
+      );
+      const searchUrl: string = cursor
+        ? `${TWITTER_API_BASE}/twitter/tweet/advanced_search?query=${baseQuery}&cursor=${cursor}`
+        : `${TWITTER_API_BASE}/twitter/tweet/advanced_search?query=${baseQuery}`;
+
+      const searchRes: Response = await fetch(searchUrl, {
+        headers: { "X-API-Key": apiKey },
+      });
+
+      if (!searchRes.ok) break;
+
+      const searchData = (await searchRes.json()) as {
+        tweets?: unknown[];
+        has_next_page?: boolean;
+        next_cursor?: string;
+      };
+      allReplies.push(...(searchData.tweets || []));
+
+      cursor = searchData.has_next_page ? searchData.next_cursor || null : null;
+      pageCount++;
+    } while (cursor && pageCount < maxPages);
+
+    // 2. Fetch replies to posts in post_queue and find replies to user's comments
+    const { data: userPosts } = await supabase
+      .from("post_queue")
+      .select("id, twitter_post_id, user_reply_tweet_id")
+      .eq("user_id", user.id)
+      .eq("status", "liked")
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    for (const post of userPosts || []) {
+      if (!post.twitter_post_id) continue;
+
+      try {
+        // Fetch replies to the original post
+        const repliesUrl = `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${post.twitter_post_id}`;
+        const repliesRes = await fetch(repliesUrl, {
+          headers: { "X-API-Key": apiKey },
+        });
+
+        if (!repliesRes.ok) continue;
+
+        const repliesData = await repliesRes.json();
+        const postReplies = repliesData.tweets || [];
+
+        // Find user's reply in this thread
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const userReply = postReplies.find(
+          (r: any) =>
+            r.author?.userName?.toLowerCase() ===
+            user.twitter_username?.toLowerCase(),
+        );
+
+        if (userReply) {
+          // Update user_reply_tweet_id if not set
+          if (!post.user_reply_tweet_id) {
+            await supabase
+              .from("post_queue")
+              .update({ user_reply_tweet_id: userReply.id })
+              .eq("id", post.id);
+          }
+
+          // Now fetch replies to the user's reply
+          if (userReply.replyCount > 0) {
+            const userReplyRepliesUrl = `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${userReply.id}`;
+            const userReplyRepliesRes = await fetch(userReplyRepliesUrl, {
+              headers: { "X-API-Key": apiKey },
+            });
+
+            if (userReplyRepliesRes.ok) {
+              const userReplyRepliesData = await userReplyRepliesRes.json();
+              allReplies.push(...(userReplyRepliesData.tweets || []));
+            }
+          }
+        }
+
+        // Also check if any reply in the thread is replying to user's known reply
+        if (post.user_reply_tweet_id) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const repliesToUserReply = postReplies.filter(
+            (r: any) => r.inReplyToId === post.user_reply_tweet_id,
+          );
+          allReplies.push(...repliesToUserReply);
+        }
+      } catch (e) {
+        console.error(
+          `Error fetching replies for post ${post.twitter_post_id}:`,
+          e,
+        );
+      }
+    }
+
+    // Deduplicate replies
+    const seenIds = new Set<string>();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const replies = allReplies.filter((r: any) => {
+      const id = r.id || r.tweetId;
+      if (seenIds.has(id)) return false;
+      seenIds.add(id);
+      return true;
+    });
+
+    console.log(`Found ${replies.length} replies to @${user.twitter_username}`);
+    if (replies.length > 0) {
+      console.log(`First reply inReplyToId: ${replies[0].inReplyToId}`);
+    }
+
+    if (replies.length === 0) return 0;
+
+    // Get existing reply IDs to avoid duplicates (include answered ones)
+    const { data: existingReplies } = await supabase
+      .from("post_replies")
+      .select("twitter_reply_id")
+      .eq("user_id", user.id);
+
+    // Note: This includes ALL existing replies (answered or not) to prevent re-fetching
+
+    const existingReplyIds = new Set(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      existingReplies?.map((r: any) => r.twitter_reply_id) || [],
+    );
+
+    // Create lookup maps from userPosts fetched earlier
+    const postByTwitterId = new Map<string, string>();
+    const postByReplyId = new Map<string, string>();
+    for (const post of userPosts || []) {
+      if (post.twitter_post_id)
+        postByTwitterId.set(post.twitter_post_id, post.id);
+      if (post.user_reply_tweet_id)
+        postByReplyId.set(post.user_reply_tweet_id, post.id);
+    }
+    console.log(
+      `User has ${userPosts?.length || 0} liked posts, ${postByReplyId.size} with user_reply_tweet_id`,
+    );
+
+    for (const reply of replies) {
+      const replyId = reply.id || reply.tweetId;
+      if (!replyId || existingReplyIds.has(replyId)) continue;
+
+      const authorUsername = reply.author?.userName || "unknown";
+
+      // Skip own replies
+      if (authorUsername.toLowerCase() === user.twitter_username?.toLowerCase())
+        continue;
+
+      // Find matching post_queue entry by inReplyToId (optional)
+      const inReplyToId = reply.inReplyToId;
+      const postQueueId =
+        postByReplyId.get(inReplyToId) ||
+        postByTwitterId.get(inReplyToId) ||
+        null;
+
+      console.log(`Inserting reply ${replyId} from @${authorUsername}`);
+
+      const { error: insertError } = await supabase
+        .from("post_replies")
+        .insert({
+          source_post_queue_id: postQueueId,
+          user_id: user.id,
+          twitter_reply_id: replyId,
+          twitter_author_id: reply.author?.id || "",
+          twitter_author_username: authorUsername,
+          twitter_author_display_name: reply.author?.name || null,
+          twitter_author_avatar_url: reply.author?.profilePicture || null,
+          reply_content: reply.text || "",
+          reply_created_at: reply.createdAt || new Date().toISOString(),
+          is_answered: false,
+          notification_sent: false,
+        });
+
+      if (insertError) {
+        console.error("Error inserting reply:", insertError);
+      } else {
+        newRepliesCount++;
+        existingReplyIds.add(replyId);
+      }
+    }
+  } catch (e) {
+    console.error(`Error searching replies to @${user.twitter_username}:`, e);
   }
 
   return newRepliesCount;
