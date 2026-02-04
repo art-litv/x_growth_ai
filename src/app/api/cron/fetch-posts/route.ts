@@ -594,38 +594,57 @@ async function fetchPostsForUser(
             console.log(`  Community: ${communityName}`);
 
             try {
-              const communityUrl = new URL(
-                `${TWITTER_API_BASE}/twitter/community/tweets`,
-              );
-              communityUrl.searchParams.append(
-                "community_id",
-                twitterCommunityId,
-              );
+              let cursor: string | null = null;
+              const totalTweets: typeof postsToAdd = [];
+              const MAX_PAGES = 5; // 5 pages * 20 = 100 tweets max
 
-              const response = await fetch(communityUrl.toString(), {
-                headers: { "X-API-Key": apiKey },
-              });
-              apiCallsUsed++;
+              for (let page = 0; page < MAX_PAGES; page++) {
+                const communityUrl = new URL(
+                  `${TWITTER_API_BASE}/twitter/community/tweets`,
+                );
+                communityUrl.searchParams.append(
+                  "community_id",
+                  twitterCommunityId,
+                );
+                if (cursor) {
+                  communityUrl.searchParams.append("cursor", cursor);
+                }
 
-              const data = await response.json();
+                const response = await fetch(communityUrl.toString(), {
+                  headers: { "X-API-Key": apiKey },
+                });
+                apiCallsUsed++;
 
-              if (response.ok) {
+                const data = await response.json();
+
+                if (!response.ok) {
+                  console.log(`    API error: ${response.status}`);
+                  break;
+                }
+
                 const tweetsRaw =
                   data.tweets || data.data || data.results || [];
                 const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
-                console.log(`    Raw tweets: ${tweets.length}`);
-                const addedCount = processTweets(
-                  tweets,
-                  "community",
-                  communityName,
-                  undefined,
-                  false, // Apply 1-hour time filter
-                  MIN_FOLLOWERS_COMMUNITY,
-                );
-                console.log(`    Added (5k+ followers): ${addedCount}`);
-              } else {
-                console.log(`    API error: ${response.status}`);
+                totalTweets.push(...tweets);
+
+                console.log(`    Page ${page + 1}: ${tweets.length} tweets`);
+
+                if (!data.has_next_page || !data.next_cursor) {
+                  break;
+                }
+                cursor = data.next_cursor;
               }
+
+              console.log(`    Total raw tweets: ${totalTweets.length}`);
+              const addedCount = processTweets(
+                totalTweets,
+                "community",
+                communityName,
+                undefined,
+                false, // Apply 1-hour time filter
+                MIN_FOLLOWERS_COMMUNITY,
+              );
+              console.log(`    Added (1k+ followers): ${addedCount}`);
             } catch (e) {
               console.error(`Error fetching ${communityName}:`, e);
             }
