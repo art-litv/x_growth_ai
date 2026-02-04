@@ -3,6 +3,7 @@ import { TwitterApi } from "twitter-api-v2";
 import { updateGeneratedPost } from "@/lib/supabase/queries/posts";
 import { recordActivity } from "@/lib/supabase/queries/activities";
 import { TwitterClient } from "@/lib/twitter/client";
+import { decryptNullable } from "@/lib/crypto/tokens";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -19,23 +20,28 @@ async function getValidTokenWithClient(
 ): Promise<string | null> {
   const { data: userData } = await supabase
     .from("users")
-    .select("twitter_access_token, twitter_refresh_token")
+    .select("twitter_access_token_encrypted, twitter_refresh_token_encrypted")
     .eq("id", userId)
     .single();
 
-  if (!userData?.twitter_access_token) {
+  const accessToken = decryptNullable(userData?.twitter_access_token_encrypted);
+  const refreshToken = decryptNullable(
+    userData?.twitter_refresh_token_encrypted,
+  );
+
+  if (!accessToken) {
     console.log(`[publish] No twitter_access_token for user ${userId}`);
     return null;
   }
 
   // Try to use the existing token first
   try {
-    const client = new TwitterApi(userData.twitter_access_token);
+    const client = new TwitterApi(accessToken);
     await client.v2.me();
-    return userData.twitter_access_token;
+    return accessToken;
   } catch {
     // Token expired, try to refresh
-    if (!userData.twitter_refresh_token) {
+    if (!refreshToken) {
       console.log(`[publish] No refresh token for user ${userId}`);
       return null;
     }
@@ -47,20 +53,22 @@ async function getValidTokenWithClient(
         clientSecret: TWITTER_CLIENT_SECRET,
       });
 
-      const { accessToken, refreshToken } = await client.refreshOAuth2Token(
-        userData.twitter_refresh_token,
-      );
+      const { accessToken: newAccessToken, refreshToken: newRefreshToken } =
+        await client.refreshOAuth2Token(refreshToken);
 
-      // Save new tokens
+      // Save new tokens (encrypted)
+      const { encryptNullable } = await import("@/lib/crypto/tokens");
       await supabase
         .from("users")
         .update({
-          twitter_access_token: accessToken,
-          twitter_refresh_token: refreshToken,
+          twitter_access_token_encrypted: encryptNullable(newAccessToken),
+          twitter_refresh_token_encrypted: newRefreshToken
+            ? encryptNullable(newRefreshToken)
+            : null,
         })
         .eq("id", userId);
 
-      return accessToken;
+      return newAccessToken;
     } catch (refreshError) {
       console.error("[publish] Failed to refresh Twitter token:", refreshError);
       return null;

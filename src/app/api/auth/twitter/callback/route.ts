@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { TwitterApi } from "twitter-api-v2";
+import { encryptNullable } from "@/lib/crypto/tokens";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -98,8 +99,10 @@ export async function GET(request: NextRequest) {
         twitter_name: twitterUser.name,
         twitter_description: twitterUser.description || "",
         twitter_avatar: twitterUser.profile_image_url || "",
-        twitter_access_token: accessToken,
-        twitter_refresh_token: refreshToken,
+        twitter_access_token_encrypted: encryptNullable(accessToken),
+        twitter_refresh_token_encrypted: refreshToken
+          ? encryptNullable(refreshToken)
+          : null,
         twitter_oauth_state: null,
         twitter_oauth_verifier: null,
         twitter_character_limit: characterLimit,
