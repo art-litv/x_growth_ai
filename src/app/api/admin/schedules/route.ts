@@ -25,7 +25,7 @@ export async function GET() {
   const serviceClient = await createServiceClient();
   const { data, error } = await serviceClient
     .from("schedule_runs")
-    .select("*, users(email), error_message")
+    .select("*, users(email)")
     .order("created_at", { ascending: false })
     .limit(500);
 

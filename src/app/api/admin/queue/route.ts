@@ -26,7 +26,7 @@ export async function GET() {
 
   const { data, error } = await serviceClient
     .from("post_queue")
-    .select("*, users(email), error_message")
+    .select("*, users(email)")
     .order("scheduled_for", { ascending: true })
     .limit(500);
 
