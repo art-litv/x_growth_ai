@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-
+import {
+  logCronJobStart,
+  logCronJobSuccess,
+  logCronJobFailure,
+} from "@/lib/supabase/cron-logger";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 const TWITTER_API_KEY = process.env.TWITTER_API_KEY;
@@ -8,9 +12,12 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 export async function GET(request: Request) {
+  const runId = await logCronJobStart("update-follower-count");
+
   const authHeader = request.headers.get("authorization");
   const isDevMode = process.env.NODE_ENV === "development";
   if (!isDevMode && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    await logCronJobFailure(runId, "Unauthorized");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -18,6 +25,7 @@ export async function GET(request: Request) {
     console.error(
       "[cron/update-follower-count] TWITTER_API_KEY not configured",
     );
+    await logCronJobFailure(runId, "Twitter API key not configured");
     return NextResponse.json(
       { error: "Twitter API key not configured" },
       { status: 500 },
@@ -120,6 +128,12 @@ export async function GET(request: Request) {
       `[cron/update-follower-count] Completed: ${successCount} success, ${errorCount} errors`,
     );
 
+    await logCronJobSuccess(runId, {
+      usersProcessed: usersWithTwitter.length,
+      itemsAffected: successCount,
+      errors: errorCount,
+    });
+
     return NextResponse.json({
       message: "Follower counts updated",
       success: successCount,
@@ -128,6 +142,7 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     console.error("[cron/update-follower-count] Error:", error);
+    await logCronJobFailure(runId, error);
     return NextResponse.json(
       { error: "Failed to update follower counts" },
       { status: 500 },

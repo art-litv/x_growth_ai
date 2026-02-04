@@ -3,10 +3,17 @@ import { createClient } from "@supabase/supabase-js";
 import { resend } from "@/lib/resend";
 import { PendingRepliesEmail } from "@/lib/email/pending-replies";
 import { render } from "@react-email/components";
+import {
+  logCronJobStart,
+  logCronJobSuccess,
+  logCronJobFailure,
+} from "@/lib/supabase/cron-logger";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
 export async function GET() {
+  const runId = await logCronJobStart("check-post-replies");
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -15,6 +22,7 @@ export async function GET() {
   try {
     const apiKey = process.env.TWITTER_API_KEY;
     if (!apiKey) {
+      await logCronJobFailure(runId, "Twitter API key not configured");
       return NextResponse.json(
         { error: "Twitter API key not configured" },
         { status: 500 },
@@ -29,6 +37,7 @@ export async function GET() {
 
     let totalNewReplies = 0;
     let emailsSent = 0;
+    let usersProcessed = 0;
 
     for (const user of users || []) {
       if (!user.email || !user.twitter_username) continue;
@@ -40,6 +49,7 @@ export async function GET() {
           apiKey,
         );
         totalNewReplies += newRepliesCount;
+        usersProcessed++;
 
         const { count: unansweredCount } = await supabase
           .from("post_replies")
@@ -61,14 +71,23 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({
+    const result = {
       success: true,
       totalNewReplies,
       emailsSent,
-      usersProcessed: users?.length || 0,
+      usersProcessed,
+    };
+
+    await logCronJobSuccess(runId, {
+      usersProcessed,
+      itemsAffected: totalNewReplies,
+      emailsSent,
     });
+
+    return NextResponse.json(result);
   } catch (error) {
     console.error("Check post replies cron error:", error);
+    await logCronJobFailure(runId, error);
     return NextResponse.json({ error: "Cron job failed" }, { status: 500 });
   }
 }

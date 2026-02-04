@@ -27,10 +27,11 @@ export async function GET() {
   const { data, error } = await serviceClient
     .from("post_queue")
     .select("*, users(email)")
-    .order("scheduled_for", { ascending: true })
+    .order("created_at", { ascending: false })
     .limit(500);
 
   if (error) {
+    console.error("[Admin Queue] Error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

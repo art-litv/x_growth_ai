@@ -4,9 +4,14 @@ import { resend } from "@/lib/resend";
 import { NewPostsAvailableEmail } from "@/lib/email/new-posts-available";
 import { render } from "@react-email/components";
 import LanguageDetect from "languagedetect";
+import {
+  logCronJobStart,
+  logCronJobSuccess,
+  logCronJobFailure,
+} from "@/lib/supabase/cron-logger";
 
 const langDetector = new LanguageDetect();
-langDetector.setLanguageType("iso2");
+// Use full language names (not ISO2) to match DEFAULT_ALLOWED_LANGUAGES
 
 // Default blacklist settings
 const DEFAULT_ALLOWED_LANGUAGES = ["english"];
@@ -55,6 +60,8 @@ function shouldSendNotification(
 
 // Cron job to fetch posts for all users with Twitter API keys
 export async function GET() {
+  const runId = await logCronJobStart("fetch-posts");
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -70,6 +77,7 @@ export async function GET() {
 
     const apiKey = process.env.TWITTER_API_KEY;
     if (!apiKey) {
+      await logCronJobFailure(runId, "Twitter API key not configured");
       return NextResponse.json(
         { error: "Twitter API key not configured" },
         { status: 500 },
@@ -86,6 +94,7 @@ export async function GET() {
     if (usersError) throw usersError;
 
     let totalAdded = 0;
+    let usersProcessed = 0;
 
     for (const user of users || []) {
       const timezone = user.timezone || "Europe/Kyiv";
@@ -108,18 +117,29 @@ export async function GET() {
       try {
         const added = await fetchPostsForUser(supabase, user, apiKey);
         totalAdded += added;
+        usersProcessed++;
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
       }
     }
 
-    return NextResponse.json({
+    const result = {
       success: true,
       totalAdded,
-      usersProcessed: users?.length || 0,
+      usersProcessed,
+      totalUsers: users?.length || 0,
+    };
+
+    await logCronJobSuccess(runId, {
+      usersProcessed,
+      itemsAffected: totalAdded,
+      totalUsers: result.totalUsers,
     });
+
+    return NextResponse.json(result);
   } catch (error) {
     console.error("Cron job failed:", error);
+    await logCronJobFailure(runId, error);
     return NextResponse.json({ error: "Cron job failed" }, { status: 500 });
   }
 }
@@ -277,25 +297,52 @@ async function fetchPostsForUser(
   ): number => {
     let addedCount = 0;
     for (const tweet of tweets) {
-      if (seenIds.has(tweet.id)) continue;
+      const followerCount =
+        tweet.author?.followers || tweet.user?.followers_count || 0;
+      const tweetContent = tweet.text || tweet.full_text || "";
+      const authorName =
+        tweet.author?.userName || tweet.user?.screen_name || "unknown";
+
+      // Log for high-follower tweets to debug why they're not added
+      const shouldLog = minFollowers > 0 && followerCount >= minFollowers;
+
+      if (seenIds.has(tweet.id)) {
+        if (shouldLog)
+          console.log(
+            `    SKIP ${authorName} (${followerCount}): already seen`,
+          );
+        continue;
+      }
 
       const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
       // Skip time check for authors/followers, apply to keyword/topic searches
-      if (!skipTimeCheck && tweetDate < oneHourAgo) continue;
+      if (!skipTimeCheck && tweetDate < oneHourAgo) {
+        if (shouldLog)
+          console.log(
+            `    SKIP ${authorName} (${followerCount}): too old (${tweet.createdAt})`,
+          );
+        continue;
+      }
 
       // Filter by minimum follower count if specified
-      const followerCount =
-        tweet.author?.followers || tweet.user?.followers_count || 0;
       if (minFollowers > 0 && followerCount < minFollowers) continue;
 
-      const tweetContent = tweet.text || tweet.full_text || "";
-
       // Apply blacklist filtering: check for banned words
-      if (containsBanWord(tweetContent, banWords)) continue;
+      if (containsBanWord(tweetContent, banWords)) {
+        if (shouldLog)
+          console.log(`    SKIP ${authorName} (${followerCount}): banned word`);
+        continue;
+      }
 
       // Apply blacklist filtering: check language
       const detectedLang = detectLanguage(tweetContent);
-      if (detectedLang && !allowedLanguages.includes(detectedLang)) continue;
+      if (detectedLang && !allowedLanguages.includes(detectedLang)) {
+        if (shouldLog)
+          console.log(
+            `    SKIP ${authorName} (${followerCount}): language ${detectedLang}`,
+          );
+        continue;
+      }
 
       const matchedKeyword = searchKeywords
         ? findMatchingKeywords(tweetContent, searchKeywords)

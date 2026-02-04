@@ -4,10 +4,17 @@ import { createClient } from "@supabase/supabase-js";
 import { resend } from "@/lib/resend";
 import { ScheduledPostsReminderEmail } from "@/lib/email/scheduled-posts-reminder";
 import { render } from "@react-email/components";
+import {
+  logCronJobStart,
+  logCronJobSuccess,
+  logCronJobFailure,
+} from "@/lib/supabase/cron-logger";
 
 // Cron job to send scheduled post reminders
 // Should run every hour to catch users at their 10:00 and 17:00 local times
 export async function GET() {
+  const runId = await logCronJobStart("scheduled-posts-reminder");
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -105,6 +112,11 @@ export async function GET() {
       }
     }
 
+    await logCronJobSuccess(runId, {
+      usersProcessed: users?.length || 0,
+      itemsAffected: emailsSent,
+    });
+
     return NextResponse.json({
       success: true,
       emailsSent,
@@ -112,6 +124,7 @@ export async function GET() {
     });
   } catch (error) {
     console.error("Scheduled posts reminder cron error:", error);
+    await logCronJobFailure(runId, error);
     return NextResponse.json(
       { error: "Failed to send reminders" },
       { status: 500 },

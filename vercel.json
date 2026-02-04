@@ -7,10 +7,6 @@
     {
       "path": "/api/cron/check-post-replies",
       "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/cron/update-post-views",
-      "schedule": "0 7 * * *"
     }
   ]
 }
