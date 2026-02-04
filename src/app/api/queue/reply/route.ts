@@ -44,9 +44,42 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("Failed to reply:", error);
-    return NextResponse.json(
-      { error: "Failed to post reply" },
-      { status: 500 },
-    );
+
+    // Extract detailed error from Twitter API
+    let errorMessage = "Failed to post reply";
+    let errorCode = 500;
+
+    if (error && typeof error === "object") {
+      const err = error as Record<string, unknown>;
+
+      // Check for Twitter API error response
+      if (err.code === 403) {
+        errorCode = 403;
+        errorMessage =
+          "Twitter API: Forbidden - you may not have permission to reply to this tweet (tweet deleted, protected, or you're blocked)";
+      } else if (err.code === 429) {
+        errorCode = 429;
+        errorMessage = "Twitter API: Rate limited - please try again later";
+      } else if (err.data && typeof err.data === "object") {
+        const data = err.data as Record<string, unknown>;
+        if (data.detail) {
+          errorMessage = String(data.detail);
+        } else if (Array.isArray(data.errors) && data.errors.length > 0) {
+          errorMessage = data.errors
+            .map((e: { message?: string }) => e.message)
+            .join(", ");
+        }
+      }
+
+      // Log full error details for debugging
+      console.error("[Reply API] Twitter error details:", {
+        code: err.code,
+        data: err.data,
+        errors: err.errors,
+        rateLimit: err.rateLimit,
+      });
+    }
+
+    return NextResponse.json({ error: errorMessage }, { status: errorCode });
   }
 }

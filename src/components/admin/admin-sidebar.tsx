@@ -1,0 +1,80 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
+import {
+  LayoutDashboard,
+  Users,
+  Activity,
+  FileText,
+  Clock,
+  ArrowLeft,
+  Cog,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+const adminNavigation = [
+  { name: "Overview", href: "/admin", icon: LayoutDashboard },
+  { name: "Users", href: "/admin/users", icon: Users },
+  { name: "Activities", href: "/admin/activities", icon: Activity },
+  { name: "Posts", href: "/admin/posts", icon: FileText },
+  { name: "Schedules", href: "/admin/schedules", icon: Clock },
+  { name: "Cron Jobs", href: "/admin/cron-jobs", icon: Cog },
+];
+
+export function AdminSidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  return (
+    <div className="flex flex-col h-full w-56 bg-card border-r shrink-0">
+      <div className="p-4 border-b">
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-8 rounded-lg bg-destructive/10 flex items-center justify-center">
+            <Cog className="h-4 w-4 text-destructive" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold">Admin Panel</h2>
+            <p className="text-xs text-muted-foreground">Internal Tools</p>
+          </div>
+        </div>
+      </div>
+
+      <nav className="flex-1 p-3 space-y-1">
+        {adminNavigation.map((item) => {
+          const isActive =
+            pathname === item.href ||
+            (item.href !== "/admin" && pathname.startsWith(item.href));
+
+          return (
+            <Link
+              key={item.name}
+              href={item.href}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              )}
+            >
+              <item.icon className="h-4 w-4" />
+              {item.name}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="p-3 border-t">
+        <Button
+          variant="ghost"
+          className="w-full justify-start gap-3"
+          onClick={() => router.push("/")}
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to App
+        </Button>
+      </div>
+    </div>
+  );
+}

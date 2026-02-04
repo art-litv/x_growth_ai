@@ -15,6 +15,7 @@ import {
   ChevronDown,
   BookSearch,
   FlaskConical,
+  Shield,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ const navigation: NavItem[] = [
 interface UserInfo {
   fullName: string;
   avatarUrl: string | null;
+  isAdmin: boolean;
 }
 
 export function Sidebar() {
@@ -77,7 +79,18 @@ export function Sidebar() {
         const fullName =
           user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
         const avatarUrl = user.user_metadata?.avatar_url || null;
-        setUserInfo({ fullName, avatarUrl });
+
+        const { data: userData } = await supabase
+          .from("users")
+          .select("is_admin")
+          .eq("id", user.id)
+          .single();
+
+        setUserInfo({
+          fullName,
+          avatarUrl,
+          isAdmin: userData?.is_admin || false,
+        });
       }
     };
     fetchUserInfo();
@@ -313,6 +326,21 @@ export function Sidebar() {
         </div>
         <nav className="flex-1 px-3 space-y-1">
           {navigation.map((item) => renderNavItem(item, true))}
+          {userInfo?.isAdmin && (
+            <Link
+              href="/admin"
+              onClick={closeMobile}
+              className={cn(
+                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                pathname.startsWith("/admin")
+                  ? "bg-destructive text-destructive-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              )}
+            >
+              <Shield className="h-5 w-5" />
+              Admin Panel
+            </Link>
+          )}
         </nav>
         <div className="absolute bottom-0 left-0 right-0 p-3 border-t space-y-1 bg-card">
           <div className="flex items-center justify-between px-3 py-2">
@@ -354,6 +382,22 @@ export function Sidebar() {
         <nav className="flex-1 px-3 space-y-1">
           {navigation.map((item) => renderNavItem(item))}
         </nav>
+        {userInfo?.isAdmin && (
+          <div className="px-3 pb-2">
+            <Link
+              href="/admin"
+              className={cn(
+                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                pathname.startsWith("/admin")
+                  ? "bg-destructive text-destructive-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              )}
+            >
+              <Shield className="h-5 w-5" />
+              Admin Panel
+            </Link>
+          </div>
+        )}
         <div className="p-3 border-t space-y-1">
           <div className="flex items-center justify-between px-3 py-2">
             <span className="text-sm text-muted-foreground">Theme</span>

@@ -56,7 +56,7 @@ export async function updateSession(request: NextRequest) {
   ) {
     const { data: userData, error } = await supabase
       .from("users")
-      .select("onboarding_completed")
+      .select("onboarding_completed, is_admin")
       .eq("id", user.id)
       .single();
 
@@ -71,6 +71,13 @@ export async function updateSession(request: NextRequest) {
     if (userData && !userData.onboarding_completed) {
       const url = request.nextUrl.clone();
       url.pathname = "/onboarding";
+      return NextResponse.redirect(url);
+    }
+
+    // Check admin access for /admin routes
+    if (request.nextUrl.pathname.startsWith("/admin") && !userData?.is_admin) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/";
       return NextResponse.redirect(url);
     }
   }

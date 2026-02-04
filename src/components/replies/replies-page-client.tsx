@@ -245,7 +245,21 @@ export function RepliesPageClient({
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to reply");
+      if (!response.ok) {
+        const data = await response.json();
+        // Check if post is unavailable on X (403 from Twitter API)
+        if (
+          response.status === 403 ||
+          data.error?.includes("deleted") ||
+          data.error?.includes("not visible")
+        ) {
+          setUnavailablePostIds((prev) => new Set(prev).add(currentPost.id));
+          setReplyDialogOpen(false);
+          toast.error("This post is no longer available on X");
+          return;
+        }
+        throw new Error(data.error || "Failed to reply");
+      }
 
       // Reply posted via Twitter API
       setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
