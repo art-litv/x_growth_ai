@@ -1,10 +1,55 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, createPartFromUri } from "@google/genai";
 import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
 
 const FALLBACK_MODEL = "gemini-2.0-flash";
+
+export interface DocumentFile {
+  buffer: ArrayBuffer;
+  mimeType: string;
+  fileName: string;
+}
+
+export async function uploadFileToGemini(
+  doc: DocumentFile,
+): Promise<{ uri: string; mimeType: string } | null> {
+  try {
+    console.log(
+      `[gemini] Uploading file: ${doc.fileName}, type: ${doc.mimeType}, size: ${doc.buffer.byteLength} bytes`,
+    );
+    const blob = new Blob([doc.buffer], { type: doc.mimeType });
+    const file = await ai.files.upload({
+      file: blob,
+      config: { displayName: doc.fileName },
+    });
+    console.log(
+      `[gemini] File uploaded, name: ${file.name}, state: ${file.state}`,
+    );
+
+    // Wait for processing
+    let getFile = await ai.files.get({ name: file.name! });
+    let attempts = 0;
+    while (getFile.state === "PROCESSING" && attempts < 10) {
+      console.log(`[gemini] File still processing... attempt ${attempts + 1}`);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      getFile = await ai.files.get({ name: file.name! });
+      attempts++;
+    }
+
+    if (getFile.state === "FAILED") {
+      console.error(`[gemini] File processing failed: ${doc.fileName}`);
+      return null;
+    }
+
+    console.log(`[gemini] File ready, URI: ${getFile.uri}`);
+    return { uri: getFile.uri!, mimeType: getFile.mimeType! };
+  } catch (error) {
+    console.error(`[gemini] Failed to upload file ${doc.fileName}:`, error);
+    return null;
+  }
+}
 
 async function callGemini(
   model: string,
@@ -22,12 +67,50 @@ async function callGemini(
   });
 }
 
+async function callGeminiWithFiles(
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+  files: { uri: string; mimeType: string }[],
+) {
+  console.log(`[generate-posts] running ${model} with ${files.length} files`);
+  console.log(
+    `[generate-posts] File URIs:`,
+    files.map((f) => f.uri),
+  );
+
+  // Build contents array - files first, then text prompt
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const parts: any[] = [];
+
+  // Add files using createPartFromUri
+  for (const file of files) {
+    parts.push(createPartFromUri(file.uri, file.mimeType));
+  }
+
+  // Add the text prompt as a text part
+  parts.push({
+    text: `${systemPrompt}\n\n${userPrompt}`,
+  });
+
+  console.log(`[generate-posts] Total parts in request:`, parts.length);
+
+  return ai.models.generateContent({
+    model,
+    contents: parts,
+    config: {
+      systemInstruction: systemPrompt,
+    },
+  });
+}
+
 export async function generateSinglePostWithGemini(
   customPrompt: string,
   examplePosts: string[],
   tags: string[],
   previousPosts: string[] = [],
   characterLimit: number = 280,
+  documentFiles: { uri: string; mimeType: string }[] = [],
 ): Promise<{ title: string; content: string }> {
   const previousContext =
     previousPosts.length > 0
@@ -49,7 +132,12 @@ RULES:
       ? `- (A MUST) You can write longer posts (up to ${characterLimit.toLocaleString()} characters MAX) - take advantage of this for detailed insights`
       : `- (A MUST) Keep posts concise (SPECIFICALLY under ${characterLimit} characters)`;
 
-  const systemPrompt = `${customPrompt}\n\nBest practices for X posts:
+  const documentContext =
+    documentFiles.length > 0
+      ? `\n\n📄 CRITICAL - READ THE ATTACHED DOCUMENTS: You have been provided with ${documentFiles.length} document(s) attached to this request. You MUST read and analyze these documents carefully and follow ANY instructions, rules, or guidance contained within them. The documents take precedence over other instructions. Apply what you learn from the documents to the post you generate.`
+      : "";
+
+  const systemPrompt = `${customPrompt}${documentContext}\n\nBest practices for X posts:
 ${lengthGuidance}
 - Use hooks to grab attention
 - Add value or insights
@@ -81,11 +169,21 @@ ${lengthGuidance}
 
   let response;
   try {
-    response = await callGemini(
-      "gemini-3-pro-preview",
-      systemPrompt,
-      userPrompt,
-    );
+    // Use callGeminiWithFiles if documents are provided
+    if (documentFiles.length > 0) {
+      response = await callGeminiWithFiles(
+        "gemini-3-pro-preview",
+        systemPrompt,
+        userPrompt,
+        documentFiles,
+      );
+    } else {
+      response = await callGemini(
+        "gemini-3-pro-preview",
+        systemPrompt,
+        userPrompt,
+      );
+    }
   } catch (error: unknown) {
     const isOverloaded =
       (error as { status?: number }).status === 503 ||
@@ -93,6 +191,7 @@ ${lengthGuidance}
     if (!isOverloaded) {
       throw error;
     }
+    // Fallback without files for simplicity
     response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
   }
 

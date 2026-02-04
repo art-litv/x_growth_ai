@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-import { generateSinglePostWithGemini } from "@/lib/gemini/client";
+import {
+  generateSinglePostWithGemini,
+  uploadFileToGemini,
+} from "@/lib/gemini/client";
 import { createTwitterClient } from "@/lib/twitter/client";
 
 export async function POST(request: Request) {
@@ -90,6 +93,7 @@ export async function POST(request: Request) {
         examplePosts: string[];
         description: string;
         name: string;
+        documentFiles: { uri: string; mimeType: string }[];
       }
     >();
 
@@ -233,8 +237,48 @@ export async function POST(request: Request) {
             examplePosts,
             description: category.description || "",
             name: category.name,
+            documentFiles: [],
           };
           categoryCache.set(post.category_id, categoryData);
+        }
+
+        // Fetch and upload category documents to Gemini (if not already cached)
+        if (categoryData.documentFiles.length === 0 && post.category_id) {
+          const { data: categoryDocs } = await supabase
+            .from("category_documents")
+            .select("file_name, file_type, storage_path")
+            .eq("category_id", post.category_id);
+
+          if (categoryDocs && categoryDocs.length > 0) {
+            console.log(
+              `[cron/generate] Category ${categoryData.name}: Found ${categoryDocs.length} documents`,
+            );
+            const documentFiles: { uri: string; mimeType: string }[] = [];
+            for (const doc of categoryDocs) {
+              try {
+                const { data: fileData } = await supabase.storage
+                  .from("topic-documents")
+                  .download(doc.storage_path);
+
+                if (fileData) {
+                  const buffer = await fileData.arrayBuffer();
+                  const uploaded = await uploadFileToGemini({
+                    buffer,
+                    mimeType: doc.file_type,
+                    fileName: doc.file_name,
+                  });
+                  if (uploaded) {
+                    documentFiles.push(uploaded);
+                  }
+                }
+              } catch (e) {
+                console.error(`Failed to upload document ${doc.file_name}:`, e);
+              }
+            }
+            // Update cache with documents
+            categoryData = { ...categoryData, documentFiles };
+            categoryCache.set(post.category_id, categoryData);
+          }
         }
 
         const { data: settings } = await supabase
@@ -319,6 +363,7 @@ export async function POST(request: Request) {
           categoryData.keywords,
           previousPosts,
           characterLimit,
+          categoryData.documentFiles,
         );
 
         // Update the post in database

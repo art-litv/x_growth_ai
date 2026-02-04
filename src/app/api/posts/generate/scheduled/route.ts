@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { createTwitterClient } from "@/lib/twitter/client";
-import { generateSinglePostWithGemini } from "@/lib/gemini/client";
+import {
+  generateSinglePostWithGemini,
+  uploadFileToGemini,
+} from "@/lib/gemini/client";
 import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
             keywords: string[];
             examplePosts: string[];
             previousPosts: string[];
+            documentFiles: { uri: string; mimeType: string }[];
           }
         >();
 
@@ -184,11 +188,46 @@ export async function POST(request: Request) {
             }
           }
 
+          // Fetch and upload category documents to Gemini
+          const documentFiles: { uri: string; mimeType: string }[] = [];
+          const { data: categoryDocs } = await supabase
+            .from("category_documents")
+            .select("file_name, file_type, storage_path")
+            .eq("category_id", categoryId);
+
+          if (categoryDocs && categoryDocs.length > 0) {
+            console.log(
+              `[scheduled] Category ${category.name}: Found ${categoryDocs.length} documents`,
+            );
+            for (const doc of categoryDocs) {
+              try {
+                const { data: fileData } = await supabase.storage
+                  .from("topic-documents")
+                  .download(doc.storage_path);
+
+                if (fileData) {
+                  const buffer = await fileData.arrayBuffer();
+                  const uploaded = await uploadFileToGemini({
+                    buffer,
+                    mimeType: doc.file_type,
+                    fileName: doc.file_name,
+                  });
+                  if (uploaded) {
+                    documentFiles.push(uploaded);
+                  }
+                }
+              } catch (e) {
+                console.error(`Failed to upload document ${doc.file_name}:`, e);
+              }
+            }
+          }
+
           categoryCache.set(categoryId, {
             category,
             keywords,
             examplePosts,
             previousPosts: previousPostsFromDB,
+            documentFiles,
           });
         }
 
@@ -276,6 +315,7 @@ export async function POST(request: Request) {
               keywords,
               previousContent,
               characterLimit,
+              cached.documentFiles,
             );
             console.log(
               `[generate/scheduled] Generated post ${i + 1}: "${post.title?.slice(0, 50)}..."`,

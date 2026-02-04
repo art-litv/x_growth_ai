@@ -8,7 +8,11 @@ import { Plus, Search, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import { TopicDialog, TopicFormData } from "@/components/topics/topic-dialog";
+import {
+  TopicDialog,
+  TopicFormData,
+  TopicDocument,
+} from "@/components/topics/topic-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,6 +67,7 @@ export function TopicsTab({
     null,
   );
   const [isLoading, setIsLoading] = useState(false);
+  const [documents, setDocuments] = useState<TopicDocument[]>([]);
   const supabase = createClient();
 
   const filteredCategories = categories.filter((c) =>
@@ -75,9 +80,17 @@ export function TopicsTab({
     setDialogOpen(true);
   };
 
-  const openEditDialog = (category: Category) => {
+  const openEditDialog = async (category: Category) => {
     setDialogMode("edit");
     setEditingCategory(category);
+
+    // Fetch documents for this category
+    const { data: docs } = await supabase
+      .from("category_documents")
+      .select("id, file_name, file_type, file_size")
+      .eq("category_id", category.id);
+    setDocuments(docs || []);
+
     setDialogOpen(true);
   };
 
@@ -266,7 +279,10 @@ export function TopicsTab({
 
       <TopicDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) setDocuments([]);
+        }}
         mode={dialogMode}
         initialData={
           editingCategory
@@ -282,6 +298,9 @@ export function TopicsTab({
               }
             : undefined
         }
+        categoryId={editingCategory?.id}
+        documents={documents}
+        onDocumentsChange={setDocuments}
         defaultTone={defaultToneOfVoice}
         keywords={keywords}
         isLoading={isLoading}

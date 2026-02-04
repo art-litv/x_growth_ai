@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/popover";
 import { Loader2, X, Search, ChevronsUpDown, Check } from "lucide-react";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
+import { DocumentUpload } from "@/components/topics/document-upload";
 
 export interface Keyword {
   id: string;
@@ -31,6 +32,13 @@ interface Author {
   name: string;
   avatar?: string;
   description?: string;
+}
+
+export interface TopicDocument {
+  id: string;
+  file_name: string;
+  file_type: string;
+  file_size: number;
 }
 
 export interface TopicFormData {
@@ -47,6 +55,9 @@ export interface TopicDialogProps {
   onOpenChange: (open: boolean) => void;
   mode: "create" | "edit";
   initialData?: TopicFormData;
+  categoryId?: string;
+  documents?: TopicDocument[];
+  onDocumentsChange?: (documents: TopicDocument[]) => void;
   defaultTone?: string;
   keywords: Keyword[];
   isLoading?: boolean;
@@ -91,9 +102,9 @@ function TagsMultiSelect({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex min-h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
+          className="flex min-h-9 w-full items-start justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-1 focus:ring-ring"
         >
-          <div className="flex flex-wrap gap-1 flex-1">
+          <div className="flex flex-wrap gap-1 flex-1 max-h-12 overflow-y-auto">
             {selectedKeywords.length === 0 ? (
               <span className="text-muted-foreground">Select tags...</span>
             ) : (
@@ -169,6 +180,9 @@ export function TopicDialog({
   onOpenChange,
   mode,
   initialData,
+  categoryId,
+  documents = [],
+  onDocumentsChange,
   defaultTone = "professional",
   keywords,
   isLoading = false,
@@ -309,6 +323,21 @@ export function TopicDialog({
                 keywords={keywords}
                 selectedIds={selectedKeywordIds}
                 onToggle={toggleKeyword}
+              />
+            </div>
+          )}
+
+          {mode === "edit" && categoryId && (
+            <div className="space-y-2">
+              <Label>Context Documents</Label>
+              <p className="text-xs text-muted-foreground">
+                Upload documents to use as AI context when generating content
+              </p>
+              <DocumentUpload
+                categoryId={categoryId}
+                documents={documents}
+                onDocumentsChange={onDocumentsChange || (() => {})}
+                disabled={isLoading}
               />
             </div>
           )}

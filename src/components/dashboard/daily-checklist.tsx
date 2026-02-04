@@ -51,12 +51,9 @@ export function DailyChecklist({
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg">Today&apos;s Goals</CardTitle>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium px-2 py-1 rounded-full bg-muted text-muted-foreground">
-              Done {tasks.filter((t) => t.completed).length}/{tasks.length}
-            </span>
-            <StreakStatus />
-          </div>
+          <span className="text-xs font-medium px-2 py-1 rounded-full bg-muted text-muted-foreground">
+            Done {tasks.filter((t) => t.completed).length}/{tasks.length}
+          </span>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
