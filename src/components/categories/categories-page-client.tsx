@@ -121,6 +121,7 @@ interface ScheduledPost {
   status: "generating" | "generated" | "published";
   voiceStyleId?: string | null;
   authorUsername?: string | null;
+  autopostingEnabled?: boolean | null;
 }
 
 interface CategoriesPageClientProps {
