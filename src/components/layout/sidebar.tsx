@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { AutopostingToggle } from "@/components/layout/autoposting-toggle";
 
 type NavChild = {
   name: string;
@@ -47,7 +46,7 @@ type NavItem =
 const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Reply Guy", href: "/reply-guy/new-posts", icon: MessageSquare },
-  { name: "Content posting", href: "/categories", icon: Tag },
+  { name: "Content Machine", href: "/categories", icon: Tag },
   {
     name: "Content Sources",
     href: "/content-sources/communities",
@@ -341,8 +340,8 @@ export function Sidebar() {
             </Link>
           )}
         </nav>
+        {/* Mobile drawer footer */}
         <div className="absolute bottom-0 left-0 right-0 p-3 bg-card">
-          <AutopostingToggle />
           <div className="border-t pt-1 mt-1 space-y-1">
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-sm text-muted-foreground">Theme</span>
@@ -403,8 +402,8 @@ export function Sidebar() {
             </Link>
           </div>
         )}
+        {/* Desktop sidebar footer */}
         <div className="p-3">
-          <AutopostingToggle />
           <div className="border-t pt-1 mt-1 space-y-1">
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-sm text-muted-foreground">Theme</span>

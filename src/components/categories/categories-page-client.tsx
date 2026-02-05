@@ -47,6 +47,7 @@ import { type VoiceStyle } from "@/lib/constants/voice-styles";
 import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
 import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
+import { ContentMachineAutopostingSwitch } from "./content-machine-autoposting-switch";
 import { type CategoryDistribution } from "./multi-range-slider";
 import {
   CalendarProvider,
@@ -1236,6 +1237,7 @@ export function CategoriesPageClient({
         title: updatedPost.title,
         content: updatedPost.content,
         scheduled_date: updatedPost.scheduledDate.toISOString(),
+        autoposting_enabled: updatedPost.autopostingEnabled,
       })
       .eq("id", updatedPost.id);
 
@@ -1719,37 +1721,41 @@ export function CategoriesPageClient({
               <CalendarViewSelector />
             </div>
 
-            <div className="flex items-center gap-2">
-              {selectedPostIds.size > 0 && (
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={handleClearSelection}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() => setDeleteConfirmOpen(true)}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete {selectedPostIds.size} posts
-                  </Button>
-                </div>
-              )}
-              <Button
-                variant="outline"
-                onClick={() => setHistoryDrawerOpen(true)}
-              >
-                <History className="h-4 w-4 mr-2" />
-                History
-              </Button>
-              <Button onClick={() => setScheduleDialogOpen(true)}>
-                <CalendarPlus className="h-4 w-4 mr-2" />
-                Schedule Posts
-              </Button>
+            <div className="flex items-center gap-4">
+              <ContentMachineAutopostingSwitch />
+              <div className="h-4 w-px bg-border" />
+              <div className="flex items-center gap-2">
+                {selectedPostIds.size > 0 && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={handleClearSelection}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => setDeleteConfirmOpen(true)}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete {selectedPostIds.size} posts
+                    </Button>
+                  </div>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={() => setHistoryDrawerOpen(true)}
+                >
+                  <History className="h-4 w-4 mr-2" />
+                  History
+                </Button>
+                <Button onClick={() => setScheduleDialogOpen(true)}>
+                  <CalendarPlus className="h-4 w-4 mr-2" />
+                  Schedule Posts
+                </Button>
+              </div>
             </div>
           </div>
           <CalendarViewContent

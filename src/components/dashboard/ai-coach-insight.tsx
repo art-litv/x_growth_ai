@@ -20,14 +20,14 @@ export function AICoachInsight({
   const hasAction = actionText && actionTime;
 
   return (
-    <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20 flex-1/2">
+    <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20 flex-1/2 gap-0">
       <CardHeader className="pb-2">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary" />
           AI Coach Insight
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent>
         <p className="text-sm text-muted-foreground leading-relaxed">
           {insightText}
         </p>

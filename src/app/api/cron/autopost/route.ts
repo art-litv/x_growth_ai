@@ -16,49 +16,83 @@ export async function GET() {
   );
 
   try {
-    // Get all users with autoposting enabled
-    const { data: usersWithAutoposting, error: usersError } = await supabase
-      .from("user_settings")
-      .select("user_id")
-      .eq("autoposting_enabled", true);
+    // Get all users with global autoposting enabled
+    const { data: usersWithGlobalAutoposting, error: globalError } =
+      await supabase
+        .from("user_settings")
+        .select("user_id, autoposting_enabled")
+        .eq("autoposting_enabled", true);
 
-    if (usersError) {
-      throw usersError;
+    if (globalError) {
+      throw globalError;
     }
 
-    if (!usersWithAutoposting || usersWithAutoposting.length === 0) {
+    // Also get posts that have per-post autoposting explicitly enabled
+    const { data: postsWithExplicitAutoposting, error: explicitError } =
+      await supabase
+        .from("generated_posts")
+        .select("id, user_id, scheduled_date")
+        .eq("status", "draft")
+        .eq("autoposting_enabled", true)
+        .not("published_notification_sent", "eq", true);
+
+    if (explicitError) {
+      console.error(
+        "[autopost] Failed to fetch posts with explicit autoposting:",
+        explicitError,
+      );
+    }
+
+    // Combine user IDs from both sources
+    const userIdsWithGlobal = (usersWithGlobalAutoposting || []).map(
+      (u) => u.user_id,
+    );
+    const userIdsFromExplicitPosts = (postsWithExplicitAutoposting || []).map(
+      (p) => p.user_id,
+    );
+    const allUserIds = [
+      ...new Set([...userIdsWithGlobal, ...userIdsFromExplicitPosts]),
+    ];
+
+    if (allUserIds.length === 0) {
       await logCronJobSuccess(runId, {
         usersProcessed: 0,
         itemsAffected: 0,
-        message: "No users with autoposting enabled",
+        message: "No users or posts with autoposting enabled",
       });
       return NextResponse.json({
         success: true,
         postsPublished: 0,
-        message: "No users with autoposting enabled",
+        message: "No users or posts with autoposting enabled",
       });
     }
 
-    const userIds = usersWithAutoposting.map((u) => u.user_id);
     let postsPublished = 0;
     let postsFailed = 0;
 
-    // For each user, check their timezone and find due posts
-    for (const userId of userIds) {
-      // Get user's timezone
+    // For each user, find and publish due posts
+    for (const userId of allUserIds) {
+      // Get user's timezone and global setting
       const { data: userData } = await supabase
         .from("users")
-        .select("timezone")
+        .select("timezone, email")
         .eq("id", userId)
         .single();
 
+      const { data: userSettings } = await supabase
+        .from("user_settings")
+        .select("autoposting_enabled")
+        .eq("user_id", userId)
+        .single();
+
       const timezone = userData?.timezone || "UTC";
+      const globalAutoposting = userSettings?.autoposting_enabled || false;
       const now = new Date();
 
-      // Find posts that are due (scheduled_date <= now and status is draft with content)
+      // Find posts that are due
       const { data: duePosts, error: postsError } = await supabase
         .from("generated_posts")
-        .select("id, content, tags, scheduled_date")
+        .select("id, content, tags, scheduled_date, autoposting_enabled, title")
         .eq("user_id", userId)
         .eq("status", "draft")
         .not("content", "is", null)
@@ -73,16 +107,25 @@ export async function GET() {
         continue;
       }
 
-      if (!duePosts || duePosts.length === 0) {
+      // Filter posts that should be auto-posted
+      const postsToAutopost = (duePosts || []).filter((post) => {
+        // Explicit per-post setting takes precedence
+        if (post.autoposting_enabled === true) return true;
+        if (post.autoposting_enabled === false) return false;
+        // If null/not set, use global setting
+        return globalAutoposting;
+      });
+
+      if (postsToAutopost.length === 0) {
         continue;
       }
 
       console.log(
-        `[autopost] User ${userId} (tz: ${timezone}): Found ${duePosts.length} posts due for publishing`,
+        `[autopost] User ${userId} (tz: ${timezone}): Found ${postsToAutopost.length} posts due for publishing`,
       );
 
       // Publish each due post
-      for (const post of duePosts) {
+      for (const post of postsToAutopost) {
         try {
           console.log(`[autopost] Publishing post ${post.id}...`);
 
@@ -99,6 +142,22 @@ export async function GET() {
               `[autopost] Successfully published post ${post.id}, twitterPostId: ${result.twitterPostId}`,
             );
             postsPublished++;
+
+            // Mark as published notification sent
+            await supabase
+              .from("generated_posts")
+              .update({
+                published_notification_sent: true,
+              })
+              .eq("id", post.id);
+
+            // Send email notification
+            if (userData?.email) {
+              await sendPublishedNotification(
+                userData.email,
+                post.title || "Untitled",
+              );
+            }
           } else {
             console.error(
               `[autopost] Failed to publish post ${post.id}: ${result.error}`,
@@ -113,14 +172,14 @@ export async function GET() {
     }
 
     await logCronJobSuccess(runId, {
-      usersProcessed: userIds.length,
+      usersProcessed: allUserIds.length,
       itemsAffected: postsPublished,
       postsFailed,
     });
 
     return NextResponse.json({
       success: true,
-      usersProcessed: userIds.length,
+      usersProcessed: allUserIds.length,
       postsPublished,
       postsFailed,
       timestamp: new Date().toISOString(),
@@ -132,5 +191,27 @@ export async function GET() {
       { error: "Autopost cron failed" },
       { status: 500 },
     );
+  }
+}
+
+async function sendPublishedNotification(email: string, postTitle: string) {
+  try {
+    console.log(
+      `[autopost] Sending published notification to ${email} for "${postTitle}"`,
+    );
+
+    // Send via your email service
+    await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/notifications/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: email,
+        subject: "Your post has been published!",
+        text: `Your post "${postTitle}" has been automatically published to X.`,
+        html: `<p>Your post "<strong>${postTitle}</strong>" has been automatically published to X.</p>`,
+      }),
+    });
+  } catch (error) {
+    console.error("[autopost] Failed to send email notification:", error);
   }
 }

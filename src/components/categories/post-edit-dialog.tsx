@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Loader2,
   RefreshCw,
@@ -44,6 +45,7 @@ import {
 import { format } from "date-fns";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
 
 interface ScheduledPost {
   id: string;
@@ -57,6 +59,7 @@ interface ScheduledPost {
   status: "generating" | "generated" | "published";
   voiceStyleId?: string | null;
   authorUsername?: string | null;
+  autopostingEnabled?: boolean | null;
 }
 
 interface PostEditDialogProps {
@@ -86,6 +89,7 @@ export function PostEditDialog({
   onDelete,
   onPublish,
 }: PostEditDialogProps) {
+  const supabase = createClient();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [scheduledTime, setScheduledTime] = useState("10:00");
@@ -103,6 +107,10 @@ export function PostEditDialog({
   const [contentHovered, setContentHovered] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [attachImage, setAttachImage] = useState(true);
+  const [autopostingEnabled, setAutopostingEnabled] = useState<boolean | null>(
+    null,
+  );
+  const [globalAutoposting, setGlobalAutoposting] = useState(false);
   const publishingRef = useRef(false);
 
   useEffect(() => {
@@ -117,8 +125,34 @@ export function PostEditDialog({
       setWarningConfirmed(false);
       setIsRegenerating(false);
       setIsGeneratingImage(false);
+      // Per-post setting: use post's value if set, otherwise fall back to global default
+      setAutopostingEnabled(post.autopostingEnabled ?? null);
     }
   }, [post]);
+
+  // Load global autoposting setting
+  useEffect(() => {
+    const loadGlobalSetting = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data } = await supabase
+        .from("user_settings")
+        .select("autoposting_enabled")
+        .eq("user_id", user.id)
+        .single();
+
+      if (data) {
+        setGlobalAutoposting(data.autoposting_enabled || false);
+      }
+    };
+
+    if (open) {
+      loadGlobalSetting();
+    }
+  }, [open, supabase]);
 
   // Check for time conflicts when time changes
   const checkTimeConflict = (time: string): string | null => {
@@ -240,6 +274,7 @@ export function PostEditDialog({
       title,
       content,
       scheduledDate: newScheduledDate,
+      autopostingEnabled,
     });
     onOpenChange(false);
   };
@@ -361,6 +396,26 @@ export function PostEditDialog({
               </div>
             )}
           </div>
+
+          {/* Autoposting Toggle */}
+          {!isPublished && (
+            <div className="flex items-center justify-between p-3 rounded-md bg-muted/50">
+              <div className="space-y-0.5">
+                <Label className="text-sm font-medium">
+                  Enable autoposting
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {(autopostingEnabled ?? globalAutoposting)
+                    ? "This post will be auto-published."
+                    : "This post will not be auto-published. You'll get a reminder to post manually."}
+                </p>
+              </div>
+              <Switch
+                checked={autopostingEnabled ?? globalAutoposting}
+                onCheckedChange={(checked) => setAutopostingEnabled(checked)}
+              />
+            </div>
+          )}
 
           {/* Title */}
           <div className="space-y-2">
