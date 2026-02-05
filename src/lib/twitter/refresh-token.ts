@@ -60,7 +60,28 @@ export async function getValidTwitterToken(
     } catch (refreshError) {
       console.error("Failed to refresh Twitter token:", refreshError);
 
-      // Clear dead tokens so the user is prompted to reconnect
+      // Race-condition guard: another request may have already refreshed
+      const { data: freshData } = await supabase
+        .from("users")
+        .select(
+          "twitter_access_token_encrypted, twitter_refresh_token_encrypted",
+        )
+        .eq("id", userId)
+        .single();
+
+      const freshAccessToken = decryptNullable(
+        freshData?.twitter_access_token_encrypted,
+      );
+
+      // If the token in DB changed, another request already refreshed it
+      if (freshAccessToken && freshAccessToken !== accessToken) {
+        console.log(
+          "[refresh-token] Token was refreshed by a concurrent request",
+        );
+        return freshAccessToken;
+      }
+
+      // Token is genuinely dead — clear so user is prompted to reconnect
       await supabase
         .from("users")
         .update({
