@@ -14,7 +14,7 @@ export interface PublishResult {
   error?: string;
 }
 
-async function getValidTokenWithClient(
+export async function getValidTokenWithClient(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<string | null> {
@@ -71,6 +71,17 @@ async function getValidTokenWithClient(
       return newAccessToken;
     } catch (refreshError) {
       console.error("[publish] Failed to refresh Twitter token:", refreshError);
+
+      // Clear dead tokens so the user is prompted to reconnect
+      console.log(`[publish] Clearing invalid tokens for user ${userId}`);
+      await supabase
+        .from("users")
+        .update({
+          twitter_access_token_encrypted: null,
+          twitter_refresh_token_encrypted: null,
+        })
+        .eq("id", userId);
+
       return null;
     }
   }
@@ -83,10 +94,12 @@ export async function publishPost(
   content: string,
   tags: string[] = [],
   imageUrl?: string | null,
+  prevalidatedToken?: string | null,
 ): Promise<PublishResult> {
   try {
-    // Get valid Twitter token (handles refresh if needed)
-    const accessToken = await getValidTokenWithClient(supabase, userId);
+    // Use pre-validated token if provided, otherwise fetch & validate
+    const accessToken =
+      prevalidatedToken ?? (await getValidTokenWithClient(supabase, userId));
 
     if (!accessToken) {
       return {

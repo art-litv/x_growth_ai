@@ -98,7 +98,7 @@ export function PendingRepliesEmail({
                 textAlign: "center" as const,
               }}
             >
-              Engaging with your audience is key to growing your presence on X.
+              Engaging with your community is key to growing your presence on X.
               Take a moment to respond to your followers!
             </p>
 

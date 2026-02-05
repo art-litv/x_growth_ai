@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { publishPost } from "@/lib/posts/publish";
+import { publishPost, getValidTokenWithClient } from "@/lib/posts/publish";
 import {
   logCronJobStart,
   logCronJobSuccess,
@@ -124,7 +124,17 @@ export async function GET() {
         `[autopost] User ${userId} (tz: ${timezone}): Found ${postsToAutopost.length} posts due for publishing`,
       );
 
-      // Publish each due post
+      // Get a valid token ONCE per user to avoid redundant 401/400 cycles
+      const validToken = await getValidTokenWithClient(supabase, userId);
+      if (!validToken) {
+        console.error(
+          `[autopost] No valid Twitter token for user ${userId}, skipping ${postsToAutopost.length} posts`,
+        );
+        postsFailed += postsToAutopost.length;
+        continue;
+      }
+
+      // Publish each due post using the pre-validated token
       for (const post of postsToAutopost) {
         try {
           console.log(`[autopost] Publishing post ${post.id}...`);
@@ -135,6 +145,8 @@ export async function GET() {
             userId,
             post.content,
             post.tags || [],
+            undefined,
+            validToken,
           );
 
           if (result.success) {
