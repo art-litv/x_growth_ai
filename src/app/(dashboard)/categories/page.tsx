@@ -56,6 +56,7 @@ export default async function CategoriesPage() {
     categoryName: string;
     categoryColor?: string | null;
     imageUrl?: string | null;
+    imageSource?: "ai" | "user" | null;
     scheduledDate: Date;
     status: "generating" | "generated" | "published";
     voiceStyleId?: string | null;
@@ -74,6 +75,7 @@ export default async function CategoriesPage() {
         scheduled_date,
         category_id,
         image_url,
+        image_source,
         categories (name, color),
         schedule_runs (voice_style_id, author_username)
       `,
@@ -93,6 +95,7 @@ export default async function CategoriesPage() {
           scheduled_date: string;
           category_id: string;
           image_url: string | null;
+          image_source: string | null;
           categories: { name: string; color: string | null } | null;
           schedule_runs: {
             voice_style_id: string | null;
@@ -115,6 +118,7 @@ export default async function CategoriesPage() {
           categoryName: p.categories?.name || "Unknown",
           categoryColor: p.categories?.color || null,
           imageUrl: p.image_url || null,
+          imageSource: (p.image_source as "ai" | "user" | null) || null,
           scheduledDate: new Date(p.scheduled_date),
           status,
           voiceStyleId: p.schedule_runs?.voice_style_id || null,
@@ -127,6 +131,7 @@ export default async function CategoriesPage() {
           categoryName: string;
           categoryColor: string | null;
           imageUrl: string | null;
+          imageSource: "ai" | "user" | null;
           scheduledDate: Date;
           status: "generating" | "generated" | "published";
           voiceStyleId: string | null;

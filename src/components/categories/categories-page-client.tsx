@@ -117,6 +117,7 @@ interface ScheduledPost {
   categoryName: string;
   categoryColor?: string | null;
   imageUrl?: string | null;
+  imageSource?: "ai" | "user" | null;
   scheduledDate: Date;
   status: "generating" | "generated" | "published";
   voiceStyleId?: string | null;
@@ -1646,14 +1647,20 @@ export function CategoriesPageClient({
         const supabase = createClient();
         await supabase
           .from("generated_posts")
-          .update({ image_url: imageUrl })
+          .update({ image_url: imageUrl, image_source: "ai" })
           .eq("id", post.id);
 
         setScheduledPosts((prev) =>
-          prev.map((p) => (p.id === post.id ? { ...p, imageUrl } : p)),
+          prev.map((p) =>
+            p.id === post.id
+              ? { ...p, imageUrl, imageSource: "ai" as const }
+              : p,
+          ),
         );
         setSelectedPost((prev) =>
-          prev?.id === post.id ? { ...prev, imageUrl } : prev,
+          prev?.id === post.id
+            ? { ...prev, imageUrl, imageSource: "ai" as const }
+            : prev,
         );
         toast.success("Image generated!");
       } else {
@@ -1663,6 +1670,51 @@ export function CategoriesPageClient({
       console.error("Image generation failed:", error);
       toast.error("Failed to generate image");
     }
+  };
+
+  const handleRemoveImage = async (post: ScheduledPost) => {
+    const supabase = createClient();
+    await supabase
+      .from("generated_posts")
+      .update({ image_url: null, image_source: null })
+      .eq("id", post.id);
+
+    setScheduledPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id ? { ...p, imageUrl: null, imageSource: null } : p,
+      ),
+    );
+    setSelectedPost((prev) =>
+      prev?.id === post.id
+        ? { ...prev, imageUrl: null, imageSource: null }
+        : prev,
+    );
+  };
+
+  const handleAttachImage = async (post: ScheduledPost, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("postId", post.id);
+
+    const response = await fetch("/api/posts/upload-image", {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) throw new Error("Failed to upload image");
+
+    const { imageUrl } = await response.json();
+
+    setScheduledPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id ? { ...p, imageUrl, imageSource: "user" as const } : p,
+      ),
+    );
+    setSelectedPost((prev) =>
+      prev?.id === post.id
+        ? { ...prev, imageUrl, imageSource: "user" as const }
+        : prev,
+    );
   };
 
   const handlePublishPost = async (post: ScheduledPost) => {
@@ -1820,6 +1872,8 @@ export function CategoriesPageClient({
         onSave={handleSavePost}
         onRegenerate={handleRegeneratePost}
         onGenerateImage={handleGenerateImage}
+        onRemoveImage={handleRemoveImage}
+        onAttachImage={handleAttachImage}
         onDelete={handleDeletePost}
         onPublish={handlePublishPost}
       />

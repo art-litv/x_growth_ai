@@ -92,7 +92,9 @@ export async function GET() {
       // Find posts that are due
       const { data: duePosts, error: postsError } = await supabase
         .from("generated_posts")
-        .select("id, content, tags, scheduled_date, autoposting_enabled, title")
+        .select(
+          "id, content, tags, scheduled_date, autoposting_enabled, title, image_url",
+        )
         .eq("user_id", userId)
         .eq("status", "draft")
         .not("content", "is", null)
@@ -145,7 +147,7 @@ export async function GET() {
             userId,
             post.content,
             post.tags || [],
-            undefined,
+            post.image_url,
             validToken,
           );
 

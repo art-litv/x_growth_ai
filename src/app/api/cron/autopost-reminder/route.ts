@@ -31,16 +31,17 @@ export async function GET() {
 
     const { data: upcomingPosts, error: postsError } = await supabase
       .from("generated_posts")
-      .select(`
+      .select(
+        `
         id,
         title,
         content,
         scheduled_date,
         autoposting_enabled,
         user_id,
-        users:users(email, timezone),
-        user_settings:user_settings(autoposting_enabled)
-      `)
+        users:users(email, timezone)
+      `,
+      )
       .eq("status", "draft")
       .not("content", "is", null)
       .not("content", "eq", "")
@@ -68,26 +69,37 @@ export async function GET() {
     let remindersSent = 0;
 
     for (const post of upcomingPosts) {
+      // Fetch user_settings separately (no FK from generated_posts)
+      const { data: userSettings } = await supabase
+        .from("user_settings")
+        .select("autoposting_enabled")
+        .eq("user_id", post.user_id)
+        .single();
+
       // Check if reminder should be sent
       // Send reminder if:
       // 1. autoposting_enabled is explicitly false, OR
       // 2. autoposting_enabled is null AND global autoposting is false
-      const globalAutoposting = post.user_settings?.[0]?.autoposting_enabled || false;
-      const shouldSendReminder = 
-        post.autoposting_enabled === false || 
+      const globalAutoposting = userSettings?.autoposting_enabled || false;
+      const shouldSendReminder =
+        post.autoposting_enabled === false ||
         (post.autoposting_enabled === null && !globalAutoposting);
 
       if (!shouldSendReminder) {
         continue;
       }
 
-      const userEmail = post.users?.[0]?.email;
+      const userEmail = (
+        post.users as unknown as { email: string; timezone: string }[]
+      )?.[0]?.email;
       if (!userEmail) {
         console.log(`[reminder] No email for user ${post.user_id}, skipping`);
         continue;
       }
 
-      const timezone = post.users?.[0]?.timezone || "UTC";
+      const timezone =
+        (post.users as unknown as { email: string; timezone: string }[])?.[0]
+          ?.timezone || "UTC";
       const scheduledDate = new Date(post.scheduled_date);
       const formattedTime = scheduledDate.toLocaleTimeString("en-US", {
         hour: "2-digit",
@@ -96,18 +108,23 @@ export async function GET() {
       });
 
       try {
-        console.log(`[reminder] Sending reminder for post ${post.id} to ${userEmail}`);
+        console.log(
+          `[reminder] Sending reminder for post ${post.id} to ${userEmail}`,
+        );
 
-        await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/notifications/send`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: userEmail,
-            subject: `Reminder: Post scheduled for ${formattedTime}`,
-            text: `Your post "${post.title || "Untitled"}" is scheduled to be published at ${formattedTime} (${timezone}). Please log in to manually publish it.`,
-            html: `<p>Your post "<strong>${post.title || "Untitled"}</strong>" is scheduled to be published at <strong>${formattedTime}</strong> (${timezone}).</p><p>Please <a href="${process.env.NEXT_PUBLIC_APP_URL}/categories">log in</a> to manually publish it.</p>`,
-          }),
-        });
+        await fetch(
+          `${process.env.NEXT_PUBLIC_APP_URL}/api/notifications/send`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: userEmail,
+              subject: `Reminder: Post scheduled for ${formattedTime}`,
+              text: `Your post "${post.title || "Untitled"}" is scheduled to be published at ${formattedTime} (${timezone}). Please log in to manually publish it.`,
+              html: `<p>Your post "<strong>${post.title || "Untitled"}</strong>" is scheduled to be published at <strong>${formattedTime}</strong> (${timezone}).</p><p>Please <a href="${process.env.NEXT_PUBLIC_APP_URL}/categories">log in</a> to manually publish it.</p>`,
+            }),
+          },
+        );
 
         // Mark reminder as sent
         await supabase
@@ -117,7 +134,10 @@ export async function GET() {
 
         remindersSent++;
       } catch (error) {
-        console.error(`[reminder] Failed to send reminder for post ${post.id}:`, error);
+        console.error(
+          `[reminder] Failed to send reminder for post ${post.id}:`,
+          error,
+        );
       }
     }
 
