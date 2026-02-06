@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { MyRepliesClient } from "@/components/reply-guy/my-replies-client";
+import { getUser } from "@/lib/supabase/queries/users";
 
 export default async function MyRepliesPage() {
   const supabase = await createClient();
@@ -9,6 +10,8 @@ export default async function MyRepliesPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  const userData = await getUser(supabase, user.id);
 
   const { data: publishedPosts, error: postsError } = await supabase
     .from("generated_posts")
@@ -35,6 +38,7 @@ export default async function MyRepliesPage() {
     <MyRepliesClient
       initialPosts={publishedPosts || []}
       initialReplies={postReplies || []}
+      twitterCharacterLimit={userData.twitter_character_limit || 280}
     />
   );
 }

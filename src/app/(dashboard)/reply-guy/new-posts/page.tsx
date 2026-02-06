@@ -26,6 +26,7 @@ export default async function NewPostsPage() {
       userTimezone={userData.timezone || "UTC"}
       activeHoursStart={userData.active_hours_start ?? 9}
       activeHoursEnd={userData.active_hours_end ?? 21}
+      twitterCharacterLimit={userData.twitter_character_limit || 280}
     />
   );
 }

@@ -55,11 +55,13 @@ interface PostReply {
 interface MyRepliesClientProps {
   initialPosts: PublishedPost[];
   initialReplies: PostReply[];
+  twitterCharacterLimit?: number;
 }
 
 export function MyRepliesClient({
   initialPosts,
   initialReplies,
+  twitterCharacterLimit = 280,
 }: MyRepliesClientProps) {
   const { decrementUnansweredCount, setUnansweredCount } = useReplyGuy();
   const [posts] = useState(initialPosts);
@@ -626,10 +628,10 @@ export function MyRepliesClient({
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Write your reply..."
                     rows={3}
-                    maxLength={280}
+                    maxLength={twitterCharacterLimit}
                   />
                   <p className="text-xs text-muted-foreground text-right">
-                    {replyText.length}/280
+                    {replyText.length}/{twitterCharacterLimit}
                   </p>
                 </div>
 

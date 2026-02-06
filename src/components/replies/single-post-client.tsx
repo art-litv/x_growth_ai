@@ -47,12 +47,14 @@ interface SinglePostClientProps {
   post: Post;
   isExpired: boolean;
   replySuggestionsCount: number;
+  twitterCharacterLimit?: number;
 }
 
 export function SinglePostClient({
   post,
   isExpired,
   replySuggestionsCount,
+  twitterCharacterLimit = 280,
 }: SinglePostClientProps) {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -376,10 +378,10 @@ export function SinglePostClient({
               onChange={(e) => setSelectedReply(e.target.value)}
               placeholder="Write your reply..."
               rows={4}
-              maxLength={280}
+              maxLength={twitterCharacterLimit}
             />
             <p className="text-xs text-muted-foreground text-right">
-              {selectedReply.length}/280
+              {selectedReply.length}/{twitterCharacterLimit}
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm">

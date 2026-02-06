@@ -55,6 +55,7 @@ interface RepliesPageClientProps {
   userTimezone: string;
   activeHoursStart: number;
   activeHoursEnd: number;
+  twitterCharacterLimit?: number;
 }
 
 export function RepliesPageClient({
@@ -63,6 +64,7 @@ export function RepliesPageClient({
   userTimezone,
   activeHoursStart,
   activeHoursEnd,
+  twitterCharacterLimit = 280,
 }: RepliesPageClientProps) {
   const { decrementQueueCount, setQueueCount } = useReplyGuy();
   const [queue, setQueue] = useState(initialQueue);
@@ -713,10 +715,10 @@ export function RepliesPageClient({
               onChange={(e) => setSelectedReply(e.target.value)}
               placeholder="Write your reply..."
               rows={4}
-              maxLength={280}
+              maxLength={twitterCharacterLimit}
             />
             <p className="text-xs text-muted-foreground text-right">
-              {selectedReply.length}/280
+              {selectedReply.length}/{twitterCharacterLimit}
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm">
