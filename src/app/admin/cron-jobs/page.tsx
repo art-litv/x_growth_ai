@@ -11,8 +11,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { format } from "date-fns";
+import { Loader2, Play } from "lucide-react";
+import { toast } from "sonner";
 
 interface CronJobRun {
   id: string;
@@ -32,9 +41,20 @@ const JOB_TYPE_LABELS: Record<string, string> = {
   "generate-posts": "Generate Posts",
   "check-post-replies": "Check Replies",
   "scheduled-posts-reminder": "Post Reminder",
-  "update-follower-count": "Update Followers",
-  "update-post-views": "Update Views",
+  autopost: "Autopost",
+  "autopost-reminder": "Autopost Reminder",
+  "update-analytics": "Update Analytics",
 };
+
+const AVAILABLE_CRON_JOBS = [
+  { value: "fetch-posts", label: "Fetch Posts" },
+  { value: "generate-posts", label: "Generate Posts" },
+  { value: "check-post-replies", label: "Check Replies" },
+  { value: "scheduled-posts-reminder", label: "Post Reminder" },
+  { value: "autopost", label: "Autopost" },
+  { value: "autopost-reminder", label: "Autopost Reminder" },
+  { value: "update-analytics", label: "Update Analytics" },
+];
 
 export default function AdminCronJobsPage() {
   const [cronRuns, setCronRuns] = useState<CronJobRun[]>([]);
@@ -48,6 +68,9 @@ export default function AdminCronJobsPage() {
   const [selectedContent, setSelectedContent] = useState<string | null>(null);
   const [dialogTitle, setDialogTitle] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [runDialogOpen, setRunDialogOpen] = useState(false);
+  const [selectedJob, setSelectedJob] = useState("");
+  const [isRunning, setIsRunning] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -62,6 +85,36 @@ export default function AdminCronJobsPage() {
 
     fetchData();
   }, []);
+
+  const handleRunCronJob = async () => {
+    if (!selectedJob) return;
+    setIsRunning(true);
+    try {
+      const response = await fetch(`/api/cron/${selectedJob}`);
+      const data = await response.json();
+      if (response.ok) {
+        toast.success(
+          `${JOB_TYPE_LABELS[selectedJob] || selectedJob} completed`,
+        );
+      } else {
+        toast.error(data.error || "Cron job failed");
+      }
+      // Refresh the table
+      const runsResponse = await fetch("/api/admin/cron-runs");
+      if (runsResponse.ok) {
+        const runsData = await runsResponse.json();
+        setCronRuns(runsData.runs || []);
+        setStats(runsData.stats);
+      }
+    } catch (error) {
+      console.error("Failed to run cron job:", error);
+      toast.error("Failed to run cron job");
+    } finally {
+      setIsRunning(false);
+      setRunDialogOpen(false);
+      setSelectedJob("");
+    }
+  };
 
   const openDialog = (title: string, content: string) => {
     setDialogTitle(title);
@@ -191,11 +244,17 @@ export default function AdminCronJobsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Cron Job Runs</h1>
-        <p className="text-muted-foreground">
-          History of automated job executions
-        </p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Cron Job Runs</h1>
+          <p className="text-muted-foreground">
+            History of automated job executions
+          </p>
+        </div>
+        <Button onClick={() => setRunDialogOpen(true)}>
+          <Play className="h-4 w-4 mr-2" />
+          Run Cron Job
+        </Button>
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
@@ -266,6 +325,42 @@ export default function AdminCronJobsPage() {
             rows={15}
             className="font-mono text-sm"
           />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={runDialogOpen} onOpenChange={setRunDialogOpen}>
+        <DialogContent className="max-w-sm sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Run Cron Job</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Select value={selectedJob} onValueChange={setSelectedJob}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select a cron job..." />
+              </SelectTrigger>
+              <SelectContent>
+                {AVAILABLE_CRON_JOBS.map((job) => (
+                  <SelectItem key={job.value} value={job.value}>
+                    {job.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              onClick={handleRunCronJob}
+              disabled={!selectedJob || isRunning}
+              className="w-full"
+            >
+              {isRunning ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Running...
+                </>
+              ) : (
+                "Run"
+              )}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

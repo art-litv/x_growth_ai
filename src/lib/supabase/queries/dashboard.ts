@@ -1,6 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-
 type Client = SupabaseClient;
 
 interface FollowerSnapshot {
@@ -104,10 +103,12 @@ export async function getDashboardStats(
     .map((s) => s.follower_count);
 
   // Convert to delta values - show change relative to first data point
-  // If no change or only 1 data point, show flat line at 0
   let followerSparkline: number[];
-  if (rawFollowerData.length <= 1 || followersChange === 0) {
-    // No history or no change - flat line at 0
+  const hasVariance =
+    rawFollowerData.length > 1 &&
+    rawFollowerData.some((v) => v !== rawFollowerData[0]);
+  if (!hasVariance) {
+    // No history or all values identical - flat line at 0
     followerSparkline = [0, 0, 0, 0, 0, 0, 0];
   } else {
     // Show deltas from first value
