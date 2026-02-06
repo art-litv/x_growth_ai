@@ -91,6 +91,7 @@ export function SchedulePostsDialog({
     VOICE_STYLES.find((s) => s.id === defaultTone) || DEFAULT_VOICE_STYLE;
   const [voiceStyle, setVoiceStyle] = useState<VoiceStyle>(defaultStyle);
   const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
+  const [timeGapInput, setTimeGapInput] = useState(String(initialTimeGap));
 
   // Update voice style and author when single category is selected
   useEffect(() => {
@@ -490,10 +491,14 @@ export function SchedulePostsDialog({
                       type="number"
                       min={5}
                       max={480}
-                      value={initialTimeGap}
-                      onChange={(e) =>
-                        handleTimeGapChange(Number(e.target.value))
-                      }
+                      value={timeGapInput}
+                      onChange={(e) => {
+                        setTimeGapInput(e.target.value);
+                        const num = Number(e.target.value);
+                        if (e.target.value && !isNaN(num)) {
+                          handleTimeGapChange(num);
+                        }
+                      }}
                     />
                     <p className="text-xs text-muted-foreground">
                       Between same-day posts

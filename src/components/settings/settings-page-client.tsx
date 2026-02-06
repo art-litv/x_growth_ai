@@ -68,16 +68,16 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
   // Settings state
   const [timezone, setTimezone] = useState(user.timezone || "Europe/Kyiv");
   const [likesGoal, setLikesGoal] = useState(
-    user.user_settings?.daily_likes_goal || 10,
+    String(user.user_settings?.daily_likes_goal || 10),
   );
   const [commentsGoal, setCommentsGoal] = useState(
-    user.user_settings?.daily_comments_goal || 5,
+    String(user.user_settings?.daily_comments_goal || 5),
   );
   const [postsGoal, setPostsGoal] = useState(
-    user.user_settings?.daily_posts_goal || 1,
+    String(user.user_settings?.daily_posts_goal || 1),
   );
   const [replySuggestionsCount, setReplySuggestionsCount] = useState(
-    user.user_settings?.reply_suggestions_count || 3,
+    String(user.user_settings?.reply_suggestions_count || 3),
   );
   const [postPrompt, setPostPrompt] = useState(
     user.user_settings?.post_prompt || "",
@@ -94,7 +94,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
     user.scheduling_start_time || "10:00",
   );
   const [schedulingTimeGap, setSchedulingTimeGap] = useState(
-    user.scheduling_time_gap || 60,
+    String(user.scheduling_time_gap || 60),
   );
   const [showTimeGapWarning, setShowTimeGapWarning] = useState(false);
   const [timeGapWarningConfirmed, setTimeGapWarningConfirmed] = useState(false);
@@ -127,7 +127,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
         .update({
           timezone,
           scheduling_start_time: schedulingStartTime,
-          scheduling_time_gap: schedulingTimeGap,
+          scheduling_time_gap: Number(schedulingTimeGap) || 60,
           updated_at: new Date().toISOString(),
         })
         .eq("id", user.id);
@@ -151,17 +151,26 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
     }
   };
 
+  const hasInvalidLimits =
+    !likesGoal || !commentsGoal || !postsGoal || !replySuggestionsCount;
+
+  const hasInvalidGeneralNumbers = !schedulingTimeGap;
+
   const saveLimitsSettings = async () => {
+    if (hasInvalidLimits) {
+      toast.error("Please fill in all fields with valid numbers");
+      return;
+    }
     setIsSaving(true);
     try {
       const response = await fetch("/api/settings/limits", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          likesGoal,
-          commentsGoal,
-          postsGoal,
-          replySuggestionsCount,
+          likesGoal: Number(likesGoal),
+          commentsGoal: Number(commentsGoal),
+          postsGoal: Number(postsGoal),
+          replySuggestionsCount: Number(replySuggestionsCount),
         }),
       });
 
@@ -173,10 +182,10 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
 
       // Update local state with validated values from server
       if (data.limits) {
-        setLikesGoal(data.limits.likesGoal);
-        setCommentsGoal(data.limits.commentsGoal);
-        setPostsGoal(data.limits.postsGoal);
-        setReplySuggestionsCount(data.limits.replySuggestionsCount);
+        setLikesGoal(String(data.limits.likesGoal));
+        setCommentsGoal(String(data.limits.commentsGoal));
+        setPostsGoal(String(data.limits.postsGoal));
+        setReplySuggestionsCount(String(data.limits.replySuggestionsCount));
       }
 
       toast.success("Limits saved");
@@ -423,13 +432,14 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                     max={480}
                     value={schedulingTimeGap}
                     onChange={(e) => {
-                      const newValue = Number(e.target.value);
-                      const previousValue = schedulingTimeGap;
+                      const raw = e.target.value;
+                      const newValue = Number(raw);
+                      const previousValue = Number(schedulingTimeGap);
 
-                      setSchedulingTimeGap(newValue);
+                      setSchedulingTimeGap(raw);
 
                       // Show warning only when changing from >=60 to <60
-                      if (previousValue >= 60 && newValue < 60) {
+                      if (raw && previousValue >= 60 && newValue < 60) {
                         setShowTimeGapWarning(true);
                         setTimeGapWarningConfirmed(false);
                       } else if (newValue >= 60) {
@@ -489,7 +499,10 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
             </CardContent>
           </Card>
 
-          <Button onClick={saveGeneralSettings} disabled={isSaving}>
+          <Button
+            onClick={saveGeneralSettings}
+            disabled={isSaving || hasInvalidGeneralNumbers}
+          >
             {isSaving ? (
               <Loader2 className="h-4 w-4 animate-spin mr-2" />
             ) : (
@@ -515,14 +528,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                     min={1}
                     max={50}
                     value={likesGoal}
-                    onChange={(e) =>
-                      setLikesGoal(
-                        Math.min(
-                          50,
-                          Math.max(1, parseInt(e.target.value) || 1),
-                        ),
-                      )
-                    }
+                    onChange={(e) => setLikesGoal(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -533,14 +539,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                     min={1}
                     max={10}
                     value={commentsGoal}
-                    onChange={(e) =>
-                      setCommentsGoal(
-                        Math.min(
-                          10,
-                          Math.max(1, parseInt(e.target.value) || 1),
-                        ),
-                      )
-                    }
+                    onChange={(e) => setCommentsGoal(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -551,11 +550,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                     min={1}
                     max={4}
                     value={postsGoal}
-                    onChange={(e) =>
-                      setPostsGoal(
-                        Math.min(4, Math.max(1, parseInt(e.target.value) || 1)),
-                      )
-                    }
+                    onChange={(e) => setPostsGoal(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -566,16 +561,17 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                     min={1}
                     max={10}
                     value={replySuggestionsCount}
-                    onChange={(e) =>
-                      setReplySuggestionsCount(parseInt(e.target.value) || 3)
-                    }
+                    onChange={(e) => setReplySuggestionsCount(e.target.value)}
                   />
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Button onClick={saveLimitsSettings} disabled={isSaving}>
+          <Button
+            onClick={saveLimitsSettings}
+            disabled={isSaving || hasInvalidLimits}
+          >
             {isSaving ? (
               <Loader2 className="h-4 w-4 animate-spin mr-2" />
             ) : (

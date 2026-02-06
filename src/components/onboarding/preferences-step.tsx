@@ -17,9 +17,9 @@ export function PreferencesStep({
   onNext,
   isLoading: externalLoading,
 }: PreferencesStepProps) {
-  const [likesGoal, setLikesGoal] = useState(10);
-  const [commentsGoal, setCommentsGoal] = useState(5);
-  const [postsGoal, setPostsGoal] = useState(1);
+  const [likesGoal, setLikesGoal] = useState("10");
+  const [commentsGoal, setCommentsGoal] = useState("5");
+  const [postsGoal, setPostsGoal] = useState("1");
   const [isSaving, setIsSaving] = useState(false);
   const supabase = createClient();
 
@@ -43,9 +43,9 @@ export function PreferencesStep({
       .single();
 
     if (data) {
-      setLikesGoal(data.daily_likes_goal || 10);
-      setCommentsGoal(data.daily_comments_goal || 5);
-      setPostsGoal(data.daily_posts_goal || 1);
+      setLikesGoal(String(data.daily_likes_goal || 10));
+      setCommentsGoal(String(data.daily_comments_goal || 5));
+      setPostsGoal(String(data.daily_posts_goal || 1));
     }
   };
 
@@ -57,9 +57,9 @@ export function PreferencesStep({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          likesGoal,
-          commentsGoal,
-          postsGoal,
+          likesGoal: Number(likesGoal),
+          commentsGoal: Number(commentsGoal),
+          postsGoal: Number(postsGoal),
           replySuggestionsCount: 3, // Default value for onboarding
         }),
       });
@@ -72,9 +72,9 @@ export function PreferencesStep({
 
       // Update local state with validated values from server
       if (data.limits) {
-        setLikesGoal(data.limits.likesGoal);
-        setCommentsGoal(data.limits.commentsGoal);
-        setPostsGoal(data.limits.postsGoal);
+        setLikesGoal(String(data.limits.likesGoal));
+        setCommentsGoal(String(data.limits.commentsGoal));
+        setPostsGoal(String(data.limits.postsGoal));
       }
 
       onNext();
@@ -113,11 +113,7 @@ export function PreferencesStep({
             min={1}
             max={50}
             value={likesGoal}
-            onChange={(e) =>
-              setLikesGoal(
-                Math.min(50, Math.max(1, parseInt(e.target.value) || 1)),
-              )
-            }
+            onChange={(e) => setLikesGoal(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
             Number of posts to like per day (max 50)
@@ -132,11 +128,7 @@ export function PreferencesStep({
             min={1}
             max={10}
             value={commentsGoal}
-            onChange={(e) =>
-              setCommentsGoal(
-                Math.min(10, Math.max(1, parseInt(e.target.value) || 1)),
-              )
-            }
+            onChange={(e) => setCommentsGoal(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
             Number of replies to leave per day (max 10)
@@ -151,11 +143,7 @@ export function PreferencesStep({
             min={1}
             max={4}
             value={postsGoal}
-            onChange={(e) =>
-              setPostsGoal(
-                Math.min(4, Math.max(1, parseInt(e.target.value) || 1)),
-              )
-            }
+            onChange={(e) => setPostsGoal(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
             Number of posts to publish per day (max 4)
