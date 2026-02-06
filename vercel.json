@@ -15,6 +15,14 @@
     {
       "path": "/api/cron/autopost-reminder",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/update-analytics",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/scheduled-posts-reminder",
+      "schedule": "*/5 * * * *"
     }
   ]
 }
