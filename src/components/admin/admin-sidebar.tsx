@@ -11,6 +11,7 @@ import {
   Clock,
   ArrowLeft,
   Cog,
+  MessageSquarePlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -21,6 +22,7 @@ const adminNavigation = [
   { name: "Posts", href: "/admin/posts", icon: FileText },
   { name: "Schedules", href: "/admin/schedules", icon: Clock },
   { name: "Cron Jobs", href: "/admin/cron-jobs", icon: Cog },
+  { name: "Feedback", href: "/admin/feedback", icon: MessageSquarePlus },
 ];
 
 export function AdminSidebar() {
@@ -55,7 +57,7 @@ export function AdminSidebar() {
                 "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                 isActive
                   ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
               )}
             >
               <item.icon className="h-4 w-4" />
