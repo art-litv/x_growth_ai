@@ -50,6 +50,15 @@ export async function GET() {
 
       if (!isMorningReminder && !isEveningReminder) continue;
 
+      // Check if user has global autoposting enabled
+      const { data: userSettings } = await supabase
+        .from("user_settings")
+        .select("autoposting_enabled")
+        .eq("user_id", user.id)
+        .single();
+
+      const globalAutoposting = userSettings?.autoposting_enabled || false;
+
       // Get today's date in user's timezone (start of day)
       const todayStart = new Date(userTime);
       todayStart.setHours(0, 0, 0, 0);
@@ -60,7 +69,7 @@ export async function GET() {
       // Query scheduled posts for today that are not published
       const { data: scheduledPosts, error: postsError } = await supabase
         .from("generated_posts")
-        .select("id, scheduled_date, status")
+        .select("id, scheduled_date, status, autoposting_enabled")
         .eq("user_id", user.id)
         .neq("status", "published")
         .gte("scheduled_date", todayStart.toISOString())
@@ -71,13 +80,21 @@ export async function GET() {
         continue;
       }
 
-      // Skip if no unpublished posts for today
-      if (!scheduledPosts || scheduledPosts.length === 0) continue;
+      // Filter out posts that will be auto-posted (per-post or global setting)
+      const postsNeedingReminder = (scheduledPosts || []).filter((post) => {
+        if (post.autoposting_enabled === true) return false;
+        if (post.autoposting_enabled === null && globalAutoposting)
+          return false;
+        return true;
+      });
+
+      // Skip if no posts need manual publishing
+      if (postsNeedingReminder.length === 0) continue;
 
       try {
         const emailHtml = await render(
           ScheduledPostsReminderEmail({
-            postCount: scheduledPosts.length,
+            postCount: postsNeedingReminder.length,
             categoriesUrl: `${baseUrl}/categories`,
             isEvening: isEveningReminder,
           }),
@@ -90,8 +107,8 @@ export async function GET() {
           from: "Commeta <notifications@aisosupport.space>",
           to: user.email,
           subject: isEveningReminder
-            ? `⏰ Don't forget to publish your ${scheduledPosts.length} scheduled post${scheduledPosts.length > 1 ? "s" : ""} today!`
-            : `📅 You have ${scheduledPosts.length} post${scheduledPosts.length > 1 ? "s" : ""} scheduled for today!`,
+            ? `⏰ Don't forget to publish your ${postsNeedingReminder.length} scheduled post${postsNeedingReminder.length > 1 ? "s" : ""} today!`
+            : `📅 You have ${postsNeedingReminder.length} post${postsNeedingReminder.length > 1 ? "s" : ""} scheduled for today!`,
           html: emailHtml,
           headers: {
             "X-Entity-Ref-ID": `Commeta-reminder-${Date.now()}`,
@@ -105,7 +122,7 @@ export async function GET() {
 
         emailsSent++;
         console.log(
-          `Sent ${isEveningReminder ? "evening" : "morning"} reminder to ${user.email} for ${scheduledPosts.length} posts`,
+          `Sent ${isEveningReminder ? "evening" : "morning"} reminder to ${user.email} for ${postsNeedingReminder.length} posts`,
         );
       } catch (emailError) {
         console.error(`Failed to send reminder to ${user.email}:`, emailError);
