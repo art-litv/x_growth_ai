@@ -9,6 +9,21 @@ import {
   logCronJobFailure,
 } from "@/lib/supabase/cron-logger";
 
+interface TwitterReply {
+  id?: string;
+  tweetId?: string;
+  text?: string;
+  createdAt?: string;
+  inReplyToId?: string;
+  replyCount?: number;
+  author?: {
+    id?: string;
+    userName?: string;
+    name?: string;
+    profilePicture?: string;
+  };
+}
+
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
 export async function GET() {
@@ -289,8 +304,7 @@ async function checkRepliesToUserReplies(
   console.log(`Searching for replies to @${user.twitter_username}'s comments`);
 
   let newRepliesCount = 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allReplies: any[] = [];
+  const allReplies: TwitterReply[] = [];
 
   try {
     // 1. Use advanced search to find all tweets mentioning user (excluding user's own) with pagination
@@ -313,7 +327,7 @@ async function checkRepliesToUserReplies(
       if (!searchRes.ok) break;
 
       const searchData = (await searchRes.json()) as {
-        tweets?: unknown[];
+        tweets?: TwitterReply[];
         has_next_page?: boolean;
         next_cursor?: string;
       };
@@ -345,12 +359,11 @@ async function checkRepliesToUserReplies(
         if (!repliesRes.ok) continue;
 
         const repliesData = await repliesRes.json();
-        const postReplies = repliesData.tweets || [];
+        const postReplies = repliesData.replies || [];
 
         // Find user's reply in this thread
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const userReply = postReplies.find(
-          (r: any) =>
+          (r: TwitterReply) =>
             r.author?.userName?.toLowerCase() ===
             user.twitter_username?.toLowerCase(),
         );
@@ -373,16 +386,15 @@ async function checkRepliesToUserReplies(
 
             if (userReplyRepliesRes.ok) {
               const userReplyRepliesData = await userReplyRepliesRes.json();
-              allReplies.push(...(userReplyRepliesData.tweets || []));
+              allReplies.push(...(userReplyRepliesData.replies || []));
             }
           }
         }
 
         // Also check if any reply in the thread is replying to user's known reply
         if (post.user_reply_tweet_id) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const repliesToUserReply = postReplies.filter(
-            (r: any) => r.inReplyToId === post.user_reply_tweet_id,
+            (r: TwitterReply) => r.inReplyToId === post.user_reply_tweet_id,
           );
           allReplies.push(...repliesToUserReply);
         }
@@ -396,10 +408,9 @@ async function checkRepliesToUserReplies(
 
     // Deduplicate replies
     const seenIds = new Set<string>();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const replies = allReplies.filter((r: any) => {
+    const replies = allReplies.filter((r: TwitterReply) => {
       const id = r.id || r.tweetId;
-      if (seenIds.has(id)) return false;
+      if (!id || seenIds.has(id)) return false;
       seenIds.add(id);
       return true;
     });
@@ -449,10 +460,11 @@ async function checkRepliesToUserReplies(
 
       // Find matching post_queue entry by inReplyToId (optional)
       const inReplyToId = reply.inReplyToId;
-      const postQueueId =
-        postByReplyId.get(inReplyToId) ||
-        postByTwitterId.get(inReplyToId) ||
-        null;
+      const postQueueId = inReplyToId
+        ? postByReplyId.get(inReplyToId) ||
+          postByTwitterId.get(inReplyToId) ||
+          null
+        : null;
 
       console.log(`Inserting reply ${replyId} from @${authorUsername}`);
 
