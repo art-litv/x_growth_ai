@@ -164,7 +164,7 @@ export function FollowerGrowthChart({
                     if (active && payload && payload.length) {
                       const data = payload[0].payload;
                       return (
-                        <div className="bg-popover border rounded-lg shadow-lg p-2">
+                        <div className="bg-popover text-popover-foreground border rounded-lg shadow-lg p-2">
                           <p className="text-xs text-muted-foreground">
                             {formatTooltipDate(data.date)}
                           </p>
