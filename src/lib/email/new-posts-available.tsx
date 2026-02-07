@@ -42,25 +42,18 @@ export function NewPostsAvailableEmail({
               textAlign: "center" as const,
             }}
           >
-            <div
+            <img
+              src="https://x-growth-ai.vercel.app/logo_full_dark.svg"
+              alt="Commeta"
+              width="160"
+              height="41"
               style={{
-                fontSize: "28px",
-                fontWeight: "bold",
-                color: "#ffffff",
-                letterSpacing: "-0.5px",
+                display: "block",
+                margin: "0 auto",
+                maxWidth: "160px",
+                height: "auto",
               }}
-            >
-              🚀 Commeta
-            </div>
-            <div
-              style={{
-                fontSize: "14px",
-                color: "rgba(255, 255, 255, 0.8)",
-                marginTop: "4px",
-              }}
-            >
-              Your X Growth Assistant
-            </div>
+            />
           </div>
 
           {/* Main content */}
@@ -172,7 +165,20 @@ export function NewPostsAvailableEmail({
                 margin: "0",
               }}
             >
-              Sent by Commeta • Your AI-powered X growth assistant
+              Sent by{" "}
+              <img
+                src="https://x-growth-ai.vercel.app/logo_full.svg"
+                alt="Commeta"
+                width="72"
+                height="18"
+                style={{
+                  display: "inline-block",
+                  verticalAlign: "middle",
+                  maxWidth: "72px",
+                  height: "auto",
+                }}
+              />{" "}
+              • Your AI-powered X growth assistant
             </p>
           </div>
         </div>
