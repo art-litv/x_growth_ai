@@ -302,7 +302,6 @@ export function Sidebar() {
         )}
       >
         <div className="px-3 py-3 flex items-center justify-between">
-          <ThemeLogo width={120} height={30} />
           <Button variant="ghost" size="icon" onClick={closeMobile}>
             <X className="h-5 w-5" />
           </Button>
@@ -364,10 +363,7 @@ export function Sidebar() {
 
       {/* Desktop sidebar - full width */}
       <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
-        <div className="px-4 pt-6 pb-2">
-          <ThemeLogo width={140} height={35} />
-        </div>
-        <div className="px-4 py-3">
+        <div className="px-4 pt-8 pb-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Avatar className="h-10 w-10">
