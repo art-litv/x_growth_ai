@@ -201,8 +201,8 @@ export default function OnboardingPage() {
       {/* Main content area */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 pb-32">
         <div className="w-full max-w-3xl">
-          <div className="mb-6">
-            <ThemeLogo width={160} height={40} />
+          <div className="mb-6 -ml-1">
+            <ThemeLogo width={140} height={45} />
           </div>
           <div className="mb-8">
             <h1 className="text-3xl font-bold">{STEPS[currentStep].title}</h1>

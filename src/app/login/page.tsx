@@ -45,7 +45,7 @@ export default function LoginPage() {
       <Card className="w-full max-w-md mx-4">
         <CardHeader className="text-center">
           <div className="flex justify-center mb-2">
-            <ThemeLogo width={200} height={50} />
+            <ThemeLogo width={280} height={90} />
           </div>
           <CardDescription>Sign in to your account</CardDescription>
         </CardHeader>

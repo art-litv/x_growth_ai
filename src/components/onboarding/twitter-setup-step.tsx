@@ -188,8 +188,7 @@ export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
             </div>
             <h2 className="text-xl font-semibold">Connect your X account</h2>
             <p className="text-muted-foreground max-w-md">
-              We&apos;ll analyze your profile to recommend relevant communities
-              and help you grow your audience.
+              Connect your X account to start using Commeta.
             </p>
           </div>
 

@@ -21,6 +21,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ThemeLogo } from "@/components/ui/theme-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 type NavChild = {
@@ -256,7 +257,8 @@ export function Sidebar() {
     <>
       {/* Mobile collapsed sidebar - icons only */}
       <div className="md:hidden flex flex-col h-full w-16 bg-card border-r">
-        <div className="p-3 flex justify-center">
+        <div className="p-2 flex flex-col items-center gap-1">
+          <ThemeLogo iconOnly width={128} height={32} />
           <Button
             variant="ghost"
             size="icon"
@@ -299,28 +301,29 @@ export function Sidebar() {
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="px-3 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Avatar className="h-10 w-10">
-              <AvatarImage
-                src={userInfo?.avatarUrl || undefined}
-                alt={userInfo?.fullName}
-              />
-              <AvatarFallback className="bg-primary text-primary-foreground">
-                {userInfo ? getInitials(userInfo.fullName) : "U"}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold truncate max-w-[120px]">
-                {userInfo?.fullName || "User"}
-              </span>
-              <span className="text-xs text-muted-foreground">Pro Plan</span>
-            </div>
-            <StreakStatus />
-          </div>
+        <div className="px-3 py-3 flex items-center justify-between">
+          <ThemeLogo width={120} height={30} />
           <Button variant="ghost" size="icon" onClick={closeMobile}>
             <X className="h-5 w-5" />
           </Button>
+        </div>
+        <div className="px-3 pb-3 flex items-center gap-3">
+          <Avatar className="h-10 w-10">
+            <AvatarImage
+              src={userInfo?.avatarUrl || undefined}
+              alt={userInfo?.fullName}
+            />
+            <AvatarFallback className="bg-primary text-primary-foreground">
+              {userInfo ? getInitials(userInfo.fullName) : "U"}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold truncate max-w-[120px]">
+              {userInfo?.fullName || "User"}
+            </span>
+            <span className="text-xs text-muted-foreground">Pro Plan</span>
+          </div>
+          <StreakStatus />
         </div>
         <nav className="flex-1 px-3 space-y-1">
           {navigation.map((item) => renderNavItem(item, true))}
@@ -361,7 +364,10 @@ export function Sidebar() {
 
       {/* Desktop sidebar - full width */}
       <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
-        <div className="px-4 py-6 pt-8">
+        <div className="px-4 pt-6 pb-2">
+          <ThemeLogo width={140} height={35} />
+        </div>
+        <div className="px-4 py-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Avatar className="h-10 w-10">

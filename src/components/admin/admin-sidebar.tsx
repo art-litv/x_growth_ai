@@ -14,6 +14,7 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ThemeLogo } from "@/components/ui/theme-logo";
 
 const adminNavigation = [
   { name: "Overview", href: "/admin", icon: LayoutDashboard },
@@ -31,15 +32,15 @@ export function AdminSidebar() {
 
   return (
     <div className="flex flex-col h-full w-56 bg-card border-r shrink-0">
-      <div className="p-4 border-b">
+      <div className="p-4 border-b space-y-3">
+        <ThemeLogo width={120} height={30} />
         <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-destructive/10 flex items-center justify-center">
-            <Cog className="h-4 w-4 text-destructive" />
+          <div className="h-6 w-6 rounded-md bg-destructive/10 flex items-center justify-center">
+            <Cog className="h-3.5 w-3.5 text-destructive" />
           </div>
-          <div>
-            <h2 className="text-sm font-semibold">Admin Panel</h2>
-            <p className="text-xs text-muted-foreground">Internal Tools</p>
-          </div>
+          <p className="text-xs font-medium text-muted-foreground">
+            Admin Panel
+          </p>
         </div>
       </div>
 
