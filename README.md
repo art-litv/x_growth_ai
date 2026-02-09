@@ -1,4 +1,4 @@
-# X Growth AI
+# Commeta
 
 A personal X (Twitter) growth assistant that analyzes external posts, generates persona-aligned content suggestions, manages engagement, and provides daily action plans.
 

@@ -1,4 +1,4 @@
-X Growth AI Tool
+Commeta Tool
 
 Build a personal X (Twitter) growth assistant. The system analyzes external posts and my follows, generates persona-aligned content suggestions, manages engagement, and provides daily action plans.
 

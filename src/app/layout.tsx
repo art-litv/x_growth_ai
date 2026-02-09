@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "X Growth AI",
+  title: "Commeta",
   description: "Your personal X (Twitter) growth assistant",
 };
 
