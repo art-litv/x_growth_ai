@@ -4,6 +4,7 @@ import { join } from "path";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
 
+const PRIMARY_MODEL = "gemini-3-pro-preview";
 const FALLBACK_MODEL = "gemini-2.0-flash";
 
 export interface DocumentFile {
@@ -172,17 +173,13 @@ ${lengthGuidance}
     // Use callGeminiWithFiles if documents are provided
     if (documentFiles.length > 0) {
       response = await callGeminiWithFiles(
-        "gemini-3-pro-preview",
+        PRIMARY_MODEL,
         systemPrompt,
         userPrompt,
         documentFiles,
       );
     } else {
-      response = await callGemini(
-        "gemini-3-pro-preview",
-        systemPrompt,
-        userPrompt,
-      );
+      response = await callGemini(PRIMARY_MODEL, systemPrompt, userPrompt);
     }
   } catch (error: unknown) {
     const isOverloaded =
@@ -270,6 +267,92 @@ Share one specific insight based on patterns you see. Just the insight text, not
       insightText:
         "Unable to generate insights at this time. Keep posting to build your performance history.",
     };
+  }
+}
+
+export async function generateReplySuggestions(
+  customPrompt: string,
+  postContent: string,
+  authorUsername: string,
+  count: number,
+  imageUrls?: string[],
+): Promise<string[]> {
+  const systemPrompt = `${customPrompt}\n\nBest practices for X replies:
+- Be relevant to the original post
+- Add value or a new perspective
+- Be concise and engaging
+- Encourage further conversation
+- Be authentic and genuine`;
+
+  const imageContext = imageUrls?.length
+    ? " Consider the attached image(s) in your response."
+    : "";
+
+  const userPrompt = `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate ${count} different reply options. Make each reply distinct in approach (e.g., one thoughtful, one with a question, one with added insight).${imageContext}\n\nReturn ONLY valid JSON in this exact format: { "replies": ["...", "...", "..."] }`;
+
+  let response;
+  try {
+    response = await callGemini(PRIMARY_MODEL, systemPrompt, userPrompt);
+  } catch (error: unknown) {
+    const isOverloaded =
+      (error as { status?: number }).status === 503 ||
+      (error instanceof Error && error.message?.includes("503"));
+    if (!isOverloaded) throw error;
+    response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
+  }
+
+  try {
+    const text = response.text || '{"replies":[]}';
+    const jsonMatch = text.match(/\{[\s\S]*"replies"[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : text);
+    return parsed.replies || [];
+  } catch (error: unknown) {
+    console.error("[gemini] Failed to generate reply suggestions:", error);
+    return [];
+  }
+}
+
+export async function generateReplyToReplySuggestions(
+  replyContent: string,
+  originalPostContent: string | undefined,
+  authorUsername: string,
+): Promise<string[]> {
+  const systemPrompt = `You are helping a Twitter/X user respond to a reply on their post. Generate 3 different reply options that are:
+- Friendly and engaging
+- Concise (under 280 characters each)
+- Appropriate for Twitter/X
+- Varied in tone (one grateful, one informative, one conversational)`;
+
+  const userPrompt = `Original post: "${originalPostContent || "Not provided"}"
+
+Reply from @${authorUsername}: "${replyContent}"
+
+Generate exactly 3 reply suggestions. Return ONLY valid JSON in this exact format: { "replies": ["...", "...", "..."] }`;
+
+  let response;
+  try {
+    response = await callGemini(PRIMARY_MODEL, systemPrompt, userPrompt);
+  } catch (error: unknown) {
+    const isOverloaded =
+      (error as { status?: number }).status === 503 ||
+      (error instanceof Error && error.message?.includes("503"));
+    if (!isOverloaded) throw error;
+    response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
+  }
+
+  try {
+    const text = response.text || '{"replies":[]}';
+    const jsonMatch = text.match(/\{[\s\S]*"replies"[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : text);
+    return (parsed.replies || [])
+      .slice(0, 3)
+      .map((s: string) => String(s).trim());
+  } catch (error: unknown) {
+    console.error(
+      "[gemini] Failed to generate reply-to-reply suggestions:",
+      error,
+    );
+    return [];
   }
 }
 

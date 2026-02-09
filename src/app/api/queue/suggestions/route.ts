@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { generateReplySuggestions } from "@/lib/openai/client";
+import { generateReplySuggestions } from "@/lib/gemini/client";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 
 export async function POST(request: Request) {
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       postContent,
       authorUsername,
       count,
-      imageUrls
+      imageUrls,
     );
 
     return NextResponse.json({ suggestions });
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     console.error("Failed to generate suggestions:", error);
     return NextResponse.json(
       { error: "Failed to generate suggestions" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
