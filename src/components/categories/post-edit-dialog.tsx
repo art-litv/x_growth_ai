@@ -68,7 +68,10 @@ interface PostEditDialogProps {
   characterLimit: number;
   onSave: (post: ScheduledPost) => void;
   onRegenerate: (post: ScheduledPost) => Promise<void>;
-  onGenerateImage: (post: ScheduledPost) => Promise<void>;
+  onGenerateImage: (
+    post: ScheduledPost,
+    customPrompt?: string,
+  ) => Promise<void>;
   onRemoveImage: (post: ScheduledPost) => Promise<void>;
   onAttachImage: (post: ScheduledPost, file: File) => Promise<void>;
   onDelete: (post: ScheduledPost) => void;
@@ -114,6 +117,8 @@ export function PostEditDialog({
   const [globalAutoposting, setGlobalAutoposting] = useState(false);
   const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false);
   const [imageSourceDialogOpen, setImageSourceDialogOpen] = useState(false);
+  const [imagePrompt, setImagePrompt] = useState("");
+  const [showImagePromptInput, setShowImagePromptInput] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -294,14 +299,16 @@ export function PostEditDialog({
     }
   };
 
-  const handleGenerateImage = async () => {
+  const handleGenerateImage = async (promptOverride?: string) => {
     if (!post) return;
+    const customPrompt = (promptOverride ?? imagePrompt).trim() || undefined;
     setIsGeneratingImage(true);
     setImageSourceDialogOpen(false);
     try {
-      await onGenerateImage(post);
+      await onGenerateImage(post, customPrompt);
     } finally {
       setIsGeneratingImage(false);
+      setImagePrompt("");
     }
   };
 
@@ -774,7 +781,10 @@ export function PostEditDialog({
       {/* Image Source Dialog */}
       <Dialog
         open={imageSourceDialogOpen}
-        onOpenChange={setImageSourceDialogOpen}
+        onOpenChange={(open) => {
+          setImageSourceDialogOpen(open);
+          if (!open) setShowImagePromptInput(false);
+        }}
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -802,7 +812,7 @@ export function PostEditDialog({
             </button>
             <button
               className="flex flex-col items-center justify-center gap-3 p-6 rounded-xl border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 transition-colors cursor-pointer"
-              onClick={handleGenerateImage}
+              onClick={() => setShowImagePromptInput(true)}
               disabled={isGeneratingImage}
             >
               {isGeneratingImage ? (
@@ -818,6 +828,44 @@ export function PostEditDialog({
               </div>
             </button>
           </div>
+          {showImagePromptInput && (
+            <div className="space-y-3 pt-2">
+              <div className="space-y-2">
+                <Label htmlFor="image-prompt" className="text-sm">
+                  Image prompt{" "}
+                  <span className="text-muted-foreground font-normal">
+                    (optional)
+                  </span>
+                </Label>
+                <Textarea
+                  id="image-prompt"
+                  value={imagePrompt}
+                  onChange={(e) => setImagePrompt(e.target.value)}
+                  placeholder="Leave empty to use post content as prompt, or describe the image you want..."
+                  rows={2}
+                  className="resize-none text-sm"
+                  autoFocus
+                />
+              </div>
+              <Button
+                className="w-full"
+                onClick={() => handleGenerateImage()}
+                disabled={isGeneratingImage}
+              >
+                {isGeneratingImage ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4 mr-2" />
+                    Generate
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
           {isDraggingOver && (
             <p className="text-sm text-center text-primary font-medium">
               Drop image here
@@ -837,7 +885,7 @@ export function PostEditDialog({
                   variant="secondary"
                   onClick={() => {
                     setImageDialogOpen(false);
-                    handleGenerateImage();
+                    setImageSourceDialogOpen(true);
                   }}
                   disabled={isGeneratingImage}
                 >

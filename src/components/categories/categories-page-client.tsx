@@ -1626,7 +1626,10 @@ export function CategoriesPageClient({
     }
   };
 
-  const handleGenerateImage = async (post: ScheduledPost) => {
+  const handleGenerateImage = async (
+    post: ScheduledPost,
+    customPrompt?: string,
+  ) => {
     toast.info(`Generating image for "${post.title}"...`);
 
     try {
@@ -1636,6 +1639,7 @@ export function CategoriesPageClient({
         body: JSON.stringify({
           postContent: post.content,
           prompt: "Modern, clean social media graphic",
+          ...(customPrompt ? { customPrompt } : {}),
         }),
       });
 

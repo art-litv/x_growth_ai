@@ -144,9 +144,12 @@ export async function getDashboardStats(
     (sum, p) => sum + (p.views_count || 0),
     0,
   );
-  const impressionsChange = totalImpressions - previousImpressions;
+  const hasPreviousWeekData = previousWeekPosts.length > 0;
+  const impressionsChange = hasPreviousWeekData
+    ? totalImpressions - previousImpressions
+    : 0;
   const impressionsChangePercent =
-    previousImpressions > 0
+    hasPreviousWeekData && previousImpressions > 0
       ? (impressionsChange / previousImpressions) * 100
       : 0;
 
@@ -166,7 +169,9 @@ export async function getDashboardStats(
     previousImpressions > 0
       ? (previousEngagements / previousImpressions) * 100
       : 0;
-  const engagementRateChange = engagementRate - previousEngagementRate;
+  const engagementRateChange = hasPreviousWeekData
+    ? engagementRate - previousEngagementRate
+    : 0;
 
   // Build sparkline data for impressions (group by day)
   const impressionsByDay = new Map<string, number>();

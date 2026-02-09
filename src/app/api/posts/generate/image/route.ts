@@ -4,12 +4,12 @@ import { generateImageWithGemini } from "@/lib/gemini/client";
 
 export async function POST(request: Request) {
   try {
-    const { postContent, prompt } = await request.json();
+    const { postContent, prompt, customPrompt } = await request.json();
 
-    if (!postContent) {
+    if (!postContent && !customPrompt) {
       return NextResponse.json(
-        { error: "Post content is required" },
-        { status: 400 }
+        { error: "Post content or custom prompt is required" },
+        { status: 400 },
       );
     }
 
@@ -22,15 +22,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const imageUrl = await generateImageWithGemini(
-      prompt || "Modern, clean social media graphic",
-      postContent
-    );
+    // If customPrompt provided, use it directly without post content
+    const imageUrl = customPrompt
+      ? await generateImageWithGemini(customPrompt)
+      : await generateImageWithGemini(
+          prompt || "Modern, clean social media graphic",
+          postContent,
+        );
 
     if (!imageUrl) {
       return NextResponse.json(
         { error: "Failed to generate image" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -39,7 +42,7 @@ export async function POST(request: Request) {
     console.error("Image generation failed:", error);
     return NextResponse.json(
       { error: "Failed to generate image" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

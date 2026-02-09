@@ -144,7 +144,7 @@ export default async function DashboardPage() {
           sparklineData={dashboardStats.impressionsSparkline}
         />
         <StatsCardV2
-          title="Engagement Rate"
+          title="Engagement Rate (7d)"
           value={dashboardStats.engagementRate}
           change={dashboardStats.engagementRateChange}
           changePercent={dashboardStats.engagementRateChange}
