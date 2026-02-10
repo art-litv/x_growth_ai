@@ -1,0 +1,236 @@
+import { SupabaseClient } from "@supabase/supabase-js";
+
+export type PlanName = "basic" | "premium" | "enterprise";
+
+export interface PlanLimits {
+  plan: PlanName;
+  maxAuthors: number;
+  maxCommunities: number;
+  maxTopics: number;
+  maxPostsPerMonth: number;
+  maxReplyRegensPerPost: number;
+  maxPostRegensPerPost: number;
+  allowImages: boolean;
+  allowAutoposting: boolean;
+  allowForceRefresh: boolean;
+  allowRespondToAll: boolean;
+  allowNotificationsAll: boolean;
+  allowAiInsights: boolean;
+  allowBusinessDocs: boolean;
+  maxContentSources: number;
+}
+
+/**
+ * In-memory plan limits fallback.
+ * The source of truth is the `plan_limits` DB table — use `getPlanLimitsFromDb`
+ * when a supabase client is available. This constant is used for fast checks
+ * when a DB round-trip is not desired (e.g. client components).
+ */
+export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
+  basic: {
+    plan: "basic",
+    maxAuthors: 10,
+    maxCommunities: 5,
+    maxTopics: 3,
+    maxPostsPerMonth: 60,
+    maxReplyRegensPerPost: 1,
+    maxPostRegensPerPost: 0,
+    allowImages: false,
+    allowAutoposting: false,
+    allowForceRefresh: false,
+    allowRespondToAll: false,
+    allowNotificationsAll: false,
+    allowAiInsights: false,
+    allowBusinessDocs: false,
+    maxContentSources: 1,
+  },
+  premium: {
+    plan: "premium",
+    maxAuthors: 30,
+    maxCommunities: 10,
+    maxTopics: 10,
+    maxPostsPerMonth: 300,
+    maxReplyRegensPerPost: 3,
+    maxPostRegensPerPost: 3,
+    allowImages: true,
+    allowAutoposting: true,
+    allowForceRefresh: true,
+    allowRespondToAll: true,
+    allowNotificationsAll: true,
+    allowAiInsights: true,
+    allowBusinessDocs: false,
+    maxContentSources: 99,
+  },
+  enterprise: {
+    plan: "enterprise",
+    maxAuthors: 100,
+    maxCommunities: 20,
+    maxTopics: 20,
+    maxPostsPerMonth: 1000,
+    maxReplyRegensPerPost: 3,
+    maxPostRegensPerPost: 3,
+    allowImages: true,
+    allowAutoposting: true,
+    allowForceRefresh: true,
+    allowRespondToAll: true,
+    allowNotificationsAll: true,
+    allowAiInsights: true,
+    allowBusinessDocs: true,
+    maxContentSources: 99,
+  },
+};
+
+/**
+ * Unlimited limits for admin users — all features enabled, all caps set to Infinity.
+ */
+export const ADMIN_LIMITS: PlanLimits = {
+  plan: "enterprise",
+  maxAuthors: Infinity,
+  maxCommunities: Infinity,
+  maxTopics: Infinity,
+  maxPostsPerMonth: Infinity,
+  maxReplyRegensPerPost: Infinity,
+  maxPostRegensPerPost: Infinity,
+  allowImages: true,
+  allowAutoposting: true,
+  allowForceRefresh: true,
+  allowRespondToAll: true,
+  allowNotificationsAll: true,
+  allowAiInsights: true,
+  allowBusinessDocs: true,
+  maxContentSources: Infinity,
+};
+
+export function getPlanLimits(plan: PlanName): PlanLimits {
+  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
+}
+
+export function isPlanName(value: string): value is PlanName {
+  return value === "basic" || value === "premium" || value === "enterprise";
+}
+
+/**
+ * Fetch the user's current plan from the `users` table.
+ * Also resets `monthly_post_count` if the reset date has passed.
+ */
+export async function getUserPlan(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<{
+  plan: PlanName;
+  subscriptionStatus: string;
+  monthlyPostCount: number;
+  subscriptionPeriodEnd: string | null;
+  isAdmin: boolean;
+}> {
+  const { data, error } = await supabase
+    .from("users")
+    .select(
+      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin",
+    )
+    .eq("id", userId)
+    .single();
+
+  if (error) throw error;
+
+  const plan = isPlanName(data.subscription_plan)
+    ? data.subscription_plan
+    : "basic";
+
+  // Auto-reset monthly post count if past the reset date
+  let monthlyPostCount = data.monthly_post_count ?? 0;
+  if (
+    data.monthly_post_reset_at &&
+    new Date(data.monthly_post_reset_at) <= new Date()
+  ) {
+    monthlyPostCount = 0;
+    await supabase
+      .from("users")
+      .update({
+        monthly_post_count: 0,
+        monthly_post_reset_at: new Date(
+          new Date().getFullYear(),
+          new Date().getMonth() + 1,
+          1,
+        ).toISOString(),
+      })
+      .eq("id", userId);
+  }
+
+  return {
+    plan,
+    subscriptionStatus: data.subscription_status ?? "active",
+    monthlyPostCount,
+    subscriptionPeriodEnd: data.subscription_period_end ?? null,
+    isAdmin: data.is_admin ?? false,
+  };
+}
+
+/**
+ * Increment the monthly post count for a user.
+ * Returns the new count.
+ */
+export async function incrementPostCount(
+  supabase: SupabaseClient,
+  userId: string,
+  count: number = 1,
+): Promise<number> {
+  const { data, error } = await supabase.rpc("increment_monthly_post_count", {
+    p_user_id: userId,
+    p_count: count,
+  });
+
+  // Fallback if RPC doesn't exist yet — do it manually
+  if (error) {
+    const { data: user } = await supabase
+      .from("users")
+      .select("monthly_post_count")
+      .eq("id", userId)
+      .single();
+
+    const newCount = (user?.monthly_post_count ?? 0) + count;
+    await supabase
+      .from("users")
+      .update({ monthly_post_count: newCount })
+      .eq("id", userId);
+    return newCount;
+  }
+
+  return data;
+}
+
+/**
+ * Check if a feature is allowed for the user's plan.
+ */
+export async function checkFeatureAllowed(
+  supabase: SupabaseClient,
+  userId: string,
+  feature: keyof PlanLimits,
+): Promise<boolean> {
+  const { plan, isAdmin } = await getUserPlan(supabase, userId);
+  if (isAdmin) return true;
+  const limits = getPlanLimits(plan);
+  const value = limits[feature];
+  return typeof value === "boolean" ? value : true;
+}
+
+/**
+ * Check a numeric limit (e.g., authors, communities, posts).
+ * Returns { allowed, current, max }.
+ */
+export async function checkNumericLimit(
+  supabase: SupabaseClient,
+  userId: string,
+  feature: keyof PlanLimits,
+  currentCount: number,
+): Promise<{ allowed: boolean; current: number; max: number }> {
+  const { plan, isAdmin } = await getUserPlan(supabase, userId);
+  if (isAdmin) return { allowed: true, current: currentCount, max: Infinity };
+  const limits = getPlanLimits(plan);
+  const max = limits[feature] as number;
+  return {
+    allowed: currentCount < max,
+    current: currentCount,
+    max,
+  };
+}

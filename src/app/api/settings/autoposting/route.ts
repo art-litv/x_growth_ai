@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { checkFeatureAllowed } from "@/lib/plans/limits";
 
 export async function PATCH(request: Request) {
   try {
@@ -14,6 +15,24 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Plan enforcement: autoposting requires Premium+
+    if (enabled) {
+      const allowed = await checkFeatureAllowed(
+        supabase,
+        user.id,
+        "allowAutoposting",
+      );
+      if (!allowed) {
+        return NextResponse.json(
+          {
+            error:
+              "Autoposting is not available on your current plan. Upgrade to Premium to unlock this feature.",
+          },
+          { status: 403 },
+        );
+      }
+    }
+
     const { error } = await supabase
       .from("user_settings")
       .update({
@@ -26,7 +45,7 @@ export async function PATCH(request: Request) {
       console.error("Failed to update autoposting setting:", error);
       return NextResponse.json(
         { error: "Failed to update setting" },
-        { status: 500 }
+        { status: 500 },
       );
     }
 
@@ -35,7 +54,7 @@ export async function PATCH(request: Request) {
     console.error("Autoposting setting error:", error);
     return NextResponse.json(
       { error: "Failed to update setting" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

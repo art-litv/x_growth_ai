@@ -85,17 +85,25 @@ export async function getDashboardStats(
 
   const totalFollowers = latestSnapshot?.follower_count || 0;
 
-  // Calculate followers change
-  const sevenDaysAgoSnapshot = followerSnapshots?.find(
-    (s) => s.recorded_at === sevenDaysAgo.toISOString().split("T")[0],
+  // Calculate followers change — only if we have data from the previous week
+  const sevenDaysAgoStr = sevenDaysAgo.toISOString().split("T")[0];
+  const hasSnapshotsBeforeCurrentWeek = (followerSnapshots || []).some(
+    (s) => s.recorded_at < sevenDaysAgoStr,
   );
-  const followersSevenDaysAgo =
-    sevenDaysAgoSnapshot?.follower_count || totalFollowers;
-  const followersChange = totalFollowers - followersSevenDaysAgo;
-  const followersChangePercent =
-    followersSevenDaysAgo > 0
-      ? (followersChange / followersSevenDaysAgo) * 100
-      : 0;
+  let followersChange = 0;
+  let followersChangePercent = 0;
+  if (hasSnapshotsBeforeCurrentWeek) {
+    // Find the closest snapshot to 7 days ago as baseline
+    const sevenDaysAgoSnapshot = followerSnapshots?.find(
+      (s) => s.recorded_at === sevenDaysAgoStr,
+    );
+    if (sevenDaysAgoSnapshot) {
+      const baseline = sevenDaysAgoSnapshot.follower_count;
+      followersChange = totalFollowers - baseline;
+      followersChangePercent =
+        baseline > 0 ? (followersChange / baseline) * 100 : 0;
+    }
+  }
 
   // Get sparkline data showing CHANGE over 7 days (delta from first value)
   const rawFollowerData = (followerSnapshots || [])
@@ -140,20 +148,6 @@ export async function getDashboardStats(
     (sum, p) => sum + (p.views_count || 0),
     0,
   );
-  const previousImpressions = previousWeekPosts.reduce(
-    (sum, p) => sum + (p.views_count || 0),
-    0,
-  );
-  const hasPreviousWeekData = previousWeekPosts.length > 0;
-  const impressionsChange = hasPreviousWeekData
-    ? totalImpressions - previousImpressions
-    : 0;
-  const impressionsChangePercent =
-    hasPreviousWeekData && previousImpressions > 0
-      ? (impressionsChange / previousImpressions) * 100
-      : 0;
-
-  // Calculate engagement rate
   const totalEngagements = currentWeekPosts.reduce(
     (sum, p) => sum + (p.likes_count || 0) + (p.replies_count || 0),
     0,
@@ -161,17 +155,36 @@ export async function getDashboardStats(
   const engagementRate =
     totalImpressions > 0 ? (totalEngagements / totalImpressions) * 100 : 0;
 
-  const previousEngagements = previousWeekPosts.reduce(
-    (sum, p) => sum + (p.likes_count || 0) + (p.replies_count || 0),
-    0,
-  );
-  const previousEngagementRate =
-    previousImpressions > 0
-      ? (previousEngagements / previousImpressions) * 100
-      : 0;
-  const engagementRateChange = hasPreviousWeekData
-    ? engagementRate - previousEngagementRate
-    : 0;
+  const hasPreviousWeekData = previousWeekPosts.length > 0;
+
+  let impressionsChange = 0;
+  let impressionsChangePercent = 0;
+  let engagementRateChange = 0;
+
+  if (hasPreviousWeekData) {
+    const previousImpressions = previousWeekPosts.reduce(
+      (sum, p) => sum + (p.views_count || 0),
+      0,
+    );
+    impressionsChange = totalImpressions - previousImpressions;
+    if (previousImpressions > 0) {
+      impressionsChangePercent =
+        (impressionsChange / previousImpressions) * 100;
+    } else if (totalImpressions > 0) {
+      impressionsChangePercent = 100;
+    }
+
+    const previousEngagements = previousWeekPosts.reduce(
+      (sum, p) => sum + (p.likes_count || 0) + (p.replies_count || 0),
+      0,
+    );
+    const previousEngagementRate =
+      previousImpressions > 0
+        ? (previousEngagements / previousImpressions) * 100
+        : 0;
+    engagementRateChange = engagementRate - previousEngagementRate;
+  }
+  // No previous week → all changes stay at 0
 
   // Build sparkline data for impressions (group by day)
   const impressionsByDay = new Map<string, number>();

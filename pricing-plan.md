@@ -9,11 +9,11 @@
 
 | Area                                 | Original Assumption      | Actual Code                                                                                    |
 | ------------------------------------ | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| **Reply suggestions**                | Gemini 3 Pro             | **OpenAI `gpt-4o-mini`** (`src/lib/openai/client.ts`)                                          |
+| **Reply suggestions**                | Gemini 3 Pro             | **Gemini 3 Pro** (`src/lib/gemini/client.ts`) — migrated from OpenAI                           |
 | **Post generation input**            | ~350 words (~467 tokens) | **~2,500 words (~3,300 tokens)** (includes 20 example tweets + 20-30 previous posts for dedup) |
 | **Image generation**                 | Automatic 1 per 10 posts | **User-controlled** (`generateImages` toggle in stream route)                                  |
 | **Dashboard insight**                | Not accounted            | Uses `gemini-2.0-flash` (cheap, negligible)                                                    |
-| **Twitter API (check-post-replies)** | Not accounted            | **Runs 24/7 hourly** with no published-post limit — largest cost driver                        |
+| **Twitter API (check-post-replies)** | Not accounted            | **Runs hourly during active hours** with optimized batching — largest cost driver              |
 
 ---
 
@@ -26,14 +26,6 @@
 | Text input               | $2.00               |
 | Text output              | $12.00              |
 | Image output (1024×1024) | $120.00             |
-
-### OpenAI gpt-4o-mini
-
-| Type                     | Price per 1M tokens          |
-| ------------------------ | ---------------------------- |
-| Text input               | $0.15                        |
-| Text output              | $0.60                        |
-| Image input (low detail) | 85 tokens/image → negligible |
 
 ### twitterapi.io
 
@@ -127,77 +119,67 @@ Matches original estimate.
 
 ---
 
-### GEMINI TOTAL
+### GEMINI TOTAL (Posts + Images + Dashboard)
 
 | Component         | Cost / month |
 | ----------------- | ------------ |
 | Post generation   | $0.45        |
 | Image generation  | $0.81        |
 | Dashboard insight | $0.003       |
-| **Total Gemini**  | **$1.26**    |
+| **Subtotal**      | **$1.26**    |
 
-vs. original estimate of **$3.25** → **~2.6× lower**, because replies are NOT Gemini.
+Reply suggestion costs are calculated separately in Section B.
 
 ---
 
-## B. OPENAI COSTS (gpt-4o-mini)
+## B. REPLY SUGGESTION COSTS — `gemini-3-pro-preview`
 
-> **This is the critical correction**: All reply suggestion logic uses OpenAI, not Gemini.
+> **Note**: Reply suggestions were migrated from OpenAI `gpt-4o-mini` to Gemini 3 Pro to eliminate the OpenAI dependency entirely. Cost per token is higher, but absolute cost remains small relative to Twitter API.
 
-### B1. Queue Reply Suggestions — `gpt-4o-mini`
+### B1. Queue Reply Suggestions
 
-**File**: `src/lib/openai/client.ts` → `generateReplySuggestions()`
+**File**: `src/lib/gemini/client.ts` → `generateReplySuggestions()`
 **Trigger**: User views a queue post → `/api/queue/suggestions`
 
 #### Per call:
 
-| Component                               | Tokens       |
-| --------------------------------------- | ------------ |
-| System prompt (custom + best practices) | ~133         |
-| User content (post text + instructions) | ~200         |
-| Image input (low detail, 75% of calls)  | 85 per image |
-| **Total input (without image)**         | **~333**     |
-| **Total input (with image)**            | **~418**     |
-| Output (JSON with 3 replies)            | **~90**      |
+| Component                               | Tokens   |
+| --------------------------------------- | -------- |
+| System prompt (custom + best practices) | ~133     |
+| User content (post text + instructions) | ~200     |
+| **Total input**                         | **~333** |
+| Output (JSON with 3 replies)            | **~90**  |
 
-#### Monthly (1,200 calls; 900 with images):
+#### Monthly (1,200 calls):
 
-| Metric          | Tokens                | Cost                              |
-| --------------- | --------------------- | --------------------------------- |
-| Text input      | 1,200 × 333 = 399,600 |                                   |
-| Image input     | 900 × 85 = 76,500     |                                   |
-| **Total input** | **476,100**           | 476,100 / 1M × $0.15 = **$0.071** |
-| Output          | 1,200 × 90 = 108,000  | 108,000 / 1M × $0.60 = **$0.065** |
-| **Total**       |                       | **$0.14 / month**                 |
+| Metric    | Tokens                | Cost                           |
+| --------- | --------------------- | ------------------------------ |
+| Input     | 1,200 × 333 = 399,600 | 399,600 / 1M × $2 = **$0.80**  |
+| Output    | 1,200 × 90 = 108,000  | 108,000 / 1M × $12 = **$1.30** |
+| **Total** |                       | **$2.10 / month**              |
 
 ---
 
-### B2. Reply-to-Reply Suggestions — `gpt-4o-mini`
+### B2. Reply-to-Reply Suggestions
 
-**File**: `src/app/api/replies/generate-suggestions/route.ts`
+**File**: `src/lib/gemini/client.ts` → `generateReplyToReplySuggestions()`
 **Trigger**: User gets replies on published posts → generates response suggestions
 
 - ~100 calls/month (sporadic)
-- **≈ $0.01 / month** (negligible)
+- ~300 input tokens + ~90 output tokens per call
+- **≈ $0.17 / month**
 
 ---
 
-### B3. Keyword Suggestions (onboarding) — `gpt-4o-mini`
+### REPLY SUGGESTIONS TOTAL
 
-- One-time per user setup
-- **≈ $0.001** (negligible)
+| Component                   | Cost / month |
+| --------------------------- | ------------ |
+| Queue reply suggestions     | $2.10        |
+| Reply-to-reply suggestions  | $0.17        |
+| **Total reply suggestions** | **$2.27**    |
 
----
-
-### OPENAI TOTAL
-
-| Component                  | Cost / month |
-| -------------------------- | ------------ |
-| Queue reply suggestions    | $0.14        |
-| Reply-to-reply suggestions | $0.01        |
-| **Total OpenAI**           | **$0.15**    |
-
-vs. original estimate of **$2.34** for "reply generation" (was calculated as Gemini) → **~15.6× cheaper** with actual gpt-4o-mini.
+vs. previous OpenAI cost of **$0.15** → higher per-token cost, but eliminates OpenAI as a dependency.
 
 ---
 
@@ -359,35 +341,34 @@ Batches/month: ~4 (60 posts ÷ 15 per batch)
 
 ## GRAND TOTAL — Per User Per Month
 
-| Category                          | Cost / month | % of Total |
-| --------------------------------- | ------------ | ---------- |
-| **Gemini** (posts + images)       | $1.26        | 8.9%       |
-| **OpenAI** (reply suggestions)    | $0.15        | 1.1%       |
-| **twitterapi.io** (data fetching) | $12.72       | 90.0%      |
-| **GRAND TOTAL**                   | **$14.13**   | 100%       |
+| Category                                | Cost / month | % of Total |
+| --------------------------------------- | ------------ | ---------- |
+| **Gemini** (posts + images + dashboard) | $1.26        | 7.8%       |
+| **Gemini** (reply suggestions)          | $2.27        | 14.0%      |
+| **twitterapi.io** (data fetching)       | $12.72       | 78.2%      |
+| **GRAND TOTAL**                         | **$16.25**   | 100%       |
 
 ---
 
 ## Comparison: Original vs. Recalculated
 
-| Category                   | Original Estimate      | Recalculated | Delta     |
-| -------------------------- | ---------------------- | ------------ | --------- |
-| Gemini (AI generation)     | $3.25                  | $1.26        | -61%      |
-| OpenAI (reply suggestions) | (included in Gemini)   | $0.15        | N/A       |
-| twitterapi.io              | (not fully calculated) | $12.72       | ⚠️        |
-| **Total**                  | **~$3.25**             | **$14.13**   | **+335%** |
+| Category        | Original Estimate      | Recalculated | Delta     |
+| --------------- | ---------------------- | ------------ | --------- |
+| Gemini (all AI) | $3.25                  | $3.53        | +9%       |
+| twitterapi.io   | (not fully calculated) | $12.72       | ⚠️        |
+| **Total**       | **~$3.25**             | **$16.25**   | **+400%** |
 
-The original estimate only accounted for AI generation costs. **Twitter API data fetching is the dominant cost** at ~90% of total spend.
+The original estimate only accounted for AI generation costs. **Twitter API data fetching is the dominant cost** at ~78% of total spend. All AI now runs on Gemini (no OpenAI dependency).
 
 ---
 
 ## Projected Costs at Scale
 
-| Users | Gemini | OpenAI | twitterapi.io | Total / month |
-| ----- | ------ | ------ | ------------- | ------------- |
-| 1     | $1.26  | $0.15  | $12.72        | **$14.13**    |
-| 100   | $126   | $15    | $1,272        | **$1,413**    |
-| 1,000 | $1,260 | $150   | $12,720       | **$14,130**   |
+| Users | Gemini (all AI) | twitterapi.io | Total / month |
+| ----- | --------------- | ------------- | ------------- |
+| 1     | $3.53           | $12.72        | **$16.25**    |
+| 100   | $353            | $1,272        | **$1,625**    |
+| 1,000 | $3,530          | $12,720       | **$16,250**   |
 
 ---
 
@@ -451,17 +432,17 @@ Optimizations ✅ #2 (active hours), ✅ #3 (batch metrics + skip-if-unchanged),
 | ------------------ | --------------------------- | ------------------- | -------- |
 | check-post-replies | $27.00 (24/7)               | **$8.21**           | -70%     |
 | fetch-posts        | $4.32                       | $4.32               | —        |
-| AI (Gemini+OpenAI) | $1.41                       | $1.41               | —        |
+| AI (Gemini — all)  | $3.53                       | $3.53               | —        |
 | Other              | $0.19                       | $0.19               | —        |
-| **Total**          | **$32.92**                  | **$14.13**          | **-57%** |
+| **Total**          | **$32.92**                  | **$16.25**          | **-51%** |
 
 ### Current projections:
 
 | Users | Total / month |
 | ----- | ------------- |
-| 1     | ~$14.13       |
-| 100   | ~$1,413       |
-| 1,000 | ~$14,130      |
+| 1     | ~$16.25       |
+| 100   | ~$1,625       |
+| 1,000 | ~$16,250      |
 
 ### Further potential savings (remaining recommendations #1 + #4):
 
@@ -469,8 +450,8 @@ Optimizations ✅ #2 (active hours), ✅ #3 (batch metrics + skip-if-unchanged),
 | ------------------ | ---------- | ------------- | -------- |
 | check-post-replies | $8.21      | ~$7.70        | -6%      |
 | fetch-posts        | $4.32      | ~$2.16        | -50%     |
-| Other              | $1.60      | $1.60         | —        |
-| **Total**          | **$14.13** | **~$11.46**   | **-19%** |
+| Other              | $3.72      | $3.72         | —        |
+| **Total**          | **$16.25** | **~$13.58**   | **-16%** |
 
 ---
 
@@ -531,3 +512,234 @@ Optimizations ✅ #2 (active hours), ✅ #3 (batch metrics + skip-if-unchanged),
 | Adding communities limit   | Basic / Premium / Enterprise |
 | Adding authors limit       | Basic / Premium / Enterprise |
 | Topics limit               | Basic / Premium / Enterprise |
+
+---
+
+## Per-Plan Cost Breakdown
+
+### ⚠️ Critical Insight: Source Type Is the #1 Cost Variable
+
+From the code (`src/app/api/cron/fetch-posts/route.ts`):
+
+- The cron processes sources in priority order and **stops at the first source that yields results**
+- But **within a source, ALL items are fetched** (all communities, all authors)
+
+API calls per cron run by source type:
+
+| Source type         | API calls per run   | Tweets per run | Monthly cost (480 runs) |
+| ------------------- | ------------------- | -------------- | ----------------------- |
+| **Topics**          | **1** (combined OR) | ~20            | **$1.44**               |
+| **Keywords**        | **1** (combined OR) | ~20            | **$1.44**               |
+| **Communities** × 3 | 3 (1 per community) | ~45            | **$3.24**               |
+| **Authors** × 10    | 10 (1 per author)   | ~150           | **$10.80**              |
+| **Authors** × 30    | 30 (1 per author)   | ~450           | **$32.40**              |
+| **Authors** × 100   | 100 (1 per author)  | ~1,500         | **$108.00**             |
+
+> Tweets per call average ~15 (not all calls return full 20). Authors source creates a **7-75× cost multiplier** vs topics.
+
+### Unit Costs (reference)
+
+| Operation                 | Model                | Cost per unit  |
+| ------------------------- | -------------------- | -------------- |
+| Post generation           | gemini-3-pro-preview | $0.0074/post   |
+| Post re-generation        | gemini-3-pro-preview | $0.0074/re-gen |
+| Image generation          | gemini-3-pro-image   | $0.1346/image  |
+| Reply suggestion          | gemini-3-pro-preview | $0.00175/call  |
+| Reply-to-reply suggestion | gemini-3-pro-preview | $0.00168/call  |
+| Dashboard insight         | gemini-2.0-flash     | $0.0001/call   |
+| Twitter tweet fetch       | twitterapi.io        | $0.15/1K       |
+| Twitter profile fetch     | twitterapi.io        | $0.18/1K       |
+
+---
+
+### BASIC — Cost by Usage Scenario
+
+**Plan limits:** 10 accounts, 1 source, 60 posts/month, ~30 published, no images, no re-gen, no respond-to-ALL
+
+**Gemini costs (same across scenarios):**
+
+| Component           | Calculation                       | Cost / month |
+| ------------------- | --------------------------------- | ------------ |
+| Post generation     | 60 × $0.0074                      | $0.45        |
+| Reply suggestions   | 600 × $0.00175 (20/day realistic) | $1.05        |
+| Reply-to-reply      | 50 × $0.00168                     | $0.08        |
+| **Gemini subtotal** |                                   | **$1.58**    |
+
+**Twitter API costs by source type:**
+
+| Component                  | 🟢 Topics (1 call) | 🟡 Communities × 3 | 🔴 Authors × 10 |
+| -------------------------- | ------------------ | ------------------ | --------------- |
+| fetch-posts                | $1.44              | $3.24              | $10.80          |
+| check-replies (user posts) | $2.38              | $2.38              | $2.38           |
+| check-replies (to replies) | $1.44              | $1.80              | $1.80           |
+| update-analytics           | $0.13              | $0.13              | $0.13           |
+| Post gen fetches           | $0.06              | $0.06              | $0.06           |
+| **Twitter subtotal**       | **$5.45**          | **$7.61**          | **$15.17**      |
+
+> check-replies assumes 30 published posts, ~5% with new replies per run. Without respond-to-ALL, reply-to-reply checks are minimal.
+
+| Scenario                  | Gemini | Twitter | **Total**  |
+| ------------------------- | ------ | ------- | ---------- |
+| 🟢 Light (topics)         | $1.58  | $5.45   | **$7.03**  |
+| 🟡 Moderate (communities) | $1.58  | $7.61   | **$9.19**  |
+| 🔴 Heavy (authors)        | $1.58  | $15.17  | **$16.75** |
+
+---
+
+### PREMIUM — Cost by Usage Scenario
+
+**Plan limits:** 30 accounts, multiple sources, 300 posts/month, ~100 published, images, re-gen, respond-to-ALL
+
+**Gemini costs:**
+
+| Component           | Calculation                 | Cost / month |
+| ------------------- | --------------------------- | ------------ |
+| Post generation     | 300 × $0.0074               | $2.22        |
+| Re-generation       | 90 × $0.0074 (30% of posts) | $0.67        |
+| Image generation    | 30 × $0.1346 (1 per 10)     | $4.04        |
+| Reply suggestions   | 1,800 × $0.00175 (60/day)   | $3.15        |
+| Reply-to-reply      | 200 × $0.00168              | $0.34        |
+| Dashboard insight   | 30 × $0.0001                | ~$0.00       |
+| **Gemini subtotal** |                             | **$10.42**   |
+
+**Twitter API costs by primary source:**
+
+| Component                  | 🟢 Topics + communities | 🟡 Communities × 5 | 🔴 Authors × 30 |
+| -------------------------- | ----------------------- | ------------------ | --------------- |
+| fetch-posts                | $2.16                   | $5.40              | $32.40          |
+| check-replies (user posts) | $7.20                   | $7.20              | $7.20           |
+| check-replies (to replies) | $4.32                   | $5.40              | $7.20           |
+| update-analytics           | $0.13                   | $0.13              | $0.13           |
+| Post gen fetches           | $0.30                   | $0.30              | $0.30           |
+| **Twitter subtotal**       | **$14.11**              | **$18.43**         | **$47.23**      |
+
+> check-replies scales with ~100 published posts (2 batch calls). Respond-to-ALL increases reply-to-reply checks.
+
+| Scenario                        | Gemini | Twitter | **Total**  |
+| ------------------------------- | ------ | ------- | ---------- |
+| 🟢 Light (topics + communities) | $10.42 | $14.11  | **$24.53** |
+| 🟡 Moderate (communities)       | $10.42 | $18.43  | **$28.85** |
+| 🔴 Heavy (30 authors)           | $10.42 | $47.23  | **$57.65** |
+
+---
+
+### ENTERPRISE — Cost by Usage Scenario
+
+**Plan limits:** 100 accounts, multiple sources, 1,000 posts/month, ~300 published, images, re-gen, respond-to-ALL, docs
+
+**Gemini costs:**
+
+| Component           | Calculation                  | Cost / month |
+| ------------------- | ---------------------------- | ------------ |
+| Post generation     | 1,000 × $0.0074              | $7.41        |
+| Re-generation       | 300 × $0.0074 (30% of posts) | $2.22        |
+| Image generation    | 100 × $0.1346 (1 per 10)     | $13.46       |
+| Reply suggestions   | 3,000 × $0.00175 (100/day)   | $5.25        |
+| Reply-to-reply      | 400 × $0.00168               | $0.67        |
+| Dashboard insight   | 30 × $0.0001                 | ~$0.00       |
+| **Gemini subtotal** |                              | **$29.01**   |
+
+**Twitter API costs by primary source:**
+
+| Component                  | 🟢 Topics + communities | 🟡 Communities × 10 | 🔴 Authors × 100 |
+| -------------------------- | ----------------------- | ------------------- | ---------------- |
+| fetch-posts                | $3.60                   | $10.80              | $108.00          |
+| check-replies (user posts) | $21.60                  | $21.60              | $21.60           |
+| check-replies (to replies) | $7.20                   | $8.64               | $10.80           |
+| update-analytics           | $0.13                   | $0.13               | $0.13            |
+| Post gen fetches           | $1.01                   | $1.01               | $1.01            |
+| **Twitter subtotal**       | **$33.54**              | **$42.18**          | **$141.54**      |
+
+> check-replies scales with ~300 published posts (6 batch calls). Authors × 100 is extremely expensive — dominates the entire cost.
+
+| Scenario                        | Gemini | Twitter | **Total**   |
+| ------------------------------- | ------ | ------- | ----------- |
+| 🟢 Light (topics + communities) | $29.01 | $33.54  | **$62.55**  |
+| 🟡 Moderate (10 communities)    | $29.01 | $42.18  | **$71.19**  |
+| 🔴 Heavy (100 authors)          | $29.01 | $141.54 | **$170.55** |
+
+---
+
+## 💰 Pricing Analysis
+
+### Cost Range Summary
+
+| Plan           | 🟢 Light | 🟡 Moderate | 🔴 Heavy |
+| -------------- | -------- | ----------- | -------- |
+| **Basic**      | $7       | $9          | $17      |
+| **Premium**    | $25      | $29         | $58      |
+| **Enterprise** | $63      | $71         | $171     |
+
+### Pricing Option A: Aggressive ($19 / $49 / $149) — competitive kill
+
+| Plan           | Price    | 🟢 Margin | 🟡 Margin | 🔴 Margin |
+| -------------- | -------- | --------- | --------- | --------- |
+| **Basic**      | **$19**  | 63%       | 53%       | ❌ 11%    |
+| **Premium**    | **$49**  | 49%       | 41%       | ❌ -18%   |
+| **Enterprise** | **$149** | 58%       | 52%       | ❌ -14%   |
+
+> ⚠️ Only profitable for light users. **Loses money on heavy authors-based users.** Does NOT meet 70% margin at any scenario.
+
+### Pricing Option B: Balanced ($29 / $79 / $199) — competitive with safety
+
+| Plan           | Price    | 🟢 Margin | 🟡 Margin | 🔴 Margin |
+| -------------- | -------- | --------- | --------- | --------- |
+| **Basic**      | **$29**  | 76%       | 69%       | 41%       |
+| **Premium**    | **$79**  | 68%       | 63%       | ❌ 27%    |
+| **Enterprise** | **$199** | 69%       | 64%       | ❌ 14%    |
+
+> 70%+ margin only for light Basic users. Still risky on heavy authors usage.
+
+### Pricing Option C: Safe ($49 / $149 / $349) — guaranteed 70%+ on moderate use
+
+| Plan           | Price    | 🟢 Margin | 🟡 Margin | 🔴 Margin |
+| -------------- | -------- | --------- | --------- | --------- |
+| **Basic**      | **$49**  | 86%       | 81%       | 66%       |
+| **Premium**    | **$149** | 84%       | 81%       | 61%       |
+| **Enterprise** | **$349** | 82%       | 80%       | 51%       |
+
+> ✅ 70%+ margin on light and moderate users. Heavy authors dip to ~51-66% but still profitable.
+
+### 🎯 Recommendation: Option B + Authors Cost Guard
+
+**Use $29 / $79 / $199 pricing** to be competitive, BUT protect margins by:
+
+1. **Capping authors per fetch-posts run** — e.g., rotate through 5 authors per run instead of fetching all. This would cap authors cost at the communities level regardless of how many accounts the user adds.
+2. **Caching author timelines** — skip if fetched within last 2 hours (since authors rarely post hourly).
+3. **Implement fetch-posts rec #4** (skip if queue is full) — saves up to 50% of fetch-posts costs.
+
+With these optimizations, even heavy-authors users would land in the 🟡 moderate cost range:
+
+| Plan           | Price    | Cost (optimized) | Margin |
+| -------------- | -------- | ---------------- | ------ |
+| **Basic**      | **$29**  | ~$8              | 72%    |
+| **Premium**    | **$79**  | ~$25             | 68%    |
+| **Enterprise** | **$199** | ~$60             | 70%    |
+
+### Annual Pricing (20% discount)
+
+| Plan           | Monthly | Annual (per month) | Annual total |
+| -------------- | ------- | ------------------ | ------------ |
+| **Basic**      | $29     | **$23/mo**         | $276/yr      |
+| **Premium**    | $79     | **$63/mo**         | $756/yr      |
+| **Enterprise** | $199    | **$159/mo**        | $1,908/yr    |
+
+### Revenue Projections (Option B)
+
+| Users per plan | Basic ($29) | Premium ($79) | Enterprise ($199) |
+| -------------- | ----------- | ------------- | ----------------- |
+| 10             | $290/mo     | $790/mo       | $1,990/mo         |
+| 50             | $1,450/mo   | $3,950/mo     | $9,950/mo         |
+| 100            | $2,900/mo   | $7,900/mo     | $19,900/mo        |
+| 500            | $14,500/mo  | $39,500/mo    | $99,500/mo        |
+
+### ⚠️ Key Risk & Mitigation
+
+The **single biggest risk** is users with many authors as their primary source. One Enterprise user with 100 authors and no optimizations costs ~$171/mo — **nearly the plan price**.
+
+**Mitigations (ranked by impact):**
+
+1. 🔴 **Cap authors per fetch-posts run** (rotate 5-10 at a time) — cuts authors cost 80-90%. **Highest priority.**
+2. 🟡 **Implement 30-day limit on check-replies** (Rec #1) — caps post-accumulation growth
+3. 🟡 **Skip fetch-posts if queue full** (Rec #4) — saves up to 50% of fetch-posts
+4. 🟢 **Cache author timelines** for 2h — reduces redundant fetches

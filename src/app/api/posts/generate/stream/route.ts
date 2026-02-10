@@ -11,6 +11,11 @@ import {
 } from "@/lib/supabase/queries/posts";
 import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
+import {
+  getUserPlan,
+  getPlanLimits,
+  incrementPostCount,
+} from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
   const encoder = new TextEncoder();
@@ -77,7 +82,7 @@ export async function POST(request: Request) {
           return;
         }
 
-        // Get user's premium status
+        // Get user's premium status and plan
         const { data: userData } = await supabase
           .from("users")
           .select("is_blue_verified")
@@ -85,6 +90,43 @@ export async function POST(request: Request) {
           .single();
 
         const characterLimit = userData?.is_blue_verified ? 25000 : 280;
+
+        // --- Plan limit enforcement (admins bypass all limits) ---
+        const userPlan = await getUserPlan(supabase, user.id);
+        const limits = userPlan.isAdmin
+          ? (await import("@/lib/plans/limits")).ADMIN_LIMITS
+          : getPlanLimits(userPlan.plan);
+
+        // Check monthly post limit
+        if (
+          !userPlan.isAdmin &&
+          userPlan.monthlyPostCount + count > limits.maxPostsPerMonth
+        ) {
+          const remaining = Math.max(
+            0,
+            limits.maxPostsPerMonth - userPlan.monthlyPostCount,
+          );
+          send({
+            error: `Monthly post limit reached. You have ${remaining} posts remaining on your ${userPlan.plan} plan. Upgrade for more.`,
+            type: "plan_limit",
+            limit: limits.maxPostsPerMonth,
+            used: userPlan.monthlyPostCount,
+            remaining,
+          });
+          closeStream();
+          return;
+        }
+
+        // Check image generation permission
+        if (generateImages && !limits.allowImages) {
+          send({
+            error:
+              "AI image generation is not available on your current plan. Upgrade to Premium to unlock this feature.",
+            type: "plan_limit",
+          });
+          closeStream();
+          return;
+        }
 
         // Create generation record
         const generation = await createPostGeneration(supabase, {
@@ -230,6 +272,9 @@ export async function POST(request: Request) {
               image_url: postImageUrl,
               category_id: categoryId,
             });
+
+            // Track monthly post usage
+            await incrementPostCount(supabase, user.id, 1);
 
             generatedContents.push(post.content);
 

@@ -39,13 +39,27 @@ Instruction: ${instruction}
 
 Return ONLY the modified post content:`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
-      contents: userPrompt,
-      config: {
-        systemInstruction: systemPrompt,
-      },
-    });
+    let response;
+    try {
+      response = await ai.models.generateContent({
+        model: "gemini-3-pro-preview",
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
+        },
+      });
+    } catch {
+      console.log(
+        "[ai-edit] gemini-3-pro-preview failed, falling back to gemini-2.0-flash",
+      );
+      response = await ai.models.generateContent({
+        model: "gemini-2.0-flash",
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
+        },
+      });
+    }
 
     let modifiedContent = response.text?.trim() || content;
 

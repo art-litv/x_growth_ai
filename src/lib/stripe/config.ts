@@ -1,0 +1,42 @@
+import type { PlanName } from "@/lib/plans/limits";
+
+/**
+ * Maps Stripe Price IDs → plan names.
+ * Set these in your .env.local after creating products in Stripe Dashboard.
+ */
+export const STRIPE_PRICE_TO_PLAN: Record<string, PlanName> = {
+  [process.env.STRIPE_BASIC_MONTHLY_PRICE_ID ?? ""]: "basic",
+  [process.env.STRIPE_BASIC_ANNUAL_PRICE_ID ?? ""]: "basic",
+  [process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID ?? ""]: "premium",
+  [process.env.STRIPE_PREMIUM_ANNUAL_PRICE_ID ?? ""]: "premium",
+  [process.env.STRIPE_ENTERPRISE_MONTHLY_PRICE_ID ?? ""]: "enterprise",
+  [process.env.STRIPE_ENTERPRISE_ANNUAL_PRICE_ID ?? ""]: "enterprise",
+};
+
+/**
+ * Maps plan names → Stripe Price IDs (monthly).
+ */
+export const PLAN_TO_STRIPE_PRICE: Record<
+  PlanName,
+  { monthly: string; annual: string }
+> = {
+  basic: {
+    monthly: process.env.STRIPE_BASIC_MONTHLY_PRICE_ID ?? "",
+    annual: process.env.STRIPE_BASIC_ANNUAL_PRICE_ID ?? "",
+  },
+  premium: {
+    monthly: process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID ?? "",
+    annual: process.env.STRIPE_PREMIUM_ANNUAL_PRICE_ID ?? "",
+  },
+  enterprise: {
+    monthly: process.env.STRIPE_ENTERPRISE_MONTHLY_PRICE_ID ?? "",
+    annual: process.env.STRIPE_ENTERPRISE_ANNUAL_PRICE_ID ?? "",
+  },
+};
+
+export function getPlanFromPriceId(priceId: string): PlanName {
+  return STRIPE_PRICE_TO_PLAN[priceId] ?? "basic";
+}
+
+export const STRIPE_WEBHOOK_SECRET =
+  process.env.STRIPE_WEBHOOK_SECRET ?? "";

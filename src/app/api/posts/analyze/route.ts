@@ -95,13 +95,27 @@ Return ONLY valid JSON in this exact format:
 
 "${content}"`;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.0-flash",
-    contents: userPrompt,
-    config: {
-      systemInstruction: systemPrompt,
-    },
-  });
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: "gemini-3-pro-preview",
+      contents: userPrompt,
+      config: {
+        systemInstruction: systemPrompt,
+      },
+    });
+  } catch {
+    console.log(
+      "[post-analyzer] gemini-3-pro-preview failed, falling back to gemini-2.0-flash",
+    );
+    response = await ai.models.generateContent({
+      model: "gemini-2.0-flash",
+      contents: userPrompt,
+      config: {
+        systemInstruction: systemPrompt,
+      },
+    });
+  }
 
   const text = response.text || "{}";
   const jsonMatch = text.match(/\{[\s\S]*\}/);

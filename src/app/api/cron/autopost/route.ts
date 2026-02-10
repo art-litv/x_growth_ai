@@ -72,12 +72,20 @@ export async function GET() {
 
     // For each user, find and publish due posts
     for (const userId of allUserIds) {
-      // Get user's timezone and global setting
+      // Get user's timezone, global setting, and plan
       const { data: userData } = await supabase
         .from("users")
-        .select("timezone, email")
+        .select("timezone, email, subscription_plan")
         .eq("id", userId)
         .single();
+
+      // Plan enforcement: skip users without autoposting permission (basic plan)
+      if (userData?.subscription_plan === "basic") {
+        console.log(
+          `[autopost] Skipping user ${userId}: basic plan does not include autoposting`,
+        );
+        continue;
+      }
 
       const { data: userSettings } = await supabase
         .from("user_settings")

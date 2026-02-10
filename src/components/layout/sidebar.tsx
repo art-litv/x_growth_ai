@@ -16,6 +16,7 @@ import {
   BookSearch,
   FlaskConical,
   Shield,
+  CreditCard,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ const navigation: NavItem[] = [
     icon: BookSearch,
   },
   { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
+  { name: "My Subscription", href: "/settings/billing", icon: CreditCard },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -61,7 +63,14 @@ interface UserInfo {
   fullName: string;
   avatarUrl: string | null;
   isAdmin: boolean;
+  subscriptionPlan: string;
 }
+
+const PLAN_LABELS: Record<string, string> = {
+  basic: "Basic Plan",
+  premium: "Premium Plan",
+  enterprise: "Enterprise Plan",
+};
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -83,7 +92,7 @@ export function Sidebar() {
 
         const { data: userData } = await supabase
           .from("users")
-          .select("is_admin")
+          .select("is_admin, subscription_plan")
           .eq("id", user.id)
           .single();
 
@@ -91,6 +100,7 @@ export function Sidebar() {
           fullName,
           avatarUrl,
           isAdmin: userData?.is_admin || false,
+          subscriptionPlan: userData?.subscription_plan || "basic",
         });
       }
     };
@@ -320,7 +330,10 @@ export function Sidebar() {
             <span className="text-sm font-semibold truncate max-w-[120px]">
               {userInfo?.fullName || "User"}
             </span>
-            <span className="text-xs text-muted-foreground">Pro Plan</span>
+            <span className="text-xs text-muted-foreground">
+              {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
+                "Basic Plan"}
+            </span>
           </div>
           <StreakStatus />
         </div>
@@ -379,7 +392,10 @@ export function Sidebar() {
                 <span className="text-sm font-semibold truncate max-w-[140px]">
                   {userInfo?.fullName || "User"}
                 </span>
-                <span className="text-xs text-muted-foreground">Pro Plan</span>
+                <span className="text-xs text-muted-foreground">
+                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
+                    "Basic Plan"}
+                </span>
               </div>
             </div>
             <StreakStatus />
