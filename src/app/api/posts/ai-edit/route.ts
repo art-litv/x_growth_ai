@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
+import { generateText } from "ai";
+import { primaryModel, fallbackModel } from "@/lib/ai/models";
 import { createClient } from "@/lib/supabase/server";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
 
 export async function POST(request: Request) {
   try {
@@ -39,29 +38,26 @@ Instruction: ${instruction}
 
 Return ONLY the modified post content:`;
 
-    let response;
+    let result;
     try {
-      response = await ai.models.generateContent({
-        model: "gemini-3-pro-preview",
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-        },
+      console.log(`[ai-edit] running ${primaryModel.modelId}`);
+      result = await generateText({
+        model: primaryModel,
+        system: systemPrompt,
+        prompt: userPrompt,
       });
     } catch {
       console.log(
-        "[ai-edit] gemini-3-pro-preview failed, falling back to gemini-2.0-flash",
+        `[ai-edit] ${primaryModel.modelId} failed, falling back to ${fallbackModel.modelId}`,
       );
-      response = await ai.models.generateContent({
-        model: "gemini-2.0-flash",
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-        },
+      result = await generateText({
+        model: fallbackModel,
+        system: systemPrompt,
+        prompt: userPrompt,
       });
     }
 
-    let modifiedContent = response.text?.trim() || content;
+    let modifiedContent = result.text?.trim() || content;
 
     // Remove surrounding quotes if present
     if (

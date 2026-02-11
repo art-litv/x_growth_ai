@@ -1,11 +1,19 @@
-import { GoogleGenAI, createPartFromUri } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import { generateObject, generateText } from "ai";
+import { z } from "zod";
 import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
+import {
+  postGenerationModel,
+  fallbackModel,
+  fastModel,
+  primaryModel,
+} from "@/lib/ai/models";
 
-const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
-
-const PRIMARY_MODEL = "gemini-3-pro-preview";
-const FALLBACK_MODEL = "gemini-2.0-flash";
+// Native Google SDK — kept for file uploads & image generation only
+const googleAi = new GoogleGenAI({
+  apiKey: process.env.GOOGLE_AI_API_KEY || "",
+});
 
 export interface DocumentFile {
   buffer: ArrayBuffer;
@@ -18,91 +26,43 @@ export async function uploadFileToGemini(
 ): Promise<{ uri: string; mimeType: string } | null> {
   try {
     console.log(
-      `[gemini] Uploading file: ${doc.fileName}, type: ${doc.mimeType}, size: ${doc.buffer.byteLength} bytes`,
+      `[file-upload] Uploading file: ${doc.fileName}, type: ${doc.mimeType}, size: ${doc.buffer.byteLength} bytes`,
     );
     const blob = new Blob([doc.buffer], { type: doc.mimeType });
-    const file = await ai.files.upload({
+    const file = await googleAi.files.upload({
       file: blob,
       config: { displayName: doc.fileName },
     });
     console.log(
-      `[gemini] File uploaded, name: ${file.name}, state: ${file.state}`,
+      `[file-upload] File uploaded, name: ${file.name}, state: ${file.state}`,
     );
 
     // Wait for processing
-    let getFile = await ai.files.get({ name: file.name! });
+    let getFile = await googleAi.files.get({ name: file.name! });
     let attempts = 0;
     while (getFile.state === "PROCESSING" && attempts < 10) {
-      console.log(`[gemini] File still processing... attempt ${attempts + 1}`);
+      console.log(
+        `[file-upload] File still processing... attempt ${attempts + 1}`,
+      );
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      getFile = await ai.files.get({ name: file.name! });
+      getFile = await googleAi.files.get({ name: file.name! });
       attempts++;
     }
 
     if (getFile.state === "FAILED") {
-      console.error(`[gemini] File processing failed: ${doc.fileName}`);
+      console.error(`[file-upload] File processing failed: ${doc.fileName}`);
       return null;
     }
 
-    console.log(`[gemini] File ready, URI: ${getFile.uri}`);
+    console.log(`[file-upload] File ready, URI: ${getFile.uri}`);
     return { uri: getFile.uri!, mimeType: getFile.mimeType! };
   } catch (error) {
-    console.error(`[gemini] Failed to upload file ${doc.fileName}:`, error);
+    console.error(
+      `[file-upload] Failed to upload file ${doc.fileName}:`,
+      error,
+    );
     return null;
   }
-}
-
-async function callGemini(
-  model: string,
-  systemPrompt: string,
-  userPrompt: string,
-) {
-  console.log(`[generate-posts] running ${model}`);
-
-  return ai.models.generateContent({
-    model,
-    contents: `${systemPrompt}\n\n${userPrompt}`,
-    config: {
-      systemInstruction: systemPrompt,
-    },
-  });
-}
-
-async function callGeminiWithFiles(
-  model: string,
-  systemPrompt: string,
-  userPrompt: string,
-  files: { uri: string; mimeType: string }[],
-) {
-  console.log(`[generate-posts] running ${model} with ${files.length} files`);
-  console.log(
-    `[generate-posts] File URIs:`,
-    files.map((f) => f.uri),
-  );
-
-  // Build contents array - files first, then text prompt
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const parts: any[] = [];
-
-  // Add files using createPartFromUri
-  for (const file of files) {
-    parts.push(createPartFromUri(file.uri, file.mimeType));
-  }
-
-  // Add the text prompt as a text part
-  parts.push({
-    text: `${systemPrompt}\n\n${userPrompt}`,
-  });
-
-  console.log(`[generate-posts] Total parts in request:`, parts.length);
-
-  return ai.models.generateContent({
-    model,
-    contents: parts,
-    config: {
-      systemInstruction: systemPrompt,
-    },
-  });
 }
 
 export async function generateSinglePostWithGemini(
@@ -168,37 +128,35 @@ ${lengthGuidance}
     }
   }
 
-  let response;
+  // Use Vercel AI SDK with structured output (Grok)
   try {
-    // Use callGeminiWithFiles if documents are provided
-    if (documentFiles.length > 0) {
-      response = await callGeminiWithFiles(
-        PRIMARY_MODEL,
-        systemPrompt,
-        userPrompt,
-        documentFiles,
-      );
-    } else {
-      response = await callGemini(PRIMARY_MODEL, systemPrompt, userPrompt);
-    }
+    console.log(`[ai] running ${postGenerationModel.modelId} via AI SDK`);
+    const { object } = await generateObject({
+      model: postGenerationModel,
+      schema: z.object({
+        title: z.string().describe("Short 3-5 word title summarizing the post"),
+        content: z.string().describe("The full post content"),
+      }),
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
+    return object;
   } catch (error: unknown) {
-    const isOverloaded =
-      (error as { status?: number }).status === 503 ||
-      (error instanceof Error && error.message?.includes("503"));
-    if (!isOverloaded) {
-      throw error;
-    }
-    // Fallback without files for simplicity
-    response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
+    console.warn(
+      `[ai] Primary model failed, falling back:`,
+      (error as Error).message,
+    );
+    const { object } = await generateObject({
+      model: fallbackModel,
+      schema: z.object({
+        title: z.string(),
+        content: z.string(),
+      }),
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
+    return object;
   }
-
-  const text = response.text || '{"title":"","content":""}';
-  // Extract JSON from response (handle potential markdown code blocks)
-  const jsonMatch = text.match(/\{[\s\S]*"title"[\s\S]*"content"[\s\S]*\}/);
-  if (jsonMatch) {
-    return JSON.parse(jsonMatch[0]);
-  }
-  return JSON.parse(text);
 }
 
 export interface PostPerformanceData {
@@ -249,12 +207,15 @@ ${JSON.stringify(postsData, null, 2)}
 Share one specific insight based on patterns you see. Just the insight text, nothing else.`;
 
   try {
-    const response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
-    const text = (response.text || "").trim();
+    console.log(`[ai] running ${fastModel.modelId} for dashboard insight`);
+    const { text } = await generateText({
+      model: fastModel,
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
 
-    // Return plain text response as insight
-    if (text) {
-      return { insightText: text };
+    if (text.trim()) {
+      return { insightText: text.trim() };
     }
 
     return {
@@ -262,7 +223,7 @@ Share one specific insight based on patterns you see. Just the insight text, not
         "Keep posting consistently to gather more data for personalized insights.",
     };
   } catch (error) {
-    console.error("[gemini] Failed to generate dashboard insight:", error);
+    console.error("[ai] Failed to generate dashboard insight:", error);
     return {
       insightText:
         "Unable to generate insights at this time. Keep posting to build your performance history.",
@@ -290,25 +251,36 @@ export async function generateReplySuggestions(
 
   const userPrompt = `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate ${count} different reply options. Make each reply distinct in approach (e.g., one thoughtful, one with a question, one with added insight).${imageContext}\n\nReturn ONLY valid JSON in this exact format: { "replies": ["...", "...", "..."] }`;
 
-  let response;
-  try {
-    response = await callGemini(PRIMARY_MODEL, systemPrompt, userPrompt);
-  } catch (error: unknown) {
-    const isOverloaded =
-      (error as { status?: number }).status === 503 ||
-      (error instanceof Error && error.message?.includes("503"));
-    if (!isOverloaded) throw error;
-    response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
-  }
+  const repliesSchema = z.object({
+    replies: z.array(z.string()).describe("Array of reply suggestions"),
+  });
 
   try {
-    const text = response.text || '{"replies":[]}';
-    const jsonMatch = text.match(/\{[\s\S]*"replies"[\s\S]*\}/);
-    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : text);
-    return parsed.replies || [];
+    console.log(`[ai] running ${primaryModel.modelId} for reply suggestions`);
+    const { object } = await generateObject({
+      model: primaryModel,
+      schema: repliesSchema,
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
+    return object.replies || [];
   } catch (error: unknown) {
-    console.error("[gemini] Failed to generate reply suggestions:", error);
-    return [];
+    console.warn(
+      `[ai] Primary failed for replies, falling back:`,
+      (error as Error).message,
+    );
+    try {
+      const { object } = await generateObject({
+        model: fallbackModel,
+        schema: repliesSchema,
+        system: systemPrompt,
+        prompt: userPrompt,
+      });
+      return object.replies || [];
+    } catch (fbError) {
+      console.error("[ai] Failed to generate reply suggestions:", fbError);
+      return [];
+    }
   }
 }
 
@@ -327,32 +299,41 @@ export async function generateReplyToReplySuggestions(
 
 Reply from @${authorUsername}: "${replyContent}"
 
-Generate exactly 3 reply suggestions. Return ONLY valid JSON in this exact format: { "replies": ["...", "...", "..."] }`;
+Generate exactly 3 reply suggestions.`;
 
-  let response;
-  try {
-    response = await callGemini(PRIMARY_MODEL, systemPrompt, userPrompt);
-  } catch (error: unknown) {
-    const isOverloaded =
-      (error as { status?: number }).status === 503 ||
-      (error instanceof Error && error.message?.includes("503"));
-    if (!isOverloaded) throw error;
-    response = await callGemini(FALLBACK_MODEL, systemPrompt, userPrompt);
-  }
+  const repliesSchema = z.object({
+    replies: z.array(z.string()).max(3),
+  });
 
   try {
-    const text = response.text || '{"replies":[]}';
-    const jsonMatch = text.match(/\{[\s\S]*"replies"[\s\S]*\}/);
-    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : text);
-    return (parsed.replies || [])
-      .slice(0, 3)
-      .map((s: string) => String(s).trim());
+    console.log(`[ai] running ${primaryModel.modelId} for reply-to-reply`);
+    const { object } = await generateObject({
+      model: primaryModel,
+      schema: repliesSchema,
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
+    return (object.replies || []).slice(0, 3).map((s) => s.trim());
   } catch (error: unknown) {
-    console.error(
-      "[gemini] Failed to generate reply-to-reply suggestions:",
-      error,
+    console.warn(
+      `[ai] Primary failed for reply-to-reply, falling back:`,
+      (error as Error).message,
     );
-    return [];
+    try {
+      const { object } = await generateObject({
+        model: fallbackModel,
+        schema: repliesSchema,
+        system: systemPrompt,
+        prompt: userPrompt,
+      });
+      return (object.replies || []).slice(0, 3).map((s) => s.trim());
+    } catch (fbError) {
+      console.error(
+        "[ai] Failed to generate reply-to-reply suggestions:",
+        fbError,
+      );
+      return [];
+    }
   }
 }
 
@@ -366,7 +347,8 @@ export async function generateImageWithGemini(
       }`
     : prompt;
 
-  const interaction = await ai.interactions.create({
+  // Image generation stays on Google — no Grok equivalent via AI SDK
+  const interaction = await googleAi.interactions.create({
     model: "gemini-3-pro-image-preview",
     input: imagePrompt,
     response_modalities: ["image"],

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
-
-const ai = new GoogleGenAI({ apiKey: process.env.GOOGLE_AI_API_KEY || "" });
+import { generateObject } from "ai";
+import { z } from "zod";
+import { primaryModel, fallbackModel } from "@/lib/ai/models";
 
 interface TweetData {
   author: {
@@ -62,7 +62,30 @@ async function fetchTweetFromApi(tweetId: string): Promise<TweetData> {
   };
 }
 
-async function analyzePostWithGemini(content: string) {
+const breakdownSchema = z.object({
+  hook: z.object({
+    text: z
+      .string()
+      .describe("Exact text from the post that forms the hook, or 'N/A'"),
+    analysis: z.string().describe("Brief analysis of why this hook works"),
+  }),
+  value: z.object({
+    text: z
+      .string()
+      .describe("Exact text from the post that delivers value, or 'N/A'"),
+    analysis: z
+      .string()
+      .describe("Brief analysis of why this value section works"),
+  }),
+  cta: z.object({
+    text: z
+      .string()
+      .describe("Exact text from the post that is the CTA, or 'N/A'"),
+    analysis: z.string().describe("Brief analysis of why this CTA works"),
+  }),
+});
+
+async function analyzePost(content: string) {
   const systemPrompt = `You are an expert content analyst specializing in viral social media posts. 
 Your job is to break down posts into their core components: Hook, Value, and CTA (Call to Action).
 
@@ -73,56 +96,34 @@ Analyze the given post and identify:
 
 For each component, provide:
 - The exact text from the post (or "N/A" if not present)
-- A brief analysis explaining why it works
-
-Return ONLY valid JSON in this exact format:
-{
-  "hook": {
-    "text": "exact text from post",
-    "analysis": "why this hook works"
-  },
-  "value": {
-    "text": "exact text from post", 
-    "analysis": "why this value section works"
-  },
-  "cta": {
-    "text": "exact text from post",
-    "analysis": "why this CTA works"
-  }
-}`;
+- A brief analysis explaining why it works`;
 
   const userPrompt = `Analyze this viral post and break it down into Hook, Value, and CTA:
 
 "${content}"`;
 
-  let response;
   try {
-    response = await ai.models.generateContent({
-      model: "gemini-3-pro-preview",
-      contents: userPrompt,
-      config: {
-        systemInstruction: systemPrompt,
-      },
+    console.log(`[post-analyzer] running ${primaryModel.modelId}`);
+    const { object } = await generateObject({
+      model: primaryModel,
+      schema: breakdownSchema,
+      system: systemPrompt,
+      prompt: userPrompt,
     });
-  } catch {
-    console.log(
-      "[post-analyzer] gemini-3-pro-preview failed, falling back to gemini-2.0-flash",
+    return object;
+  } catch (error: unknown) {
+    console.warn(
+      `[post-analyzer] Primary failed, falling back:`,
+      (error as Error).message,
     );
-    response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
-      contents: userPrompt,
-      config: {
-        systemInstruction: systemPrompt,
-      },
+    const { object } = await generateObject({
+      model: fallbackModel,
+      schema: breakdownSchema,
+      system: systemPrompt,
+      prompt: userPrompt,
     });
+    return object;
   }
-
-  const text = response.text || "{}";
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (jsonMatch) {
-    return JSON.parse(jsonMatch[0]);
-  }
-  return JSON.parse(text);
 }
 
 export async function POST(request: Request) {
@@ -143,8 +144,8 @@ export async function POST(request: Request) {
     // Fetch tweet data
     const tweetData = await fetchTweetFromApi(tweetId);
 
-    // Analyze with Gemini
-    const breakdown = await analyzePostWithGemini(tweetData.text);
+    // Analyze post
+    const breakdown = await analyzePost(tweetData.text);
 
     return NextResponse.json({
       author: {
