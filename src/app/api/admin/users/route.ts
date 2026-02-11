@@ -60,18 +60,44 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { userId, subscription_plan } = await request.json();
+  const body = await request.json();
+  const { userId, subscription_plan, plan_limits_override } = body;
 
-  if (!userId || !subscription_plan || !isPlanName(subscription_plan)) {
+  if (!userId) {
+    return NextResponse.json({ error: "userId is required" }, { status: 400 });
+  }
+
+  const serviceClient = await createServiceClient();
+
+  // Update plan_limits_override if provided
+  if (plan_limits_override !== undefined) {
+    const { error } = await serviceClient
+      .from("users")
+      .update({
+        plan_limits_override:
+          plan_limits_override && Object.keys(plan_limits_override).length > 0
+            ? plan_limits_override
+            : null,
+      })
+      .eq("id", userId);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, userId, plan_limits_override });
+  }
+
+  // Update subscription_plan
+  if (!subscription_plan || !isPlanName(subscription_plan)) {
     return NextResponse.json(
       {
-        error: "Valid userId and subscription_plan (basic/pro/max) required",
+        error: "Valid subscription_plan (basic/pro/max/open_beta) required",
       },
       { status: 400 },
     );
   }
 
-  const serviceClient = await createServiceClient();
   const { error } = await serviceClient
     .from("users")
     .update({ subscription_plan })

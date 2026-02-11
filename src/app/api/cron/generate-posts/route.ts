@@ -6,6 +6,7 @@ import {
   uploadFileToGemini,
 } from "@/lib/gemini/client";
 import { createTwitterClient } from "@/lib/twitter/client";
+import { incrementPostCount } from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
   const supabase = createClient(
@@ -386,6 +387,9 @@ export async function POST(request: Request) {
             `[generate-posts] Generated post ${post.id}: "${generatedPost.title?.slice(0, 50)}..."`,
           );
           generatedCount++;
+
+          // Track monthly post usage
+          await incrementPostCount(supabase, post.user_id, 1);
 
           // Save snapshot to schedule_runs for history (preserved even if post is deleted)
           if (post.schedule_run_id) {

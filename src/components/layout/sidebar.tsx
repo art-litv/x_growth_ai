@@ -16,7 +16,7 @@ import {
   BookSearch,
   FlaskConical,
   Shield,
-  CreditCard,
+  BadgePlus,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -55,7 +55,7 @@ const navigation: NavItem[] = [
     icon: BookSearch,
   },
   { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
-  { name: "My Subscription", href: "/settings/billing", icon: CreditCard },
+  { name: "My Open Beta", href: "/settings/billing", icon: BadgePlus },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -65,12 +65,6 @@ interface UserInfo {
   isAdmin: boolean;
   subscriptionPlan: string;
 }
-
-const PLAN_LABELS: Record<string, string> = {
-  basic: "Basic Plan",
-  pro: "Pro Plan",
-  max: "Max Plan",
-};
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -330,10 +324,7 @@ export function Sidebar() {
             <span className="text-sm font-semibold truncate max-w-[120px]">
               {userInfo?.fullName || "User"}
             </span>
-            <span className="text-xs text-muted-foreground">
-              {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                "Basic Plan"}
-            </span>
+            <span className="text-xs text-muted-foreground">Open Beta</span>
           </div>
           <StreakStatus />
         </div>
@@ -392,10 +383,7 @@ export function Sidebar() {
                 <span className="text-sm font-semibold truncate max-w-[140px]">
                   {userInfo?.fullName || "User"}
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                    "Basic Plan"}
-                </span>
+                <span className="text-xs text-muted-foreground">Open Beta</span>
               </div>
             </div>
             <StreakStatus />

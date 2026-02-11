@@ -3,7 +3,18 @@
 import { useEffect, useState } from "react";
 import { DataGrid, Column } from "@/components/admin/data-grid";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -11,8 +22,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Pencil, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { PLAN_LIMITS } from "@/lib/plans/limits";
+import type { PlanLimits } from "@/lib/plans/limits";
 
 interface User {
   id: string;
@@ -30,6 +44,7 @@ interface User {
   notification_frequency: string;
   subscription_plan: string;
   subscription_status: string;
+  plan_limits_override: Partial<PlanLimits> | null;
   created_at: string;
   updated_at: string;
 }
@@ -37,6 +52,7 @@ interface User {
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
 
   useEffect(() => {
     const fetchUsers = async () => {
@@ -133,6 +149,21 @@ export default function AdminUsersPage() {
         ),
     },
     {
+      key: "plan_limits_override",
+      header: "",
+      width: 44,
+      minWidth: 44,
+      render: (_, row) => (
+        <button
+          onClick={() => setEditingUser(row)}
+          className="p-1 rounded hover:bg-muted transition-colors cursor-pointer"
+          title="Edit limits"
+        >
+          <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+        </button>
+      ),
+    },
+    {
       key: "subscription_plan",
       header: "Plan",
       width: 140,
@@ -204,6 +235,21 @@ export default function AdminUsersPage() {
         pageSize={25}
         searchPlaceholder="Search by email, name, or twitter..."
       />
+
+      {editingUser && (
+        <EditLimitsDialog
+          user={editingUser}
+          onClose={() => setEditingUser(null)}
+          onSaved={(userId, overrides) => {
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.id === userId ? { ...u, plan_limits_override: overrides } : u,
+              ),
+            );
+            setEditingUser(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -281,5 +327,213 @@ function PlanSelect({
         </SelectContent>
       </Select>
     </div>
+  );
+}
+
+const NUMBER_LIMIT_FIELDS: { key: keyof PlanLimits; label: string }[] = [
+  { key: "maxAuthors", label: "Max Authors" },
+  { key: "maxCommunities", label: "Max Communities" },
+  { key: "maxTopics", label: "Max Topics" },
+  { key: "maxPostsPerMonth", label: "Max Posts / Month" },
+  { key: "maxReplyRegensPerPost", label: "Reply Regens / Post" },
+  { key: "maxPostRegensPerPost", label: "Post Regens / Post" },
+  { key: "maxDailyReplyGuyPosts", label: "Daily Reply Guy Posts" },
+  { key: "maxContentSources", label: "Max Content Sources" },
+];
+
+const BOOLEAN_LIMIT_FIELDS: { key: keyof PlanLimits; label: string }[] = [
+  { key: "allowImages", label: "Allow Images" },
+  { key: "allowAutoposting", label: "Allow Autoposting" },
+  { key: "allowForceRefresh", label: "Allow Force Refresh" },
+  { key: "allowRespondToAll", label: "Allow Respond to All" },
+  { key: "allowNotificationsAll", label: "Allow All Notifications" },
+  { key: "allowAiInsights", label: "Allow AI Insights" },
+  { key: "allowBusinessDocs", label: "Allow Business Docs" },
+];
+
+function EditLimitsDialog({
+  user,
+  onClose,
+  onSaved,
+}: {
+  user: User;
+  onClose: () => void;
+  onSaved: (userId: string, overrides: Partial<PlanLimits> | null) => void;
+}) {
+  const baseLimits = PLAN_LIMITS.open_beta;
+  const existing = user.plan_limits_override ?? {};
+
+  const [overrides, setOverrides] = useState<Record<string, number | boolean>>(
+    () => {
+      const init: Record<string, number | boolean> = {};
+      for (const f of NUMBER_LIMIT_FIELDS) {
+        init[f.key] =
+          (existing as Record<string, number | boolean>)[f.key] ??
+          (baseLimits[f.key] as number);
+      }
+      for (const f of BOOLEAN_LIMIT_FIELDS) {
+        init[f.key] =
+          (existing as Record<string, number | boolean>)[f.key] ??
+          (baseLimits[f.key] as boolean);
+      }
+      return init;
+    },
+  );
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      // Only include fields that differ from base plan
+      const diff: Record<string, number | boolean> = {};
+      for (const f of NUMBER_LIMIT_FIELDS) {
+        if (overrides[f.key] !== (baseLimits[f.key] as number)) {
+          diff[f.key] = overrides[f.key];
+        }
+      }
+      for (const f of BOOLEAN_LIMIT_FIELDS) {
+        if (overrides[f.key] !== (baseLimits[f.key] as boolean)) {
+          diff[f.key] = overrides[f.key];
+        }
+      }
+
+      const payload = Object.keys(diff).length > 0 ? diff : null;
+
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: user.id,
+          plan_limits_override: payload,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to save");
+      }
+
+      onSaved(user.id, payload);
+      toast.success("Limits updated");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save limits");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    const init: Record<string, number | boolean> = {};
+    for (const f of NUMBER_LIMIT_FIELDS) {
+      init[f.key] = baseLimits[f.key] as number;
+    }
+    for (const f of BOOLEAN_LIMIT_FIELDS) {
+      init[f.key] = baseLimits[f.key] as boolean;
+    }
+    setOverrides(init);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md max-h-[85vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="text-base">
+            Edit Limits — {user.full_name || user.email}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto space-y-5 py-2 pr-1">
+          {/* Number fields */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Numeric Limits
+            </h4>
+            <div className="grid grid-cols-2 gap-3">
+              {NUMBER_LIMIT_FIELDS.map((f) => {
+                const isOverridden =
+                  overrides[f.key] !== (baseLimits[f.key] as number);
+                return (
+                  <div key={f.key} className="space-y-1">
+                    <Label
+                      className={`text-xs ${isOverridden ? "text-amber-500 font-semibold" : ""}`}
+                    >
+                      {f.label}
+                    </Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={overrides[f.key] as number}
+                      onChange={(e) =>
+                        setOverrides((prev) => ({
+                          ...prev,
+                          [f.key]: parseInt(e.target.value) || 0,
+                        }))
+                      }
+                      className="h-8 text-sm"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Boolean fields */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Feature Flags
+            </h4>
+            <div className="space-y-2">
+              {BOOLEAN_LIMIT_FIELDS.map((f) => {
+                const isOverridden =
+                  overrides[f.key] !== (baseLimits[f.key] as boolean);
+                return (
+                  <div
+                    key={f.key}
+                    className="flex items-center justify-between"
+                  >
+                    <Label
+                      className={`text-sm ${isOverridden ? "text-amber-500 font-semibold" : ""}`}
+                    >
+                      {f.label}
+                    </Label>
+                    <Switch
+                      checked={overrides[f.key] as boolean}
+                      onCheckedChange={(checked) =>
+                        setOverrides((prev) => ({
+                          ...prev,
+                          [f.key]: checked,
+                        }))
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="flex items-center justify-between gap-2 pt-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleReset}
+            className="text-xs"
+          >
+            Reset to defaults
+          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleSave} disabled={isSaving}>
+              {isSaving && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              )}
+              Save
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -1,6 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-export type PlanName = "basic" | "pro" | "max";
+export type PlanName = "basic" | "pro" | "max" | "open_beta";
 
 export interface PlanLimits {
   plan: PlanName;
@@ -28,6 +28,24 @@ export interface PlanLimits {
  * when a DB round-trip is not desired (e.g. client components).
  */
 export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
+  open_beta: {
+    plan: "open_beta",
+    maxAuthors: 30,
+    maxCommunities: 10,
+    maxTopics: 10,
+    maxPostsPerMonth: 300,
+    maxReplyRegensPerPost: 3,
+    maxPostRegensPerPost: 3,
+    maxDailyReplyGuyPosts: 50,
+    allowImages: true,
+    allowAutoposting: true,
+    allowForceRefresh: true,
+    allowRespondToAll: true,
+    allowNotificationsAll: true,
+    allowAiInsights: true,
+    allowBusinessDocs: true,
+    maxContentSources: 99,
+  },
   basic: {
     plan: "basic",
     maxAuthors: 10,
@@ -107,17 +125,37 @@ export const ADMIN_LIMITS: PlanLimits = {
 };
 
 export function getPlanLimits(plan: PlanName): PlanLimits {
-  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
+  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.open_beta;
+}
+
+/**
+ * Returns effective limits: base plan limits merged with per-user overrides.
+ */
+export function getEffectiveLimits(
+  plan: PlanName,
+  overrides: Partial<PlanLimits> | null,
+): PlanLimits {
+  const base = getPlanLimits(plan);
+  if (!overrides) return base;
+  return { ...base, ...overrides, plan: base.plan };
 }
 
 export function isPlanName(value: string): value is PlanName {
-  return value === "basic" || value === "pro" || value === "max";
+  return (
+    value === "basic" ||
+    value === "pro" ||
+    value === "max" ||
+    value === "open_beta"
+  );
 }
 
 /**
  * Fetch the user's current plan from the `users` table.
  * Also resets `monthly_post_count` if the reset date has passed.
  */
+/** Open Beta trial duration in days */
+const OPEN_BETA_DURATION_DAYS = 7;
+
 export async function getUserPlan(
   supabase: SupabaseClient,
   userId: string,
@@ -127,20 +165,27 @@ export async function getUserPlan(
   monthlyPostCount: number;
   subscriptionPeriodEnd: string | null;
   isAdmin: boolean;
+  betaExpiresAt: string | null;
+  planLimitsOverride: Partial<PlanLimits> | null;
 }> {
   const { data, error } = await supabase
     .from("users")
     .select(
-      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin",
+      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin, created_at, plan_limits_override",
     )
     .eq("id", userId)
     .single();
 
   if (error) throw error;
 
-  const plan = isPlanName(data.subscription_plan)
-    ? data.subscription_plan
-    : "basic";
+  // Open Beta: expires 7 days after registration
+  const createdAt = data.created_at ? new Date(data.created_at) : new Date();
+  const betaExpiry = new Date(
+    createdAt.getTime() + OPEN_BETA_DURATION_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const isBetaExpired = new Date() >= betaExpiry;
+  const plan: PlanName = isBetaExpired ? "basic" : "open_beta";
+  const betaExpiresAt = betaExpiry.toISOString();
 
   // Auto-reset monthly post count if past the reset date
   let monthlyPostCount = data.monthly_post_count ?? 0;
@@ -164,10 +209,12 @@ export async function getUserPlan(
 
   return {
     plan,
-    subscriptionStatus: data.subscription_status ?? "active",
+    subscriptionStatus: "active",
     monthlyPostCount,
-    subscriptionPeriodEnd: data.subscription_period_end ?? null,
+    subscriptionPeriodEnd: null,
     isAdmin: data.is_admin ?? false,
+    betaExpiresAt,
+    planLimitsOverride: data.plan_limits_override ?? null,
   };
 }
 

@@ -13,7 +13,7 @@ import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 import {
   getUserPlan,
-  getPlanLimits,
+  getEffectiveLimits,
   incrementPostCount,
 } from "@/lib/plans/limits";
 
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
         const userPlan = await getUserPlan(supabase, user.id);
         const limits = userPlan.isAdmin
           ? (await import("@/lib/plans/limits")).ADMIN_LIMITS
-          : getPlanLimits(userPlan.plan);
+          : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
 
         // Check monthly post limit
         if (

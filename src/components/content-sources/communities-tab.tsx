@@ -10,20 +10,11 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Loader2,
-  Plus,
-  Search,
-  Check,
-  Users,
-  Minus,
-  Crown,
-} from "lucide-react";
+import { Loader2, Plus, Search, Check, Users, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
 
 interface Community {
   id: string;
@@ -57,7 +48,6 @@ export function CommunitiesTab({
   onFollowedIdsChange,
   maxCommunities,
 }: CommunitiesTabProps) {
-  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogSearchQuery, setDialogSearchQuery] = useState("");
@@ -80,9 +70,6 @@ export function CommunitiesTab({
     setDialogOpen(true);
   };
 
-  const isAtLimit =
-    maxCommunities !== undefined && pendingSelections.size >= maxCommunities;
-
   const toggleSelection = (communityId: string) => {
     const newSelections = new Set(pendingSelections);
     if (newSelections.has(communityId)) {
@@ -92,7 +79,9 @@ export function CommunitiesTab({
         maxCommunities !== undefined &&
         newSelections.size >= maxCommunities
       ) {
-        toast.info(`Your plan allows up to ${maxCommunities} communities.`);
+        toast.info(
+          `Communities limit reached (${maxCommunities}). Remove some to add others.`,
+        );
         return;
       }
       newSelections.add(communityId);
@@ -266,29 +255,6 @@ export function CommunitiesTab({
                 />
               ))}
             </div>
-
-            {/* Upgrade overlay when at limit */}
-            {isAtLimit && (
-              <div className="absolute inset-0 bg-background/80 backdrop-blur-[2px] flex flex-col items-center justify-center gap-4 z-10 rounded-lg">
-                <div className="text-center space-y-2 max-w-sm">
-                  <Crown className="h-10 w-10 text-amber-500 mx-auto" />
-                  <h3 className="text-lg font-semibold">
-                    Community limit reached
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Your plan allows up to {maxCommunities} communities. Upgrade
-                    to add more.
-                  </p>
-                </div>
-                <Button
-                  onClick={() => router.push("/pricing")}
-                  className="gap-2"
-                >
-                  <Crown className="h-4 w-4" />
-                  Upgrade Plan
-                </Button>
-              </div>
-            )}
           </div>
 
           <DialogFooter className="mt-4">

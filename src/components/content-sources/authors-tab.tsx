@@ -427,21 +427,32 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       });
 
       if (authorsToAdd.length > 0) {
-        const { data, error } = await supabase
-          .from("user_content_authors")
-          .insert(authorsToAdd)
-          .select();
+        const res = await fetch("/api/content-sources/authors", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ authors: authorsToAdd }),
+        });
 
-        if (error) throw error;
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || "Failed to add authors");
 
-        onAuthorsChange([...userAuthors, ...(data as ContentAuthor[])]);
+        onAuthorsChange([
+          ...userAuthors,
+          ...(result.authors as ContentAuthor[]),
+        ]);
+
+        if (result.warning) {
+          toast.warning(result.warning);
+        }
       }
 
       setDialogOpen(false);
       toast.success(`Added ${authorsToAdd.length} authors`);
     } catch (error) {
       console.error(error);
-      toast.error("Failed to add authors");
+      const message =
+        error instanceof Error ? error.message : "Failed to add authors";
+      toast.error(message);
     } finally {
       setIsSaving(false);
     }
@@ -588,7 +599,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
         if (newAuthors.length > 0) {
           const authorsToInsert = newAuthors.map((m) => ({
-            user_id: user.id,
             twitter_user_id: m.twitter_user_id,
             username: m.username,
             name: m.name,
@@ -601,17 +611,24 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             list_name: list.name,
           }));
 
-          const { data: insertedData, error } = await supabase
-            .from("user_content_authors")
-            .insert(authorsToInsert)
-            .select();
+          const res = await fetch("/api/content-sources/authors", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ authors: authorsToInsert }),
+          });
 
-          if (error) throw error;
+          const result = await res.json();
+          if (!res.ok)
+            throw new Error(result.error || "Failed to import authors");
 
           onAuthorsChange([
             ...userAuthors,
-            ...(insertedData as ContentAuthor[]),
+            ...(result.authors as ContentAuthor[]),
           ]);
+
+          if (result.warning) {
+            toast.warning(result.warning);
+          }
         }
       }
 

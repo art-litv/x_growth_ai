@@ -103,32 +103,24 @@ export function TopicsTab({
       if (!user) throw new Error("Not authenticated");
 
       if (dialogMode === "create") {
-        // Create new category
-        const { data: newCategory, error } = await supabase
-          .from("categories")
-          .insert({
-            user_id: user.id,
+        // Create via API (enforces backend limit)
+        const res = await fetch("/api/content-sources/categories", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
             name: data.name,
             description: data.description || null,
             color: data.color,
             default_tone_of_voice: data.defaultToneOfVoice,
             author_username: data.authorUsername,
-          })
-          .select()
-          .single();
+            keyword_ids: data.selectedKeywordIds,
+          }),
+        });
 
-        if (error) throw error;
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || "Failed to create topic");
 
-        // Add keyword associations
-        if (data.selectedKeywordIds.length > 0) {
-          await supabase.from("category_keywords").insert(
-            data.selectedKeywordIds.map((keywordId) => ({
-              category_id: newCategory.id,
-              keyword_id: keywordId,
-            })),
-          );
-        }
-
+        const newCategory = result.category;
         const categoryWithRelations: Category = {
           ...newCategory,
           category_keywords: data.selectedKeywordIds.map((id) => ({
@@ -142,34 +134,23 @@ export function TopicsTab({
         onCategoriesChange([...categories, categoryWithRelations]);
         toast.success("Topic created");
       } else if (editingCategory) {
-        // Update existing category
-        const { error } = await supabase
-          .from("categories")
-          .update({
+        // Update via API
+        const res = await fetch("/api/content-sources/categories", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            category_id: editingCategory.id,
             name: data.name,
             description: data.description || null,
             color: data.color,
             default_tone_of_voice: data.defaultToneOfVoice,
             author_username: data.authorUsername,
-          })
-          .eq("id", editingCategory.id);
+            keyword_ids: data.selectedKeywordIds,
+          }),
+        });
 
-        if (error) throw error;
-
-        // Update keyword associations
-        await supabase
-          .from("category_keywords")
-          .delete()
-          .eq("category_id", editingCategory.id);
-
-        if (data.selectedKeywordIds.length > 0) {
-          await supabase.from("category_keywords").insert(
-            data.selectedKeywordIds.map((keywordId) => ({
-              category_id: editingCategory.id,
-              keyword_id: keywordId,
-            })),
-          );
-        }
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || "Failed to update topic");
 
         const updatedCategory: Category = {
           ...editingCategory,
@@ -195,11 +176,13 @@ export function TopicsTab({
       setDialogOpen(false);
     } catch (error) {
       console.error(error);
-      toast.error(
-        dialogMode === "create"
-          ? "Failed to create topic"
-          : "Failed to update topic",
-      );
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : dialogMode === "create"
+            ? "Failed to create topic"
+            : "Failed to update topic";
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
