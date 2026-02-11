@@ -24,8 +24,9 @@ import {
 import type { PlanName } from "@/lib/plans/limits";
 
 interface PricingPageClientProps {
-  currentPlan: PlanName;
-  subscriptionStatus: string;
+  currentPlan?: PlanName;
+  subscriptionStatus?: string;
+  mode?: "default" | "onboarding";
 }
 
 const PLAN_DISPLAY: Record<
@@ -127,16 +128,18 @@ const planOrder: PlanName[] = ["basic", "pro", "max"];
 export function PricingPageClient({
   currentPlan,
   subscriptionStatus: _subscriptionStatus,
+  mode = "default",
 }: PricingPageClientProps) {
   const router = useRouter();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
 
-  const currentPlanIndex = planOrder.indexOf(currentPlan);
+  const isOnboarding = mode === "onboarding";
+  const currentPlanIndex = currentPlan ? planOrder.indexOf(currentPlan) : -1;
 
   async function handleSubscribe(targetPlan: PlanName) {
-    if (targetPlan === currentPlan) return;
+    if (!isOnboarding && targetPlan === currentPlan) return;
     setLoadingPlan(targetPlan);
     try {
       const res = await fetch("/api/stripe/checkout", {
@@ -175,65 +178,72 @@ export function PricingPageClient({
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Nav */}
-      <nav className="flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="cursor-pointer text-muted-foreground hover:text-foreground"
-          onClick={() => router.push("/settings/billing")}
-        >
-          <ArrowLeft className="h-4 w-4 mr-1.5" />
-          Back to Billing
-        </Button>
-      </nav>
-
-      {/* Hero */}
-      <div className="text-center pt-10 pb-10 px-6">
-        <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">
-          Fuel Your Personal Brand
-        </h1>
-        <p className="text-muted-foreground mt-4 text-base md:text-lg max-w-xl mx-auto leading-relaxed">
-          AI-powered tools to help you write better threads, find your audience,
-          and scale your influence on X. Choose the plan that fits your
-          ambition.
-        </p>
-
-        {/* Interval toggle */}
-        <div className="flex items-center justify-center gap-3 mt-8">
-          <span
-            className={cn(
-              "text-sm font-medium transition-colors",
-              interval === "monthly"
-                ? "text-foreground"
-                : "text-muted-foreground",
-            )}
+    <div className={cn(isOnboarding ? "" : "min-h-screen bg-background")}>
+      {/* Nav — hidden in onboarding */}
+      {!isOnboarding && (
+        <nav className="flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="cursor-pointer text-muted-foreground hover:text-foreground"
+            onClick={() => router.push("/settings/billing")}
           >
-            Monthly
-          </span>
-          <Switch
-            checked={interval === "annual"}
-            onCheckedChange={(checked) =>
-              setInterval(checked ? "annual" : "monthly")
-            }
-          />
-          <span
-            className={cn(
-              "text-sm font-medium transition-colors",
-              interval === "annual"
-                ? "text-foreground"
-                : "text-muted-foreground",
-            )}
-          >
-            Annual
-          </span>
-          {interval === "annual" && (
-            <Badge className="bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
-              Save 20%
-            </Badge>
-          )}
+            <ArrowLeft className="h-4 w-4 mr-1.5" />
+            Back to Billing
+          </Button>
+        </nav>
+      )}
+
+      {/* Hero — hidden in onboarding (parent provides title) */}
+      {!isOnboarding && (
+        <div className="text-center pt-10 pb-10 px-6">
+          <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">
+            Fuel Your Personal Brand
+          </h1>
+          <p className="text-muted-foreground mt-4 text-base md:text-lg max-w-xl mx-auto leading-relaxed">
+            AI-powered tools to help you write better threads, find your
+            audience, and scale your influence on X. Choose the plan that fits
+            your ambition.
+          </p>
         </div>
+      )}
+
+      {/* Interval toggle */}
+      <div
+        className={cn(
+          "flex items-center justify-center gap-3",
+          isOnboarding ? "mb-8" : "text-center pb-10 px-6",
+        )}
+      >
+        <span
+          className={cn(
+            "text-sm font-medium transition-colors",
+            interval === "monthly"
+              ? "text-foreground"
+              : "text-muted-foreground",
+          )}
+        >
+          Monthly
+        </span>
+        <Switch
+          checked={interval === "annual"}
+          onCheckedChange={(checked) =>
+            setInterval(checked ? "annual" : "monthly")
+          }
+        />
+        <span
+          className={cn(
+            "text-sm font-medium transition-colors",
+            interval === "annual" ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          Annual
+        </span>
+        {interval === "annual" && (
+          <Badge className="bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
+            Save 20%
+          </Badge>
+        )}
       </div>
 
       {/* Plan cards */}
@@ -241,8 +251,8 @@ export function PricingPageClient({
         {planOrder.map((p, index) => {
           const display = PLAN_DISPLAY[p];
           const features = PLAN_FEATURES[p];
-          const isCurrent = p === currentPlan;
-          const isDowngrade = index < currentPlanIndex;
+          const isCurrent = !isOnboarding && p === currentPlan;
+          const isDowngrade = !isOnboarding && index < currentPlanIndex;
           const isPopular = p === "pro";
           const price =
             interval === "annual" ? display.annualPrice : display.price;
@@ -421,7 +431,12 @@ export function PricingPageClient({
       </div>
 
       {/* Footer */}
-      <div className="text-center text-xs text-muted-foreground pb-8 border-t border-border pt-6 max-w-5xl mx-auto px-6">
+      <div
+        className={cn(
+          "text-center text-xs text-muted-foreground max-w-5xl mx-auto px-6",
+          isOnboarding ? "pt-4" : "pb-8 border-t border-border pt-6",
+        )}
+      >
         <p>
           Secure payments powered by Stripe. Your data is encrypted and secure.
         </p>

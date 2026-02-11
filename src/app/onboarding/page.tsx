@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { PlanSelectionStep } from "@/components/onboarding/plan-selection-step";
+import { PricingPageClient } from "@/components/pricing/pricing-page-client";
 import { TwitterSetupStep } from "@/components/onboarding/twitter-setup-step";
 import { KeywordsStep } from "@/components/onboarding/keywords-step";
 import { PreferencesStep } from "@/components/onboarding/preferences-step";
@@ -225,7 +225,7 @@ export default function OnboardingPage() {
   const renderStep = () => {
     switch (STEPS[currentStep].id) {
       case "plan-selection":
-        return <PlanSelectionStep />;
+        return <PricingPageClient mode="onboarding" />;
       case "twitter-setup":
         return (
           <TwitterSetupStep

@@ -15,11 +15,13 @@ interface Community {
 interface CommunitiesPageProps {
   allCommunities: Community[];
   initialFollowedIds: string[];
+  maxCommunities: number;
 }
 
 export function CommunitiesPage({
   allCommunities,
   initialFollowedIds,
+  maxCommunities,
 }: CommunitiesPageProps) {
   const [followedCommunityIds, setFollowedCommunityIds] =
     useState<string[]>(initialFollowedIds);
@@ -29,6 +31,7 @@ export function CommunitiesPage({
       allCommunities={allCommunities}
       followedCommunityIds={followedCommunityIds}
       onFollowedIdsChange={setFollowedCommunityIds}
+      maxCommunities={maxCommunities}
     />
   );
 }

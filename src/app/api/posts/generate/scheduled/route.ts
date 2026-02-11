@@ -6,6 +6,7 @@ import {
 } from "@/lib/gemini/client";
 import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
+import { incrementPostCount } from "@/lib/plans/limits";
 
 interface ScheduledPostRequest {
   id: string;
@@ -341,6 +342,8 @@ export async function POST(request: Request) {
               console.log(
                 `[generate/scheduled] Updated post ${postRequest.id} in database`,
               );
+              // Track monthly post usage only after successful generation
+              await incrementPostCount(supabase, user.id, 1);
             }
 
             // Track generated content

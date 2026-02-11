@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { CommunitiesPage as CommunitiesPageClient } from "@/components/content-sources/communities-page";
+import { getUserPlan, getPlanLimits, ADMIN_LIMITS } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -27,10 +28,14 @@ export default async function CommunitiesPage() {
   const followedCommunityIds =
     userCommunities?.map((uc) => uc.community_id) || [];
 
+  const userPlan = await getUserPlan(supabase, user.id);
+  const limits = userPlan.isAdmin ? ADMIN_LIMITS : getPlanLimits(userPlan.plan);
+
   return (
     <CommunitiesPageClient
       allCommunities={allCommunities || []}
       initialFollowedIds={followedCommunityIds}
+      maxCommunities={limits.maxCommunities}
     />
   );
 }
