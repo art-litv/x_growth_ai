@@ -91,15 +91,26 @@ export default function OnboardingPage() {
     return { hasSubscription, plan };
   };
 
-  // Load step and profile from localStorage on mount, verify subscription
+  // Load step, handle checkout success, and verify subscription on mount
   useEffect(() => {
     const init = async () => {
-      const savedStep = localStorage.getItem(STORAGE_KEY);
       const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
       if (savedProfile) {
         localStorage.removeItem(PROFILE_STORAGE_KEY);
       }
 
+      // Handle checkout success FIRST — before rendering anything
+      const checkoutSuccess = searchParams.get("checkout_success");
+      if (checkoutSuccess === "true") {
+        await fetchUserData();
+        toast.success("Subscription activated! Let's finish setting up.");
+        setCurrentStep(1); // Advance to Twitter connect
+        router.replace("/onboarding");
+        setIsHydrated(true);
+        return;
+      }
+
+      const savedStep = localStorage.getItem(STORAGE_KEY);
       if (savedStep && parseInt(savedStep, 10) > 0) {
         // Resuming past step 0 — verify user still has a subscription
         const { hasSubscription } = await fetchUserData();
@@ -126,21 +137,6 @@ export default function OnboardingPage() {
       localStorage.setItem(STORAGE_KEY, currentStep.toString());
     }
   }, [currentStep, isHydrated]);
-
-  // Handle checkout success — user just paid, advance to Twitter connect step
-  useEffect(() => {
-    const checkoutSuccess = searchParams.get("checkout_success");
-    if (checkoutSuccess === "true") {
-      const onCheckoutSuccess = async () => {
-        await fetchUserData();
-        toast.success("Subscription activated! Let's finish setting up.");
-        setCurrentStep(1); // Advance to Twitter connect
-        router.replace("/onboarding");
-      };
-      onCheckoutSuccess();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
 
   // Handle Twitter OAuth callback
   useEffect(() => {
@@ -276,6 +272,15 @@ export default function OnboardingPage() {
         return null;
     }
   };
+
+  // Show nothing until hydration determines the correct step
+  if (!isHydrated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
