@@ -59,37 +59,58 @@ export default function OnboardingPage() {
   const searchParams = useSearchParams();
   const supabase = createClient();
 
-  // Fetch user's subscription plan
-  const fetchUserPlan = async () => {
+  // Fetch user's subscription plan and verify subscription exists
+  const fetchUserData = async (): Promise<{
+    hasSubscription: boolean;
+    plan: PlanName;
+  }> => {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) return { hasSubscription: false, plan: "basic" };
 
     const { data } = await supabase
       .from("users")
-      .select("subscription_plan")
+      .select("subscription_plan, stripe_subscription_id")
       .eq("id", user.id)
       .single();
 
-    if (data?.subscription_plan) {
-      setUserPlan(data.subscription_plan as PlanName);
+    const plan = (data?.subscription_plan as PlanName) || "basic";
+    const hasSubscription = !!data?.stripe_subscription_id;
+
+    if (hasSubscription) {
+      setUserPlan(plan);
     }
+
+    return { hasSubscription, plan };
   };
 
-  // Load step and profile from localStorage on mount, fetch plan
+  // Load step and profile from localStorage on mount, verify subscription
   useEffect(() => {
-    const savedStep = localStorage.getItem(STORAGE_KEY);
-    if (savedStep) {
-      setCurrentStep(parseInt(savedStep, 10));
-    }
-    const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (savedProfile) {
-      // Profile saved for reference, not used in current flow
-      localStorage.removeItem(PROFILE_STORAGE_KEY);
-    }
-    fetchUserPlan();
-    setIsHydrated(true);
+    const init = async () => {
+      const savedStep = localStorage.getItem(STORAGE_KEY);
+      const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedProfile) {
+        localStorage.removeItem(PROFILE_STORAGE_KEY);
+      }
+
+      if (savedStep && parseInt(savedStep, 10) > 0) {
+        // Resuming past step 0 — verify user still has a subscription
+        const { hasSubscription } = await fetchUserData();
+        if (hasSubscription) {
+          setCurrentStep(parseInt(savedStep, 10));
+        } else {
+          // No subscription — reset to step 0
+          localStorage.setItem(STORAGE_KEY, "0");
+          setCurrentStep(0);
+        }
+      } else {
+        await fetchUserData();
+      }
+
+      setIsHydrated(true);
+    };
+    init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -104,10 +125,13 @@ export default function OnboardingPage() {
   useEffect(() => {
     const checkoutSuccess = searchParams.get("checkout_success");
     if (checkoutSuccess === "true") {
-      toast.success("Subscription activated! Let's finish setting up.");
-      fetchUserPlan();
-      setCurrentStep(1);
-      router.replace("/onboarding");
+      const onCheckoutSuccess = async () => {
+        await fetchUserData();
+        toast.success("Subscription activated! Let's finish setting up.");
+        setCurrentStep(1);
+        router.replace("/onboarding");
+      };
+      onCheckoutSuccess();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -119,7 +143,7 @@ export default function OnboardingPage() {
 
     if (twitterConnected === "true") {
       toast.success("Twitter account connected!");
-      // Load profile description from database before navigating
+      // Load profile, then check subscription before advancing
       const loadProfileAndProceed = async () => {
         const {
           data: { user },
@@ -127,12 +151,25 @@ export default function OnboardingPage() {
         if (user) {
           const { data } = await supabase
             .from("users")
-            .select("twitter_description")
+            .select(
+              "twitter_description, stripe_subscription_id, subscription_plan",
+            )
             .eq("id", user.id)
             .single();
           if (data?.twitter_description) {
-            // Profile loaded for reference, not used in current flow
             localStorage.setItem(PROFILE_STORAGE_KEY, data.twitter_description);
+          }
+
+          if (!data?.stripe_subscription_id) {
+            // No subscription — redirect to pricing
+            toast.info("Please choose a plan to get started.");
+            router.replace("/pricing");
+            return;
+          }
+
+          // Has subscription — set plan and advance
+          if (data.subscription_plan) {
+            setUserPlan(data.subscription_plan as PlanName);
           }
         }
         setCurrentStep(1);
@@ -246,10 +283,22 @@ export default function OnboardingPage() {
         );
       case "keywords":
         return <KeywordsStep onNext={handleNext} />;
-      case "preferences":
-        return (
-          <PreferencesStep onNext={handleComplete} isLoading={isLoading} />
+      case "preferences": {
+        const planLimits = PLAN_LIMITS[userPlan];
+        const maxDailyPosts = Math.max(
+          1,
+          Math.floor(planLimits.maxPostsPerMonth / 30),
         );
+        return (
+          <PreferencesStep
+            onNext={handleComplete}
+            isLoading={isLoading}
+            maxLikes={planLimits.maxDailyReplyGuyPosts}
+            maxComments={planLimits.maxDailyReplyGuyPosts}
+            maxPosts={maxDailyPosts}
+          />
+        );
+      }
       default:
         return null;
     }

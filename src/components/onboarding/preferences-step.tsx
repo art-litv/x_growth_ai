@@ -11,11 +11,17 @@ import { toast } from "sonner";
 interface PreferencesStepProps {
   onNext: () => void;
   isLoading?: boolean;
+  maxLikes?: number;
+  maxComments?: number;
+  maxPosts?: number;
 }
 
 export function PreferencesStep({
   onNext,
   isLoading: externalLoading,
+  maxLikes = 50,
+  maxComments = 10,
+  maxPosts = 4,
 }: PreferencesStepProps) {
   const [likesGoal, setLikesGoal] = useState("10");
   const [commentsGoal, setCommentsGoal] = useState("5");
@@ -111,12 +117,12 @@ export function PreferencesStep({
             id="likes"
             type="number"
             min={1}
-            max={50}
+            max={maxLikes}
             value={likesGoal}
             onChange={(e) => setLikesGoal(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Number of posts to like per day (max 50)
+            Number of posts to like per day (max {maxLikes})
           </p>
         </div>
 
@@ -126,12 +132,12 @@ export function PreferencesStep({
             id="comments"
             type="number"
             min={1}
-            max={10}
+            max={maxComments}
             value={commentsGoal}
             onChange={(e) => setCommentsGoal(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Number of replies to leave per day (max 10)
+            Number of replies to leave per day (max {maxComments})
           </p>
         </div>
 
@@ -141,12 +147,12 @@ export function PreferencesStep({
             id="posts"
             type="number"
             min={1}
-            max={4}
+            max={maxPosts}
             value={postsGoal}
             onChange={(e) => setPostsGoal(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Number of posts to publish per day (max 4)
+            Number of posts to publish per day (max {maxPosts})
           </p>
         </div>
       </div>

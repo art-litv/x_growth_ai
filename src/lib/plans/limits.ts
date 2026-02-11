@@ -10,6 +10,7 @@ export interface PlanLimits {
   maxPostsPerMonth: number;
   maxReplyRegensPerPost: number;
   maxPostRegensPerPost: number;
+  maxDailyReplyGuyPosts: number;
   allowImages: boolean;
   allowAutoposting: boolean;
   allowForceRefresh: boolean;
@@ -35,6 +36,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     maxPostsPerMonth: 60,
     maxReplyRegensPerPost: 1,
     maxPostRegensPerPost: 0,
+    maxDailyReplyGuyPosts: 20,
     allowImages: false,
     allowAutoposting: false,
     allowForceRefresh: false,
@@ -52,6 +54,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     maxPostsPerMonth: 300,
     maxReplyRegensPerPost: 3,
     maxPostRegensPerPost: 3,
+    maxDailyReplyGuyPosts: 50,
     allowImages: true,
     allowAutoposting: true,
     allowForceRefresh: true,
@@ -69,6 +72,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     maxPostsPerMonth: 1000,
     maxReplyRegensPerPost: 3,
     maxPostRegensPerPost: 3,
+    maxDailyReplyGuyPosts: 100,
     allowImages: true,
     allowAutoposting: true,
     allowForceRefresh: true,
@@ -91,6 +95,7 @@ export const ADMIN_LIMITS: PlanLimits = {
   maxPostsPerMonth: Infinity,
   maxReplyRegensPerPost: Infinity,
   maxPostRegensPerPost: Infinity,
+  maxDailyReplyGuyPosts: Infinity,
   allowImages: true,
   allowAutoposting: true,
   allowForceRefresh: true,
