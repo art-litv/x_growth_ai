@@ -13,6 +13,7 @@ interface CommunitiesStepProps {
   onNext: () => void;
   selectedTopics?: Topic[];
   onSelectionChange?: (count: number) => void;
+  maxCommunities?: number;
 }
 
 interface Community {
@@ -112,6 +113,7 @@ export function CommunitiesStep({
   onNext,
   selectedTopics = [],
   onSelectionChange,
+  maxCommunities,
 }: CommunitiesStepProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [allCommunities, setAllCommunities] = useState<Community[]>([]);
@@ -228,6 +230,11 @@ export function CommunitiesStep({
     // Optimistic update - immediately update UI
     if (isSelected) {
       newSelected.delete(community.twitter_community_id);
+    } else if (maxCommunities && newSelected.size >= maxCommunities) {
+      toast.info(
+        `You can select up to ${maxCommunities} communities on your plan.`,
+      );
+      return;
     } else {
       newSelected.add(community.twitter_community_id);
     }
@@ -437,11 +444,10 @@ export function CommunitiesStep({
         <h3 className="text-sm font-medium text-muted-foreground">
           Select communities you&apos;re interested in
         </h3>
-        {selectedIds.size > 0 && (
-          <span className="text-sm text-primary font-medium">
-            {selectedIds.size} selected
-          </span>
-        )}
+        <span className="text-sm text-primary font-medium">
+          {selectedIds.size}
+          {maxCommunities ? `/${maxCommunities}` : ""} selected
+        </span>
       </div>
 
       {/* Community cards */}

@@ -52,7 +52,8 @@ export async function updateSession(request: NextRequest) {
   if (
     user &&
     !isPublicRoute &&
-    !request.nextUrl.pathname.startsWith("/onboarding")
+    !request.nextUrl.pathname.startsWith("/onboarding") &&
+    !request.nextUrl.pathname.startsWith("/pricing")
   ) {
     const { data: userData, error } = await supabase
       .from("users")

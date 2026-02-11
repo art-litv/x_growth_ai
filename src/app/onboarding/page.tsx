@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
+import { type PlanName, PLAN_LIMITS } from "@/lib/plans/limits";
 
 const STEPS = [
   {
@@ -53,11 +54,30 @@ export default function OnboardingPage() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [canProceed, setCanProceed] = useState(false);
   const [communitiesSelected, setCommunitiesSelected] = useState(0);
+  const [userPlan, setUserPlan] = useState<PlanName>("basic");
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
 
-  // Load step and profile from localStorage on mount
+  // Fetch user's subscription plan
+  const fetchUserPlan = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data } = await supabase
+      .from("users")
+      .select("subscription_plan")
+      .eq("id", user.id)
+      .single();
+
+    if (data?.subscription_plan) {
+      setUserPlan(data.subscription_plan as PlanName);
+    }
+  };
+
+  // Load step and profile from localStorage on mount, fetch plan
   useEffect(() => {
     const savedStep = localStorage.getItem(STORAGE_KEY);
     if (savedStep) {
@@ -68,7 +88,9 @@ export default function OnboardingPage() {
       // Profile saved for reference, not used in current flow
       localStorage.removeItem(PROFILE_STORAGE_KEY);
     }
+    fetchUserPlan();
     setIsHydrated(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Persist step to localStorage (only after hydration)
@@ -77,6 +99,18 @@ export default function OnboardingPage() {
       localStorage.setItem(STORAGE_KEY, currentStep.toString());
     }
   }, [currentStep, isHydrated]);
+
+  // Handle checkout success — user just paid, advance to topics step
+  useEffect(() => {
+    const checkoutSuccess = searchParams.get("checkout_success");
+    if (checkoutSuccess === "true") {
+      toast.success("Subscription activated! Let's finish setting up.");
+      fetchUserPlan();
+      setCurrentStep(1);
+      router.replace("/onboarding");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   // Handle Twitter OAuth callback
   useEffect(() => {
@@ -122,7 +156,30 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleTwitterSetupComplete = () => {
+  const handleTwitterSetupComplete = async () => {
+    // Check if user has an active subscription before proceeding
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data: userData } = await supabase
+      .from("users")
+      .select("stripe_subscription_id, subscription_plan")
+      .eq("id", user.id)
+      .single();
+
+    if (!userData?.stripe_subscription_id) {
+      toast.info("Please choose a plan to get started.");
+      router.push("/pricing");
+      return;
+    }
+
+    // Set the plan for limit enforcement
+    if (userData.subscription_plan) {
+      setUserPlan(userData.subscription_plan as PlanName);
+    }
+
     handleNext();
   };
 
@@ -175,6 +232,7 @@ export default function OnboardingPage() {
           <TopicsStep
             onNext={handleTopicsComplete}
             onSelectionChange={setTopicsSelected}
+            maxTopics={PLAN_LIMITS[userPlan].maxTopics}
           />
         );
       case "communities":
@@ -183,6 +241,7 @@ export default function OnboardingPage() {
             onNext={handleNext}
             selectedTopics={selectedTopics}
             onSelectionChange={setCommunitiesSelected}
+            maxCommunities={PLAN_LIMITS[userPlan].maxCommunities}
           />
         );
       case "keywords":

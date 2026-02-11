@@ -256,9 +256,14 @@ export { TOPICS };
 export interface TopicsStepProps {
   onNext: (selectedTopics: Topic[]) => void;
   onSelectionChange?: (count: number) => void;
+  maxTopics?: number;
 }
 
-export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
+export function TopicsStep({
+  onNext,
+  onSelectionChange,
+  maxTopics = 3,
+}: TopicsStepProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const supabase = createClient();
@@ -307,7 +312,7 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
 
     if (isSelected) {
       newSelected.delete(topicId);
-    } else if (newSelected.size < 3) {
+    } else if (newSelected.size < maxTopics) {
       newSelected.add(topicId);
     } else {
       // Already at max, do nothing
@@ -321,7 +326,7 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
     (async () => {
       try {
         const userId = userIdRef.current;
-        
+
         if (!userId) {
           throw new Error("User not authenticated");
         }
@@ -333,7 +338,7 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
             .delete()
             .eq("user_id", userId)
             .eq("topic_id", topicId);
-          
+
           if (error) throw error;
         } else {
           // Save to database
@@ -344,7 +349,7 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
             },
             { onConflict: "user_id,topic_id" },
           );
-          
+
           if (error) throw error;
         }
       } catch (error) {
@@ -354,7 +359,7 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
         toast.error(
           isSelected
             ? "Failed to remove topic selection"
-            : "Failed to save topic selection"
+            : "Failed to save topic selection",
         );
       }
     })();
@@ -379,10 +384,10 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
       {/* Header info */}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-muted-foreground">
-          Select 1-3 topics that interest you most
+          Select 1-{maxTopics} topics that interest you most
         </h3>
         <span className="text-sm text-primary font-medium">
-          {selectedIds.size}/3 selected
+          {selectedIds.size}/{maxTopics} selected
         </span>
       </div>
 
@@ -395,7 +400,7 @@ export function TopicsStep({ onNext, onSelectionChange }: TopicsStepProps) {
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {TOPICS.map((topic) => {
             const isSelected = selectedIds.has(topic.id);
-            const isDisabled = !isSelected && selectedIds.size >= 3;
+            const isDisabled = !isSelected && selectedIds.size >= maxTopics;
 
             return (
               <button

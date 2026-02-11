@@ -186,13 +186,6 @@ export function BillingPageClient({
                     >
                       Canceled
                     </Badge>
-                  ) : plan === "basic" ? (
-                    <Badge
-                      variant="outline"
-                      className="text-xs text-muted-foreground"
-                    >
-                      Free plan
-                    </Badge>
                   ) : (
                     <Badge className="bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30 text-xs">
                       Active

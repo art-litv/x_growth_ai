@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     // Get or create Stripe customer
     const { data: userData } = await supabase
       .from("users")
-      .select("stripe_customer_id, email, full_name")
+      .select("stripe_customer_id, email, full_name, onboarding_completed")
       .eq("id", user.id)
       .single();
 
@@ -62,12 +62,20 @@ export async function POST(request: Request) {
     const origin =
       request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "";
 
+    const isOnboarding = !userData?.onboarding_completed;
+    const successUrl = isOnboarding
+      ? `${origin}/onboarding?checkout_success=true`
+      : `${origin}/settings/billing?success=true`;
+    const cancelUrl = isOnboarding
+      ? `${origin}/onboarding`
+      : `${origin}/settings/billing?canceled=true`;
+
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
-      success_url: `${origin}/settings/billing?success=true`,
-      cancel_url: `${origin}/settings/billing?canceled=true`,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
       subscription_data: {
         metadata: { supabase_user_id: user.id },
       },
