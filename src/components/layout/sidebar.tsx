@@ -68,8 +68,8 @@ interface UserInfo {
 
 const PLAN_LABELS: Record<string, string> = {
   basic: "Basic Plan",
-  premium: "Premium Plan",
-  enterprise: "Enterprise Plan",
+  pro: "Pro Plan",
+  max: "Max Plan",
 };
 
 export function Sidebar() {

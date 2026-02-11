@@ -1,6 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-export type PlanName = "basic" | "premium" | "enterprise";
+export type PlanName = "basic" | "pro" | "max";
 
 export interface PlanLimits {
   plan: PlanName;
@@ -44,8 +44,8 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowBusinessDocs: false,
     maxContentSources: 1,
   },
-  premium: {
-    plan: "premium",
+  pro: {
+    plan: "pro",
     maxAuthors: 30,
     maxCommunities: 10,
     maxTopics: 10,
@@ -61,8 +61,8 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowBusinessDocs: false,
     maxContentSources: 99,
   },
-  enterprise: {
-    plan: "enterprise",
+  max: {
+    plan: "max",
     maxAuthors: 100,
     maxCommunities: 20,
     maxTopics: 20,
@@ -84,7 +84,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
  * Unlimited limits for admin users — all features enabled, all caps set to Infinity.
  */
 export const ADMIN_LIMITS: PlanLimits = {
-  plan: "enterprise",
+  plan: "max",
   maxAuthors: Infinity,
   maxCommunities: Infinity,
   maxTopics: Infinity,
@@ -106,7 +106,7 @@ export function getPlanLimits(plan: PlanName): PlanLimits {
 }
 
 export function isPlanName(value: string): value is PlanName {
-  return value === "basic" || value === "premium" || value === "enterprise";
+  return value === "basic" || value === "pro" || value === "max";
 }
 
 /**

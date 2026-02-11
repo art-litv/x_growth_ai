@@ -121,7 +121,7 @@ export async function POST(request: Request) {
         if (generateImages && !limits.allowImages) {
           send({
             error:
-              "AI image generation is not available on your current plan. Upgrade to Premium to unlock this feature.",
+              "AI image generation is not available on your current plan. Upgrade to Pro to unlock this feature.",
             type: "plan_limit",
           });
           closeStream();

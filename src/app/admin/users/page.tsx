@@ -210,8 +210,8 @@ export default function AdminUsersPage() {
 
 const PLAN_COLORS: Record<string, string> = {
   basic: "text-blue-600 dark:text-blue-400",
-  premium: "text-amber-600 dark:text-amber-400",
-  enterprise: "text-purple-600 dark:text-purple-400",
+  pro: "text-amber-600 dark:text-amber-400",
+  max: "text-purple-600 dark:text-purple-400",
 };
 
 function PlanSelect({
@@ -272,11 +272,11 @@ function PlanSelect({
           <SelectItem value="basic">
             <span className={PLAN_COLORS.basic}>Basic</span>
           </SelectItem>
-          <SelectItem value="premium">
-            <span className={PLAN_COLORS.premium}>Premium</span>
+          <SelectItem value="pro">
+            <span className={PLAN_COLORS.pro}>Pro</span>
           </SelectItem>
-          <SelectItem value="enterprise">
-            <span className={PLAN_COLORS.enterprise}>Enterprise</span>
+          <SelectItem value="max">
+            <span className={PLAN_COLORS.max}>Max</span>
           </SelectItem>
         </SelectContent>
       </Select>

@@ -15,7 +15,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Plan enforcement: autoposting requires Premium+
+    // Plan enforcement: autoposting requires Pro+
     if (enabled) {
       const allowed = await checkFeatureAllowed(
         supabase,
@@ -26,7 +26,7 @@ export async function PATCH(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Autoposting is not available on your current plan. Upgrade to Premium to unlock this feature.",
+              "Autoposting is not available on your current plan. Upgrade to Pro to unlock this feature.",
           },
           { status: 403 },
         );

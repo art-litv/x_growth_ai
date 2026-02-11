@@ -61,8 +61,10 @@ export async function getDashboardStats(
   const today = new Date();
   const sevenDaysAgo = new Date(today);
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  sevenDaysAgo.setHours(0, 0, 0, 0);
   const fourteenDaysAgo = new Date(today);
   fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+  fourteenDaysAgo.setHours(0, 0, 0, 0);
 
   // Get follower snapshots for the last 14 days
   const { data: followerSnapshots } = (await supabase
@@ -88,7 +90,7 @@ export async function getDashboardStats(
   // Calculate followers change — only if we have data from the previous week
   const sevenDaysAgoStr = sevenDaysAgo.toISOString().split("T")[0];
   const hasSnapshotsBeforeCurrentWeek = (followerSnapshots || []).some(
-    (s) => s.recorded_at < sevenDaysAgoStr,
+    (s) => s.recorded_at <= sevenDaysAgoStr,
   );
   let followersChange = 0;
   let followersChangePercent = 0;

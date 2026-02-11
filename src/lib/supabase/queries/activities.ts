@@ -1,6 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-
 type Client = SupabaseClient;
 
 export type ActivityType =
@@ -135,14 +134,19 @@ export async function getStreak(supabase: Client, userId: string) {
 
 export async function getStreakWithStatus(supabase: Client, userId: string) {
   const streak = await getStreak(supabase, userId);
-  const today = new Date().toISOString().split("T")[0];
-  const todayCompleted = streak?.last_completed_date === today;
+  const now = new Date();
+  const today = now.toISOString().split("T")[0];
+  const yesterday = new Date(now.getTime() - 86400000)
+    .toISOString()
+    .split("T")[0];
+
+  const lastDate = streak?.last_completed_date;
+  const todayCompleted = lastDate === today;
+  const streakAlive = lastDate === today || lastDate === yesterday;
 
   return {
     ...streak,
     todayCompleted,
-    displayStreak: todayCompleted
-      ? (streak?.current_streak ?? 0)
-      : Math.max(0, (streak?.current_streak ?? 1) - 1),
+    displayStreak: streakAlive ? (streak?.current_streak ?? 0) : 0,
   };
 }

@@ -25,12 +25,12 @@ export function UpgradeDialog({
   open,
   onOpenChange,
   feature,
-  requiredPlan = "premium",
+  requiredPlan = "pro",
 }: UpgradeDialogProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
-  const planLabel = requiredPlan === "enterprise" ? "Enterprise" : "Premium";
+  const planLabel = requiredPlan === "max" ? "Max" : "Pro";
 
   async function handleUpgrade() {
     setLoading(true);
@@ -74,11 +74,7 @@ export function UpgradeDialog({
           >
             View Plans
           </Button>
-          <Button
-            className="flex-1"
-            onClick={handleUpgrade}
-            disabled={loading}
-          >
+          <Button className="flex-1" onClick={handleUpgrade} disabled={loading}>
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin mr-2" />
             ) : (

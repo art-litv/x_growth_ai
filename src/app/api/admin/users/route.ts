@@ -65,8 +65,7 @@ export async function PATCH(request: Request) {
   if (!userId || !subscription_plan || !isPlanName(subscription_plan)) {
     return NextResponse.json(
       {
-        error:
-          "Valid userId and subscription_plan (basic/premium/enterprise) required",
+        error: "Valid userId and subscription_plan (basic/pro/max) required",
       },
       { status: 400 },
     );
