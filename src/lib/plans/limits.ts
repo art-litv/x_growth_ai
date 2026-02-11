@@ -185,22 +185,49 @@ export async function incrementPostCount(
     p_count: count,
   });
 
-  // Fallback if RPC doesn't exist yet — do it manually
   if (error) {
-    const { data: user } = await supabase
+    console.error(
+      "[incrementPostCount] RPC failed:",
+      error.message,
+      "— trying fallback",
+    );
+    // Fallback: do it manually
+    const { data: user, error: fetchErr } = await supabase
       .from("users")
       .select("monthly_post_count")
       .eq("id", userId)
       .single();
 
+    if (fetchErr) {
+      console.error(
+        "[incrementPostCount] Fallback fetch failed:",
+        fetchErr.message,
+      );
+      return 0;
+    }
+
     const newCount = (user?.monthly_post_count ?? 0) + count;
-    await supabase
+    const { error: updateErr } = await supabase
       .from("users")
       .update({ monthly_post_count: newCount })
       .eq("id", userId);
+
+    if (updateErr) {
+      console.error(
+        "[incrementPostCount] Fallback update failed:",
+        updateErr.message,
+      );
+      return 0;
+    }
+
+    console.log(
+      "[incrementPostCount] Fallback succeeded, new count:",
+      newCount,
+    );
     return newCount;
   }
 
+  console.log("[incrementPostCount] RPC succeeded, new count:", data);
   return data;
 }
 
