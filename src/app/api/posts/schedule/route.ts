@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { POST as generatePosts } from "@/app/api/cron/generate-posts/route";
 
 interface ScheduledPostRequest {
   categoryId: string;
@@ -148,19 +149,33 @@ export async function POST(request: Request) {
       );
     }
 
-    const baseUrl =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
-      "http://localhost:3000";
-
     const postIds = insertedPosts?.map((p) => p.id) || [];
-    fetch(`${baseUrl}/api/cron/generate-posts`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ postIds }),
-    }).catch((e) =>
-      console.error("[schedule] Failed to trigger generation:", e),
-    );
+
+    // Use after() to trigger generation AFTER the response is sent.
+    // This keeps the serverless function alive until generation completes.
+    // We call the handler directly instead of self-fetching to avoid 404/URL issues.
+    after(async () => {
+      try {
+        console.log(
+          `[schedule] Triggering generation for ${postIds.length} posts via after()`,
+        );
+
+        const generateRequest = new Request(
+          "http://localhost/api/cron/generate-posts",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ postIds }),
+          },
+        );
+
+        const res = await generatePosts(generateRequest);
+        const result = await res.json();
+        console.log(`[schedule] Generation result:`, result);
+      } catch (e) {
+        console.error("[schedule] Failed to trigger generation:", e);
+      }
+    });
 
     return NextResponse.json({ posts: insertedPosts });
   } catch (error) {
