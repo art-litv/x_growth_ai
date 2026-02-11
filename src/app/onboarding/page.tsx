@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import { PlanSelectionStep } from "@/components/onboarding/plan-selection-step";
 import { TwitterSetupStep } from "@/components/onboarding/twitter-setup-step";
 import { KeywordsStep } from "@/components/onboarding/keywords-step";
 import { PreferencesStep } from "@/components/onboarding/preferences-step";
@@ -16,6 +17,11 @@ import { ThemeLogo } from "@/components/ui/theme-logo";
 import { type PlanName, PLAN_LIMITS } from "@/lib/plans/limits";
 
 const STEPS = [
+  {
+    id: "plan-selection",
+    title: "Choose Your Plan",
+    description: "Select the plan that fits your ambition",
+  },
   {
     id: "twitter-setup",
     title: "Connect Twitter",
@@ -121,14 +127,14 @@ export default function OnboardingPage() {
     }
   }, [currentStep, isHydrated]);
 
-  // Handle checkout success — user just paid, advance to topics step
+  // Handle checkout success — user just paid, advance to Twitter connect step
   useEffect(() => {
     const checkoutSuccess = searchParams.get("checkout_success");
     if (checkoutSuccess === "true") {
       const onCheckoutSuccess = async () => {
         await fetchUserData();
         toast.success("Subscription activated! Let's finish setting up.");
-        setCurrentStep(1);
+        setCurrentStep(1); // Advance to Twitter connect
         router.replace("/onboarding");
       };
       onCheckoutSuccess();
@@ -143,7 +149,6 @@ export default function OnboardingPage() {
 
     if (twitterConnected === "true") {
       toast.success("Twitter account connected!");
-      // Load profile, then check subscription before advancing
       const loadProfileAndProceed = async () => {
         const {
           data: { user },
@@ -151,28 +156,14 @@ export default function OnboardingPage() {
         if (user) {
           const { data } = await supabase
             .from("users")
-            .select(
-              "twitter_description, stripe_subscription_id, subscription_plan",
-            )
+            .select("twitter_description")
             .eq("id", user.id)
             .single();
           if (data?.twitter_description) {
             localStorage.setItem(PROFILE_STORAGE_KEY, data.twitter_description);
           }
-
-          if (!data?.stripe_subscription_id) {
-            // No subscription — redirect to pricing
-            toast.info("Please choose a plan to get started.");
-            router.replace("/pricing");
-            return;
-          }
-
-          // Has subscription — set plan and advance
-          if (data.subscription_plan) {
-            setUserPlan(data.subscription_plan as PlanName);
-          }
         }
-        setCurrentStep(1);
+        setCurrentStep(2); // Advance to Topics
         router.replace("/onboarding");
       };
       loadProfileAndProceed();
@@ -193,30 +184,8 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleTwitterSetupComplete = async () => {
-    // Check if user has an active subscription before proceeding
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data: userData } = await supabase
-      .from("users")
-      .select("stripe_subscription_id, subscription_plan")
-      .eq("id", user.id)
-      .single();
-
-    if (!userData?.stripe_subscription_id) {
-      toast.info("Please choose a plan to get started.");
-      router.push("/pricing");
-      return;
-    }
-
-    // Set the plan for limit enforcement
-    if (userData.subscription_plan) {
-      setUserPlan(userData.subscription_plan as PlanName);
-    }
-
+  const handleTwitterSetupComplete = () => {
+    // Plan is already purchased at step 0, just advance
     handleNext();
   };
 
@@ -253,10 +222,14 @@ export default function OnboardingPage() {
     }
   };
 
-  const canGoBack = currentStep > 0;
+  // Don't allow going back to plan selection (step 0) since it's already purchased
+  const canGoBack = currentStep > 1;
+  const isPlanStep = STEPS[currentStep].id === "plan-selection";
 
   const renderStep = () => {
     switch (STEPS[currentStep].id) {
+      case "plan-selection":
+        return <PlanSelectionStep />;
       case "twitter-setup":
         return (
           <TwitterSetupStep
@@ -307,12 +280,17 @@ export default function OnboardingPage() {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       {/* Main content area */}
-      <div className="flex-1 flex flex-col items-center justify-center p-6 pb-32">
-        <div className="w-full max-w-3xl">
+      <div
+        className={cn(
+          "flex-1 flex flex-col items-center p-6",
+          isPlanStep ? "pt-10" : "justify-center pb-32",
+        )}
+      >
+        <div className={cn("w-full", isPlanStep ? "max-w-5xl" : "max-w-3xl")}>
           <div className="mb-6 -ml-1">
             <ThemeLogo width={140} height={45} />
           </div>
-          <div className="mb-8">
+          <div className={cn("mb-8", isPlanStep && "text-center")}>
             <h1 className="text-3xl font-bold">{STEPS[currentStep].title}</h1>
             <p className="text-muted-foreground mt-2">
               {STEPS[currentStep].description}
@@ -322,80 +300,82 @@ export default function OnboardingPage() {
         </div>
       </div>
 
-      {/* Bottom fixed area with stepper and navigation */}
-      <div className="fixed bottom-0 left-0 right-0 bg-background border-t p-6">
-        <div className="max-w-3xl mx-auto space-y-4">
-          {/* Stepper */}
-          <div className="flex items-center gap-2">
-            {STEPS.map((step, index) => (
-              <div
-                key={step.id}
-                className={cn(
-                  "h-2 flex-1 rounded-full transition-colors",
-                  index <= currentStep ? "bg-primary" : "bg-muted",
-                )}
-              />
-            ))}
-          </div>
+      {/* Bottom fixed area with stepper and navigation — hidden on plan step */}
+      {!isPlanStep && (
+        <div className="fixed bottom-0 left-0 right-0 bg-background border-t p-6">
+          <div className="max-w-3xl mx-auto space-y-4">
+            {/* Stepper */}
+            <div className="flex items-center gap-2">
+              {STEPS.map((step, index) => (
+                <div
+                  key={step.id}
+                  className={cn(
+                    "h-2 flex-1 rounded-full transition-colors",
+                    index <= currentStep ? "bg-primary" : "bg-muted",
+                  )}
+                />
+              ))}
+            </div>
 
-          {/* Navigation */}
-          <div className="flex justify-between">
-            <Button
-              variant="ghost"
-              onClick={handleBack}
-              disabled={!canGoBack}
-              className={cn(!canGoBack && "invisible")}
-            >
-              <ChevronLeft className="h-4 w-4 mr-2" />
-              Back
-            </Button>
-            <Button
-              onClick={async () => {
-                const win = window as unknown as {
-                  twitterProfileData?: { description: string };
-                  topicsSave?: () => Promise<void>;
-                  communitiesSave?: () => Promise<void>;
-                  keywordsSave?: () => Promise<void>;
-                  preferencesSave?: () => Promise<void>;
-                };
+            {/* Navigation */}
+            <div className="flex justify-between">
+              <Button
+                variant="ghost"
+                onClick={handleBack}
+                disabled={!canGoBack}
+                className={cn(!canGoBack && "invisible")}
+              >
+                <ChevronLeft className="h-4 w-4 mr-2" />
+                Back
+              </Button>
+              <Button
+                onClick={async () => {
+                  const win = window as unknown as {
+                    twitterProfileData?: { description: string };
+                    topicsSave?: () => Promise<void>;
+                    communitiesSave?: () => Promise<void>;
+                    keywordsSave?: () => Promise<void>;
+                    preferencesSave?: () => Promise<void>;
+                  };
 
-                switch (STEPS[currentStep].id) {
-                  case "twitter-setup":
-                    if (win.twitterProfileData) {
-                      handleTwitterSetupComplete();
-                    }
-                    break;
-                  case "topics":
-                    if (win.topicsSave) await win.topicsSave();
-                    break;
-                  case "communities":
-                    if (win.communitiesSave) await win.communitiesSave();
-                    break;
-                  case "keywords":
-                    if (win.keywordsSave) await win.keywordsSave();
-                    break;
-                  case "preferences":
-                    if (win.preferencesSave) await win.preferencesSave();
-                    break;
-                }
-              }}
-              disabled={
-                currentStep === 0
-                  ? !canProceed
-                  : currentStep === 1
-                    ? topicsSelected === 0
+                  switch (STEPS[currentStep].id) {
+                    case "twitter-setup":
+                      if (win.twitterProfileData) {
+                        handleTwitterSetupComplete();
+                      }
+                      break;
+                    case "topics":
+                      if (win.topicsSave) await win.topicsSave();
+                      break;
+                    case "communities":
+                      if (win.communitiesSave) await win.communitiesSave();
+                      break;
+                    case "keywords":
+                      if (win.keywordsSave) await win.keywordsSave();
+                      break;
+                    case "preferences":
+                      if (win.preferencesSave) await win.preferencesSave();
+                      break;
+                  }
+                }}
+                disabled={
+                  currentStep === 1
+                    ? !canProceed
                     : currentStep === 2
-                      ? communitiesSelected === 0
-                      : isLoading
-              }
-              size="lg"
-            >
-              {isLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {currentStep === STEPS.length - 1 ? "Finish" : "Next"}
-            </Button>
+                      ? topicsSelected === 0
+                      : currentStep === 3
+                        ? communitiesSelected === 0
+                        : isLoading
+                }
+                size="lg"
+              >
+                {isLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                {currentStep === STEPS.length - 1 ? "Finish" : "Next"}
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
