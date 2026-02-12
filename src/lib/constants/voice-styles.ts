@@ -12,7 +12,8 @@ export const VOICE_STYLES: VoiceStyle[] = [
     id: "author",
     name: "Author Style",
     description: "Copy the writing style of a specific author",
-    prompt: "",
+    prompt:
+      "Mimic the selected author's unique writing style, tone, vocabulary, and patterns from the example posts provided. Do NOT use any other tone - match the author exactly.",
     icon: "Sparkles",
     isAuthorStyle: true,
   },
@@ -76,3 +77,9 @@ export const VOICE_STYLES: VoiceStyle[] = [
 
 export const DEFAULT_VOICE_STYLE =
   VOICE_STYLES.find((s) => s.id === "professional") || VOICE_STYLES[1];
+
+export const DEFAULT_POST_PROMPT = `You write viral X (Twitter) posts.
+- Write like a real human, do not overuse emojis or dots
+- Make blank lines between separate logical parts
+- No hashtags unless asked
+- Be opinionated, specific, and conversational`;

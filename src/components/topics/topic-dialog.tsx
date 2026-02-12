@@ -17,7 +17,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Loader2, X, Search, ChevronsUpDown, Check } from "lucide-react";
+import {
+  Loader2,
+  X,
+  Search,
+  ChevronsUpDown,
+  Check,
+  FileText,
+} from "lucide-react";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { DocumentUpload } from "@/components/topics/document-upload";
 
@@ -197,6 +204,7 @@ export function TopicDialog({
   const [selectedKeywordIds, setSelectedKeywordIds] = useState<string[]>([]);
   const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [documentsDialogOpen, setDocumentsDialogOpen] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -254,105 +262,131 @@ export function TopicDialog({
   const loading = isLoading || isSubmitting;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {mode === "edit" ? "Edit Topic" : "Create Topic"}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., AI & Machine Learning"
-            />
-          </div>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {mode === "edit" ? "Edit Topic" : "Create Topic"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="name">Name</Label>
+              <Input
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g., AI & Machine Learning"
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="description">Prompt</Label>
-            <Textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Add unique prompt for better content generation relevant to topic..."
-              rows={4}
-              className="resize-none max-h-24 overflow-y-auto"
-            />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="description">Prompt</Label>
+              <Textarea
+                id="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Add unique prompt for better content generation relevant to topic..."
+                rows={4}
+                className="resize-none max-h-24 overflow-y-auto"
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label>Tone of Voice</Label>
-            <ToneOfVoicePicker
-              value={defaultToneOfVoice}
-              onChange={(id) => setDefaultToneOfVoice(id)}
-              selectedAuthor={selectedAuthor}
-              onAuthorChange={setSelectedAuthor}
-              showAuthorStyle={true}
-              fetchDefaultFromSettings={mode === "create"}
-              initialAuthorUsername={initialData?.authorUsername}
-            />
-          </div>
+            <div className="space-y-2">
+              <Label>Tone of Voice</Label>
+              <ToneOfVoicePicker
+                value={defaultToneOfVoice}
+                onChange={(id) => setDefaultToneOfVoice(id)}
+                selectedAuthor={selectedAuthor}
+                onAuthorChange={setSelectedAuthor}
+                showAuthorStyle={true}
+                fetchDefaultFromSettings={mode === "create"}
+                initialAuthorUsername={initialData?.authorUsername}
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label>Color</Label>
-            <div className="flex gap-2">
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
-                    color === c
-                      ? "border-foreground scale-110"
-                      : "border-transparent"
-                  }`}
-                  style={{ backgroundColor: c }}
+            <div className="space-y-2">
+              <Label>Color</Label>
+              <div className="flex gap-2">
+                {PRESET_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform cursor-pointer ${
+                      color === c
+                        ? "border-foreground scale-110"
+                        : "border-transparent"
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {keywords.length > 0 && (
+              <div className="space-y-2">
+                <Label>Tags</Label>
+                <TagsMultiSelect
+                  keywords={keywords}
+                  selectedIds={selectedKeywordIds}
+                  onToggle={toggleKeyword}
                 />
-              ))}
+              </div>
+            )}
+
+            {mode === "edit" && categoryId && (
+              <div className="space-y-2">
+                <Label>Context Documents</Label>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm hover:bg-accent/50 transition-colors"
+                  onClick={() => setDocumentsDialogOpen(true)}
+                >
+                  <div className="flex items-center gap-2 text-muted-foreground">
+                    <FileText className="h-4 w-4" />
+                    <span>
+                      {documents.length === 0
+                        ? "No documents attached"
+                        : `${documents.length} file${documents.length !== 1 ? "s" : ""} selected`}
+                    </span>
+                  </div>
+                  <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+                </button>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-4">
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleSubmit} disabled={loading || !name.trim()}>
+                {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                {mode === "edit" ? "Save" : "Create topic"}
+              </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
 
-          {keywords.length > 0 && (
-            <div className="space-y-2">
-              <Label>Tags</Label>
-              <TagsMultiSelect
-                keywords={keywords}
-                selectedIds={selectedKeywordIds}
-                onToggle={toggleKeyword}
-              />
-            </div>
-          )}
-
-          {mode === "edit" && categoryId && (
-            <div className="space-y-2">
-              <Label>Context Documents</Label>
-              <p className="text-xs text-muted-foreground">
-                Upload documents to use as AI context when generating content
-              </p>
-              <DocumentUpload
-                categoryId={categoryId}
-                documents={documents}
-                onDocumentsChange={onDocumentsChange || (() => {})}
-                disabled={isLoading}
-              />
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmit} disabled={loading || !name.trim()}>
-              {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {mode === "edit" ? "Save" : "Create topic"}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+      {/* Documents Management Dialog */}
+      <Dialog open={documentsDialogOpen} onOpenChange={setDocumentsDialogOpen}>
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Context Documents</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            Upload documents to use as AI context when generating content
+          </p>
+          <DocumentUpload
+            categoryId={categoryId}
+            documents={documents}
+            onDocumentsChange={onDocumentsChange || (() => {})}
+            disabled={isLoading}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

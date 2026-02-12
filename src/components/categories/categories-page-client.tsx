@@ -1548,6 +1548,8 @@ export function CategoriesPageClient({
               categoryId: post.categoryId,
               categoryName: post.categoryName,
               scheduledDate: post.scheduledDate.toISOString(),
+              voiceStyleId: post.voiceStyleId || undefined,
+              authorUsername: post.authorUsername || undefined,
             },
           ],
         }),

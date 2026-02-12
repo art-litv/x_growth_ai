@@ -4,9 +4,14 @@ import {
   generateSinglePostWithGemini,
   uploadFileToGemini,
 } from "@/lib/gemini/client";
+import { uploadFileToXAI, deleteFileFromXAI } from "@/lib/ai/xai-tools";
 import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 import { incrementPostCount } from "@/lib/plans/limits";
+import {
+  DEFAULT_POST_PROMPT,
+  VOICE_STYLES,
+} from "@/lib/constants/voice-styles";
 
 interface ScheduledPostRequest {
   id: string;
@@ -95,7 +100,7 @@ export async function POST(request: Request) {
 
         // Get user settings for base prompt
         const settings = await getUserSettings(supabase, user.id);
-        const basePrompt = settings.post_prompt || "";
+        const basePrompt = settings.post_prompt || DEFAULT_POST_PROMPT;
 
         send({
           type: "started",
@@ -111,6 +116,7 @@ export async function POST(request: Request) {
             examplePosts: string[];
             previousPosts: string[];
             documentFiles: { uri: string; mimeType: string }[];
+            xaiFileIds: string[];
           }
         >();
 
@@ -189,8 +195,9 @@ export async function POST(request: Request) {
             }
           }
 
-          // Fetch and upload category documents to Gemini
+          // Fetch and upload category documents
           const documentFiles: { uri: string; mimeType: string }[] = [];
+          const xaiIds: string[] = [];
           const { data: categoryDocs } = await supabase
             .from("category_documents")
             .select("file_name, file_type, storage_path")
@@ -208,6 +215,23 @@ export async function POST(request: Request) {
 
                 if (fileData) {
                   const buffer = await fileData.arrayBuffer();
+
+                  // Upload to xAI (reused across posts in this category)
+                  try {
+                    const xaiId = await uploadFileToXAI(
+                      buffer,
+                      doc.file_name,
+                      doc.file_type,
+                    );
+                    xaiIds.push(xaiId);
+                  } catch (e) {
+                    console.warn(
+                      `[scheduled] Failed to upload ${doc.file_name} to xAI:`,
+                      e,
+                    );
+                  }
+
+                  // Upload to Gemini (for fallback path)
                   const uploaded = await uploadFileToGemini({
                     buffer,
                     mimeType: doc.file_type,
@@ -229,6 +253,7 @@ export async function POST(request: Request) {
             examplePosts,
             previousPosts: previousPostsFromDB,
             documentFiles,
+            xaiFileIds: xaiIds,
           });
         }
 
@@ -264,46 +289,22 @@ export async function POST(request: Request) {
             fullPrompt = `Category: ${category.name}\nDescription: ${category.description}\n\n${basePrompt}`;
           }
 
-          // Add post description if provided
-          if (postRequest.postDescription) {
-            fullPrompt += `\n\nSpecific instructions for this post: ${postRequest.postDescription}`;
-          }
+          // Resolve voice style prompt
+          const voiceStyle = postRequest.voiceStyleId
+            ? VOICE_STYLES.find((s) => s.id === postRequest.voiceStyleId)
+            : null;
+          const voiceStylePrompt = voiceStyle?.prompt || "";
 
           // Get previously generated content for this category
           const previousContent =
             generatedByCategory.get(postRequest.categoryId) || [];
 
           // Determine which example posts to use based on voice style
-          let postsToUse = examplePosts;
+          const postsToUse = examplePosts;
           let styleInstruction = "";
 
-          // Fetch author posts if authorUsername is provided
           if (postRequest.authorUsername) {
-            try {
-              const authorPosts = await twitter.getUserTimeline(
-                postRequest.authorUsername,
-                20,
-              );
-              const authorPostTexts = authorPosts
-                .filter(
-                  (t: { text: string }) =>
-                    !t.text.startsWith("RT @") && !t.text.startsWith("@"),
-                )
-                .map((t: { text: string }) => t.text);
-
-              if (authorPostTexts.length > 0) {
-                postsToUse = authorPostTexts;
-                styleInstruction = `\n\nIMPORTANT: These are posts from @${postRequest.authorUsername}. Study their unique writing style, voice patterns, vocabulary, sentence structure, and typical topics. Your generated post MUST closely mimic their distinctive style while creating original content.`;
-                console.log(
-                  `[generate/scheduled] Fetched ${authorPostTexts.length} posts from author @${postRequest.authorUsername}`,
-                );
-              }
-            } catch (e) {
-              console.error(
-                "[generate/scheduled] Failed to fetch author posts:",
-                e,
-              );
-            }
+            styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from posts by @${postRequest.authorUsername}. Your generated post should closely match their unique voice and style.`;
           }
 
           try {
@@ -317,6 +318,9 @@ export async function POST(request: Request) {
               previousContent,
               characterLimit,
               cached.documentFiles,
+              postRequest.postDescription || "",
+              voiceStylePrompt,
+              cached.xaiFileIds,
             );
             console.log(
               `[generate/scheduled] Generated post ${i + 1}: "${post.title?.slice(0, 50)}..."`,
@@ -373,6 +377,13 @@ export async function POST(request: Request) {
               index: i,
               message: `Failed to generate post ${i + 1}`,
             });
+          }
+        }
+
+        // Clean up xAI files after all posts are generated
+        for (const [, cached] of categoryCache) {
+          for (const fileId of cached.xaiFileIds) {
+            deleteFileFromXAI(fileId).catch(() => {});
           }
         }
 
