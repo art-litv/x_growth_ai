@@ -5,8 +5,13 @@ import {
   generateSinglePostWithGemini,
   uploadFileToGemini,
 } from "@/lib/gemini/client";
+import { uploadFileToXAI, deleteFileFromXAI } from "@/lib/ai/xai-tools";
 import { createTwitterClient } from "@/lib/twitter/client";
 import { incrementPostCount } from "@/lib/plans/limits";
+import {
+  DEFAULT_POST_PROMPT,
+  VOICE_STYLES,
+} from "@/lib/constants/voice-styles";
 
 export async function POST(request: Request) {
   const supabase = createClient(
@@ -95,6 +100,7 @@ export async function POST(request: Request) {
         description: string;
         name: string;
         documentFiles: { uri: string; mimeType: string }[];
+        xaiFileIds: string[];
       }
     >();
 
@@ -104,7 +110,6 @@ export async function POST(request: Request) {
       {
         voiceStylePrompt: string | null;
         authorUsername: string | null;
-        authorPosts: string[];
       }
     >();
 
@@ -150,30 +155,9 @@ export async function POST(request: Request) {
             `[generate-posts] Schedule run data: voice_style_prompt=${runData?.voice_style_prompt}, author_username=${runData?.author_username}, community_id=${runData?.community_id}`,
           );
 
-          let authorPosts: string[] = [];
-          if (runData?.author_username) {
-            try {
-              const authorTweets = await twitter.getUserTimeline(
-                runData.author_username,
-                15,
-              );
-              authorPosts = authorTweets
-                .filter(
-                  (t) => !t.text.startsWith("RT @") && !t.text.startsWith("@"),
-                )
-                .map((t) => t.text);
-            } catch (e) {
-              console.error(
-                `[generate-posts] Failed to fetch author posts for ${runData.author_username}:`,
-                e,
-              );
-            }
-          }
-
           scheduleRunData = {
             voiceStylePrompt: runData?.voice_style_prompt || null,
             authorUsername: runData?.author_username || null,
-            authorPosts,
           };
           scheduleRunCache.set(post.schedule_run_id, scheduleRunData);
         }
@@ -239,6 +223,7 @@ export async function POST(request: Request) {
             description: category.description || "",
             name: category.name,
             documentFiles: [],
+            xaiFileIds: [],
           };
           categoryCache.set(post.category_id, categoryData);
         }
@@ -255,6 +240,7 @@ export async function POST(request: Request) {
               `[cron/generate] Category ${categoryData.name}: Found ${categoryDocs.length} documents`,
             );
             const documentFiles: { uri: string; mimeType: string }[] = [];
+            const xaiIds: string[] = [];
             for (const doc of categoryDocs) {
               try {
                 const { data: fileData } = await supabase.storage
@@ -263,6 +249,23 @@ export async function POST(request: Request) {
 
                 if (fileData) {
                   const buffer = await fileData.arrayBuffer();
+
+                  // Upload to xAI (reused across posts in this category)
+                  try {
+                    const xaiId = await uploadFileToXAI(
+                      buffer,
+                      doc.file_name,
+                      doc.file_type,
+                    );
+                    xaiIds.push(xaiId);
+                  } catch (e) {
+                    console.warn(
+                      `[cron] Failed to upload ${doc.file_name} to xAI:`,
+                      e,
+                    );
+                  }
+
+                  // Upload to Gemini (for fallback path)
                   const uploaded = await uploadFileToGemini({
                     buffer,
                     mimeType: doc.file_type,
@@ -276,19 +279,23 @@ export async function POST(request: Request) {
                 console.error(`Failed to upload document ${doc.file_name}:`, e);
               }
             }
-            // Update cache with documents
-            categoryData = { ...categoryData, documentFiles };
+            // Update cache with documents (xAI file IDs reused for all posts in this category)
+            categoryData = {
+              ...categoryData,
+              documentFiles,
+              xaiFileIds: xaiIds,
+            };
             categoryCache.set(post.category_id, categoryData);
           }
         }
 
         const { data: settings } = await supabase
           .from("user_settings")
-          .select("post_prompt")
+          .select("post_prompt, default_tone_of_voice")
           .eq("user_id", post.user_id)
           .single();
 
-        const basePrompt = settings?.post_prompt || "";
+        const basePrompt = settings?.post_prompt || DEFAULT_POST_PROMPT;
 
         const { data: userData } = await supabase
           .from("users")
@@ -303,31 +310,20 @@ export async function POST(request: Request) {
           fullPrompt = `Category: ${categoryData.name}\nDescription: ${categoryData.description}\n\n${basePrompt}`;
         }
 
-        // Add post-specific description if available
-        if (post.post_description) {
-          fullPrompt = `${fullPrompt}\n\nSPECIFIC POST INSTRUCTIONS: ${post.post_description}`;
+        // Voice style: prefer schedule run data, fall back to user settings
+        let voiceStylePrompt = scheduleRunData?.voiceStylePrompt || "";
+        if (!voiceStylePrompt && settings?.default_tone_of_voice) {
+          const vs = VOICE_STYLES.find(
+            (s) => s.id === settings.default_tone_of_voice,
+          );
+          voiceStylePrompt = vs?.prompt || "";
         }
 
-        // Add voice style prompt if available
-        if (scheduleRunData?.voiceStylePrompt) {
-          fullPrompt = `${scheduleRunData.voiceStylePrompt}\n\n${fullPrompt}`;
-        }
-
-        // Use author posts or category example posts (in order of priority)
-        let examplePostsToUse: string[];
+        const examplePostsToUse = categoryData.examplePosts;
         let styleInstruction = "";
 
-        console.log(
-          `[generate-posts] Post ${post.id}: authorPosts=${scheduleRunData?.authorPosts?.length || 0}, categoryExamplePosts=${categoryData.examplePosts.length}`,
-        );
-
-        if (scheduleRunData?.authorPosts?.length) {
-          // Author style - use author posts
-          examplePostsToUse = scheduleRunData.authorPosts;
+        if (scheduleRunData?.authorUsername) {
           styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from the example posts by @${scheduleRunData.authorUsername}. Your generated post should closely match their unique voice and style.`;
-        } else {
-          // Default - use category example posts
-          examplePostsToUse = categoryData.examplePosts;
         }
 
         // Fetch previous posts to avoid duplicate topics
@@ -365,6 +361,9 @@ export async function POST(request: Request) {
           previousPosts,
           characterLimit,
           categoryData.documentFiles,
+          post.post_description || "",
+          voiceStylePrompt,
+          categoryData.xaiFileIds,
         );
 
         // Update the post in database
@@ -452,6 +451,13 @@ export async function POST(request: Request) {
         }
       } catch (e) {
         console.error(`[generate-posts] Error generating post ${post.id}:`, e);
+      }
+    }
+
+    // Clean up xAI files after all posts are generated
+    for (const [, cached] of categoryCache) {
+      for (const fileId of cached.xaiFileIds) {
+        deleteFileFromXAI(fileId).catch(() => {});
       }
     }
 

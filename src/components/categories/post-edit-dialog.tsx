@@ -999,7 +999,7 @@ export function PostEditDialog({
         open={contentEditDialogOpen}
         onOpenChange={setContentEditDialogOpen}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit Content</DialogTitle>
           </DialogHeader>
@@ -1009,7 +1009,7 @@ export function PostEditDialog({
               onChange={(e) => setContent(e.target.value)}
               placeholder="Write your post content..."
               rows={10}
-              className="resize-none"
+              className="resize-y min-h-[200px] max-h-[50vh]"
               autoFocus
             />
             <div className="flex items-center justify-between">

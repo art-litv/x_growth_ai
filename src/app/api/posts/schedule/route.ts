@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { POST as generatePosts } from "@/app/api/cron/generate-posts/route";
+import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 
 interface ScheduledPostRequest {
   categoryId: string;
@@ -69,7 +70,11 @@ export async function POST(request: Request) {
       time_gap: scheduleRunMetadata?.timeGap || null,
       posts_per_day: scheduleRunMetadata?.postsPerDay || null,
       voice_style_id: scheduleRunMetadata?.voiceStyleId || null,
-      voice_style_prompt: scheduleRunMetadata?.voiceStylePrompt || null,
+      voice_style_prompt:
+        scheduleRunMetadata?.voiceStylePrompt ||
+        VOICE_STYLES.find((s) => s.id === scheduleRunMetadata?.voiceStyleId)
+          ?.prompt ||
+        null,
       author_username: scheduleRunMetadata?.authorUsername || null,
     };
 
