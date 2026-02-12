@@ -9,20 +9,21 @@ import {
   fastModel,
   primaryModel,
 } from "@/lib/ai/models";
+import { callXAIWithTools, liveSearchTool } from "@/lib/ai/xai-tools";
 
 // Native Google SDK — kept for file uploads & image generation only
 const googleAi = new GoogleGenAI({
   apiKey: process.env.GOOGLE_AI_API_KEY || "",
 });
 
-export interface DocumentFile {
+export interface RawDocument {
   buffer: ArrayBuffer;
-  mimeType: string;
   fileName: string;
+  mimeType: string;
 }
 
 export async function uploadFileToGemini(
-  doc: DocumentFile,
+  doc: RawDocument,
 ): Promise<{ uri: string; mimeType: string } | null> {
   try {
     console.log(
@@ -66,52 +67,49 @@ export async function uploadFileToGemini(
 }
 
 export async function generateSinglePostWithGemini(
-  customPrompt: string,
+  settingsPrompt: string,
   examplePosts: string[],
   tags: string[],
   previousPosts: string[] = [],
   characterLimit: number = 280,
   documentFiles: { uri: string; mimeType: string }[] = [],
+  postDescription: string = "",
+  voiceStylePrompt: string = "",
+  xaiFileIds: string[] = [],
 ): Promise<{ title: string; content: string }> {
   const previousContext =
     previousPosts.length > 0
-      ? `\n\n⚠️ CRITICAL - FORBIDDEN TOPICS ⚠️
-The following posts have ALREADY been published. You MUST NOT create posts about the same topics, concepts, tips, techniques, or ideas - even if worded differently:
-
-${previousPosts.map((p, i) => `${i + 1}. "${p}"`).join("\n\n")}
-
-RULES:
-- If a previous post discusses a specific programming concept (e.g., nullish coalescing, destructuring, async/await), you CANNOT write about that concept again
-- If a previous post gives a specific tip, you CANNOT give a similar tip
-- The new post MUST be about a COMPLETELY DIFFERENT subject matter
-- Semantic similarity is NOT allowed - different wording of the same idea is still a duplicate
-- When in doubt, pick an entirely different topic area`
+      ? `\nAvoid repeating these already-published topics:\n${previousPosts
+          .slice(0, 10)
+          .map((p, i) => `${i + 1}. "${p}"`)
+          .join("\n")}`
       : "";
 
-  const lengthGuidance =
+  const lengthNote =
     characterLimit > 280
-      ? `- (A MUST) You can write longer posts (up to ${characterLimit.toLocaleString()} characters MAX) - take advantage of this for detailed insights`
-      : `- (A MUST) Keep posts concise (SPECIFICALLY under ${characterLimit} characters)`;
+      ? `You can write up to ${characterLimit.toLocaleString()} characters.`
+      : `Keep it under ${characterLimit} characters.`;
 
-  const documentContext =
-    documentFiles.length > 0
-      ? `\n\n📄 CRITICAL - READ THE ATTACHED DOCUMENTS: You have been provided with ${documentFiles.length} document(s) attached to this request. You MUST read and analyze these documents carefully and follow ANY instructions, rules, or guidance contained within them. The documents take precedence over other instructions. Apply what you learn from the documents to the post you generate.`
-      : "";
+  const systemPrompt = `${settingsPrompt}\n\n${voiceStylePrompt ? `Tone of voice: ${voiceStylePrompt}\n\n` : ""}
+  - Write like a real human, do not overuse emojis or dots, still put some emotions
+  - Make blank lines between separate logical parts
+  - No hashtags unless asked
+  - Do not use dots at the end of lines
+  - Instead of "—", use "-" if you need to create a dash
+  - Do NOT start a post with 'hot take' or similarly (CRITICALLY IMPORTANT)
+  \n\n${lengthNote}`;
 
-  const systemPrompt = `${customPrompt}${documentContext}\n\nBest practices for X posts:
-${lengthGuidance}
-- Use hooks to grab attention
-- Add value or insights
-- Encourage engagement with questions or calls to action
-- Be authentic and conversational
-- Use relevant keywords naturally: ${tags.join(", ")}`;
+  // User prompt: per-post description + search + generate
+  const userPrompt = `${postDescription ? `Post instructions: ${postDescription}\n\n` : ""}${xaiFileIds.length > 0 ? "Use the attached documents as reference context for the post.\n\n" : ""}Search X for what's currently trending and getting engagement around these topics: ${tags.join(", ")}.
 
-  const userPrompt = `Based on these trending/recent posts as inspiration:\n\n${examplePosts
-    .map((p, i) => `${i + 1}. ${p}`)
-    .join(
-      "\n\n",
-    )}${previousContext}\n\nGenerate 1 unique, engaging X post. Also generate a short title (3-5 words) that summarizes the post's main idea.\n\nReturn ONLY valid JSON in this exact format: { "title": "...", "content": "..." }`;
+${previousContext}
 
+Now write 1 original X post that could realistically go viral.
+
+Respond with ONLY a JSON object: { "title": "3-5 word summary", "content": "the post" }`;
+
+  console.log("[ai] voiceStylePrompt:", JSON.stringify(voiceStylePrompt));
+  console.log(systemPrompt);
   // Save full prompt to .logs directory (dev only)
   if (process.env.NODE_ENV === "development") {
     try {
@@ -124,39 +122,72 @@ ${lengthGuidance}
 
       writeFileSync(join(logsDir, filename), fullPrompt, "utf-8");
     } catch (logError) {
-      console.error("[gemini] Failed to save prompt log:", logError);
+      console.error("[ai] Failed to save prompt log:", logError);
     }
   }
 
-  // Use Vercel AI SDK with structured output (Grok)
+  // Primary: Direct xAI API with x_search for live trending context
   try {
-    console.log(`[ai] running ${postGenerationModel.modelId} via AI SDK`);
-    const { object } = await generateObject({
-      model: postGenerationModel,
-      schema: z.object({
-        title: z.string().describe("Short 3-5 word title summarizing the post"),
-        content: z.string().describe("The full post content"),
-      }),
+    const { content, reasoning } = await callXAIWithTools({
+      model: "grok-4-1-fast-reasoning",
       system: systemPrompt,
       prompt: userPrompt,
+      tools: liveSearchTool(),
+      temperature: 0.9,
+      fileIds: xaiFileIds,
     });
-    return object;
+
+    if (reasoning) {
+      console.log(`[ai] Grok reasoning: ${reasoning.slice(0, 200)}...`);
+    }
+
+    return parsePostResponse(content);
   } catch (error: unknown) {
     console.warn(
-      `[ai] Primary model failed, falling back:`,
+      `[ai] xAI tools call failed, falling back to AI SDK:`,
       (error as Error).message,
     );
-    const { object } = await generateObject({
-      model: fallbackModel,
-      schema: z.object({
-        title: z.string(),
-        content: z.string(),
-      }),
-      system: systemPrompt,
-      prompt: userPrompt,
-    });
-    return object;
+
+    // Fallback: Vercel AI SDK without tools
+    try {
+      const { text } = await generateText({
+        model: postGenerationModel,
+        system: systemPrompt,
+        prompt: userPrompt,
+      });
+      return parsePostResponse(text);
+    } catch (fbError: unknown) {
+      console.warn(
+        `[ai] Post generation fallback also failed:`,
+        (fbError as Error).message,
+      );
+      const { text } = await generateText({
+        model: fallbackModel,
+        system: systemPrompt,
+        prompt: userPrompt,
+      });
+      return parsePostResponse(text);
+    }
   }
+}
+
+function parsePostResponse(text: string): { title: string; content: string } {
+  // Try JSON parse first
+  const jsonMatch = text.match(/\{[\s\S]*"title"[\s\S]*"content"[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      return JSON.parse(jsonMatch[0]);
+    } catch {}
+  }
+
+  // Fallback: treat the whole text as the post content
+  const lines = text.trim().split("\n").filter(Boolean);
+  const content = lines.join("\n").trim();
+  const title = content
+    .slice(0, 40)
+    .replace(/[^a-zA-Z0-9 ]/g, "")
+    .trim();
+  return { title, content };
 }
 
 export interface PostPerformanceData {

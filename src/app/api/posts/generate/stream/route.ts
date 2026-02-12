@@ -12,6 +12,10 @@ import {
 import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 import {
+  DEFAULT_POST_PROMPT,
+  VOICE_STYLES,
+} from "@/lib/constants/voice-styles";
+import {
   getUserPlan,
   getPlanLimits,
   incrementPostCount,
@@ -155,9 +159,23 @@ export async function POST(request: Request) {
             .filter(Boolean) || [];
         const followers = category.category_followers || [];
 
-        // Get user settings for prompt
+        // Get user settings for prompt and voice style
         const settings = await getUserSettings(supabase, user.id);
-        const basePrompt = settings.post_prompt || "";
+        const basePrompt = settings.post_prompt || DEFAULT_POST_PROMPT;
+        console.log(
+          "[stream] settings.default_tone_of_voice:",
+          JSON.stringify(settings.default_tone_of_voice),
+        );
+        const voiceStyle = VOICE_STYLES.find(
+          (s) => s.id === settings.default_tone_of_voice,
+        );
+        console.log(
+          "[stream] voiceStyle found:",
+          voiceStyle?.id,
+          "prompt length:",
+          voiceStyle?.prompt?.length,
+        );
+        const voiceStylePrompt = voiceStyle?.prompt || "";
 
         // Fetch recent posts for this category to avoid duplicate topics
         const { data: recentPosts } = await supabase
@@ -185,14 +203,11 @@ export async function POST(request: Request) {
           `[stream] Found ${previousPostsFromDB.length} previous posts to avoid duplicates`,
         );
 
-        // Build prompt with category description
+        // Build settings prompt (from DB + category context)
         let fullPrompt = basePrompt;
         if (category.description) {
           fullPrompt = `Category: ${category.name}\nDescription: ${category.description}\n\n${basePrompt}`;
         }
-        const customPrompt = generationPrompt
-          ? `${fullPrompt}\n\nAdditional instructions for this generation: ${generationPrompt}`
-          : fullPrompt;
 
         // Fetch example posts from Twitter
         const twitter = createTwitterClient(bearerToken);
@@ -241,11 +256,14 @@ export async function POST(request: Request) {
 
           try {
             const post = await generateSinglePostWithGemini(
-              customPrompt,
+              fullPrompt,
               examplePosts.slice(0, 20),
               keywords,
               generatedContents,
               characterLimit,
+              [],
+              generationPrompt || "",
+              voiceStylePrompt,
             );
 
             // Generate image if requested

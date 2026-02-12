@@ -6,11 +6,11 @@ import { xai } from "@ai-sdk/xai";
  * All callers use `primaryModel` / `fallbackModel` — no hardcoded strings.
  */
 
-export const primaryModel = xai("grok-4-1-fast-non-reasoning");
-export const fallbackModel = xai("grok-4-fast-non-reasoning");
+export const primaryModel = xai("grok-4-1-fast-reasoning");
+export const fallbackModel = xai("grok-4-fast-reasoning");
 
 // For post generation (needs to be high quality)
-export const postGenerationModel = xai("grok-4-1-fast-non-reasoning");
+export const postGenerationModel = xai("grok-4-1-fast-reasoning");
 
 // For quick tasks (insights, reply suggestions)
-export const fastModel = xai("grok-4-1-fast-non-reasoning");
+export const fastModel = xai("grok-4-1-fast-reasoning");
