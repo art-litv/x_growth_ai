@@ -5,6 +5,9 @@ interface NewPostsAvailableProps {
   repliesUrl: string;
 }
 
+const font =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
 export function NewPostsAvailableEmail({
   postCount,
   repliesUrl,
@@ -15,173 +18,181 @@ export function NewPostsAvailableEmail({
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
-      <body
-        style={{
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-          backgroundColor: "#f5f5f5",
-          margin: 0,
-          padding: "20px",
-        }}
-      >
-        <div
-          style={{
-            maxWidth: "600px",
-            margin: "0 auto",
-            backgroundColor: "#ffffff",
-            borderRadius: "12px",
-            overflow: "hidden",
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
-          }}
+      <body style={{ margin: 0, padding: 0, backgroundColor: "#f0f2f5" }}>
+        <table
+          role="presentation"
+          width="100%"
+          cellPadding={0}
+          cellSpacing={0}
+          style={{ backgroundColor: "#f0f2f5" }}
         >
-          {/* Header with Commeta branding */}
-          <div
-            style={{
-              backgroundColor: "#3266e4",
-              padding: "32px 24px",
-              textAlign: "center" as const,
-            }}
-          >
-            <img
-              src="https://x-growth-ai.vercel.app/logo_full_dark.svg"
-              alt="Commeta"
-              width="160"
-              height="41"
-              style={{
-                display: "block",
-                margin: "0 auto",
-                maxWidth: "160px",
-                height: "auto",
-              }}
-            />
-          </div>
-
-          {/* Main content */}
-          <div style={{ padding: "32px 24px" }}>
-            <h1
-              style={{
-                fontSize: "24px",
-                fontWeight: "600",
-                color: "#1a1a1a",
-                margin: "0 0 16px 0",
-                textAlign: "center" as const,
-              }}
-            >
-              🔥 New Posts Available!
-            </h1>
-
-            <p
-              style={{
-                fontSize: "16px",
-                color: "#4a4a4a",
-                lineHeight: "1.6",
-                margin: "0 0 24px 0",
-                textAlign: "center" as const,
-              }}
-            >
-              {postCount === 1
-                ? "There's 1 fresh post waiting for your reply!"
-                : `There are ${postCount} fresh posts waiting for your replies!`}
-            </p>
-
-            <p
-              style={{
-                fontSize: "16px",
-                color: "#4a4a4a",
-                lineHeight: "1.6",
-                margin: "0 0 32px 0",
-                textAlign: "center" as const,
-              }}
-            >
-              Don&apos;t miss out on the opportunity to engage with your
-              audience and grow your presence on X.
-            </p>
-
-            {/* CTA Button */}
-            <div style={{ textAlign: "center" as const }}>
-              <a
-                href={repliesUrl}
+          <tr>
+            <td align="center" style={{ padding: "40px 16px" }}>
+              <table
+                role="presentation"
+                width={520}
+                cellPadding={0}
+                cellSpacing={0}
                 style={{
-                  display: "inline-block",
-                  backgroundColor: "#3266e4",
-                  color: "#ffffff",
-                  padding: "14px 32px",
-                  borderRadius: "8px",
-                  textDecoration: "none",
-                  fontWeight: "600",
-                  fontSize: "16px",
+                  maxWidth: "520px",
+                  width: "100%",
+                  backgroundColor: "#ffffff",
+                  borderRadius: "16px",
+                  overflow: "hidden",
                 }}
               >
-                View Posts & Reply Now →
-              </a>
-            </div>
-          </div>
+                {/* Logo */}
+                <tr>
+                  <td align="center" style={{ padding: "40px 24px 0 24px" }}>
+                    <table role="presentation" cellPadding={0} cellSpacing={0}>
+                      <tr>
+                        <td
+                          align="center"
+                          style={{
+                            width: "44px",
+                            height: "44px",
+                            backgroundColor: "#3266e4",
+                            borderRadius: "12px",
+                            fontFamily: font,
+                            fontSize: "22px",
+                            fontWeight: 700,
+                            color: "#ffffff",
+                            lineHeight: "44px",
+                          }}
+                        >
+                          C
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
 
-          {/* Tips section */}
-          <div
-            style={{
-              backgroundColor: "#f8f9fa",
-              padding: "24px",
-              borderTop: "1px solid #e5e5e5",
-            }}
-          >
-            <p
-              style={{
-                fontSize: "14px",
-                color: "#666666",
-                margin: "0 0 12px 0",
-                fontWeight: "600",
-              }}
-            >
-              💡 Quick Tips for Engagement:
-            </p>
-            <ul
-              style={{
-                fontSize: "14px",
-                color: "#666666",
-                margin: "0",
-                paddingLeft: "20px",
-                lineHeight: "1.8",
-              }}
-            >
-              <li>Reply within the first hour for maximum visibility</li>
-              <li>Add value with insightful comments</li>
-              <li>Be authentic and conversational</li>
-            </ul>
-          </div>
+                {/* Brand name */}
+                <tr>
+                  <td
+                    align="center"
+                    style={{
+                      padding: "12px 24px 0 24px",
+                      fontFamily: font,
+                      fontSize: "22px",
+                      fontWeight: 700,
+                      color: "#1a1a1a",
+                      letterSpacing: "-0.3px",
+                    }}
+                  >
+                    Commeta
+                  </td>
+                </tr>
 
-          {/* Footer */}
-          <div
-            style={{
-              padding: "20px 24px",
-              textAlign: "center" as const,
-              borderTop: "1px solid #e5e5e5",
-            }}
-          >
-            <p
-              style={{
-                fontSize: "12px",
-                color: "#999999",
-                margin: "0",
-              }}
-            >
-              Sent by{" "}
-              <img
-                src="https://x-growth-ai.vercel.app/logo_full.svg"
-                alt="Commeta"
-                width="72"
-                height="18"
-                style={{
-                  display: "inline-block",
-                  verticalAlign: "middle",
-                  maxWidth: "72px",
-                  height: "auto",
-                }}
-              />{" "}
-              • Your AI-powered X growth assistant
-            </p>
-          </div>
-        </div>
+                {/* Heading */}
+                <tr>
+                  <td
+                    align="center"
+                    style={{
+                      padding: "32px 24px 0 24px",
+                      fontFamily: font,
+                      fontSize: "20px",
+                      fontWeight: 600,
+                      color: "#1a1a1a",
+                    }}
+                  >
+                    New posts available
+                  </td>
+                </tr>
+
+                {/* Body text */}
+                <tr>
+                  <td
+                    align="center"
+                    style={{
+                      padding: "12px 32px 0 32px",
+                      fontFamily: font,
+                      fontSize: "15px",
+                      color: "#6b7280",
+                      lineHeight: "1.6",
+                    }}
+                  >
+                    {postCount === 1
+                      ? "There's 1 fresh post waiting for your reply. Engage now to grow your presence on X."
+                      : `There are ${postCount} fresh posts waiting for your replies. Engage now to grow your presence on X.`}
+                  </td>
+                </tr>
+
+                {/* CTA Button */}
+                <tr>
+                  <td align="center" style={{ padding: "28px 24px 0 24px" }}>
+                    <table role="presentation" cellPadding={0} cellSpacing={0}>
+                      <tr>
+                        <td
+                          align="center"
+                          style={{
+                            backgroundColor: "#3266e4",
+                            borderRadius: "10px",
+                          }}
+                        >
+                          <a
+                            href={repliesUrl}
+                            style={{
+                              display: "inline-block",
+                              padding: "14px 36px",
+                              fontFamily: font,
+                              fontSize: "15px",
+                              fontWeight: 600,
+                              color: "#ffffff",
+                              textDecoration: "none",
+                            }}
+                          >
+                            View Posts &amp; Reply
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                {/* Divider */}
+                <tr>
+                  <td style={{ padding: "32px 24px 0 24px" }}>
+                    <table
+                      role="presentation"
+                      width="100%"
+                      cellPadding={0}
+                      cellSpacing={0}
+                    >
+                      <tr>
+                        <td
+                          style={{
+                            borderTop: "1px solid #e5e7eb",
+                            fontSize: 0,
+                            lineHeight: 0,
+                          }}
+                        >
+                          &nbsp;
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                {/* Footer */}
+                <tr>
+                  <td
+                    align="center"
+                    style={{
+                      padding: "20px 24px 32px 24px",
+                      fontFamily: font,
+                      fontSize: "12px",
+                      color: "#9ca3af",
+                      lineHeight: "1.5",
+                    }}
+                  >
+                    &copy; Commeta &bull; AI-powered X growth
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
       </body>
     </html>
   );
