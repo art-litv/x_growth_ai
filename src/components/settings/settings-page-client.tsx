@@ -59,9 +59,13 @@ interface User {
 interface SettingsPageClientProps {
   initialUser: User;
   initialKeywords: Keyword[];
+  hasActiveSubscription?: boolean;
 }
 
-export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
+export function SettingsPageClient({
+  initialUser,
+  hasActiveSubscription = false,
+}: SettingsPageClientProps) {
   const [user] = useState(initialUser);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -678,6 +682,27 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
             <li>All your generated content</li>
             <li>All your settings and preferences</li>
           </ul>
+          {hasActiveSubscription && (
+            <div className="flex items-start gap-3 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 mt-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-medium text-amber-600 dark:text-amber-400">
+                  You have an active subscription
+                </p>
+                <p className="text-muted-foreground mt-1">
+                  Please{" "}
+                  <a
+                    href="/settings/billing"
+                    className="underline font-medium text-foreground"
+                  >
+                    cancel your subscription
+                  </a>{" "}
+                  before deleting your account to avoid being charged after
+                  deletion.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="space-y-2 pt-4">
             <Label htmlFor="confirm-username">
               Type <strong>@{user.twitter_username}</strong> to confirm:
