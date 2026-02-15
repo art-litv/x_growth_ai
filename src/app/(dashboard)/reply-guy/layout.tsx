@@ -19,16 +19,33 @@ export default async function ReplyGuyLayout({
 
   if (!user) redirect("/login");
 
-  const { data: priorities } = await supabase
-    .from("content_source_priorities")
-    .select("id, is_enabled")
-    .eq("user_id", user.id);
+  const [{ data: priorities }, { count: queueCount }, { count: unansweredCount }] =
+    await Promise.all([
+      supabase
+        .from("content_source_priorities")
+        .select("id, is_enabled")
+        .eq("user_id", user.id),
+      supabase
+        .from("post_queue")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("status", "pending")
+        .gt("expires_at", new Date().toISOString()),
+      supabase
+        .from("post_replies")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .or("is_answered.is.null,is_answered.eq.false"),
+    ]);
 
   const hasEnabledSources = priorities?.some((p) => p.is_enabled) ?? false;
 
   return (
-    <ReplyGuyProvider>
-      <div className="p-6 space-y-6 max-w-3xl mx-auto">
+    <ReplyGuyProvider
+      initialQueueCount={queueCount ?? 0}
+      initialUnansweredCount={unansweredCount ?? 0}
+    >
+      <div className="p-6 space-y-6 max-w-6xl mx-auto">
         <ReplyGuyTabs />
         <Suspense
           fallback={

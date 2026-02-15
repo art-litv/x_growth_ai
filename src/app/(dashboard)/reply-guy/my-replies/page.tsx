@@ -13,20 +13,9 @@ export default async function MyRepliesPage() {
 
   const userData = await getUser(supabase, user.id);
 
-  const { data: publishedPosts, error: postsError } = await supabase
-    .from("generated_posts")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("status", "published")
-    .order("published_at", { ascending: false });
-
-  if (postsError) {
-    console.error("Error fetching published posts:", postsError);
-  }
-
   const { data: postReplies, error: repliesError } = await supabase
     .from("post_replies")
-    .select("*")
+    .select("*, generated_posts(id, content, title), post_queue:source_post_queue_id(id, post_content)")
     .eq("user_id", user.id)
     .order("reply_created_at", { ascending: false });
 
@@ -36,7 +25,6 @@ export default async function MyRepliesPage() {
 
   return (
     <MyRepliesClient
-      initialPosts={publishedPosts || []}
       initialReplies={postReplies || []}
       twitterCharacterLimit={userData.twitter_character_limit || 280}
     />

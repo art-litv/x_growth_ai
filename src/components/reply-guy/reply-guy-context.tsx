@@ -21,11 +21,17 @@ const ReplyGuyContext = createContext<ReplyGuyContextType | null>(null);
 
 interface ReplyGuyProviderProps {
   children: ReactNode;
+  initialQueueCount?: number;
+  initialUnansweredCount?: number;
 }
 
-export function ReplyGuyProvider({ children }: ReplyGuyProviderProps) {
-  const [queueCount, setQueueCount] = useState(0);
-  const [unansweredCount, setUnansweredCount] = useState(0);
+export function ReplyGuyProvider({
+  children,
+  initialQueueCount = 0,
+  initialUnansweredCount = 0,
+}: ReplyGuyProviderProps) {
+  const [queueCount, setQueueCount] = useState(initialQueueCount);
+  const [unansweredCount, setUnansweredCount] = useState(initialUnansweredCount);
 
   const decrementQueueCount = useCallback(() => {
     setQueueCount((prev) => Math.max(0, prev - 1));
