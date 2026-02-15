@@ -106,6 +106,7 @@ export async function GET(request: NextRequest) {
         twitter_oauth_state: null,
         twitter_oauth_verifier: null,
         twitter_character_limit: characterLimit,
+        is_blue_verified: isPremium,
       })
       .eq("id", user.id);
 
