@@ -45,7 +45,7 @@ interface PostReply {
     title: string | null;
     twitter_post_id: string | null;
     published_at: string | null;
-  };
+  } | null;
 }
 
 interface MyRepliesClientProps {
@@ -93,7 +93,7 @@ export function MyRepliesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           replyContent: reply.reply_content,
-          originalPostContent: reply.generated_posts.content,
+          originalPostContent: reply.generated_posts?.content || "",
           authorUsername: reply.twitter_author_username,
         }),
       });
@@ -352,7 +352,9 @@ export function MyRepliesClient({
     reply: PostReply,
     options: { showActions: boolean; muted: boolean },
   ) => {
-    const post = reply.generated_posts;
+    const postContent = reply.generated_posts
+      ? truncateContent(reply.generated_posts.content || reply.generated_posts.title || "")
+      : null;
     return (
       <Card
         key={reply.id}
@@ -369,11 +371,11 @@ export function MyRepliesClient({
               <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
             )}
             <span>Replied to your post</span>
-            <span className="font-medium text-foreground truncate">
-              &ldquo;
-              {truncateContent(post.content || post.title || "")}
-              &rdquo;
-            </span>
+            {postContent && (
+              <span className="font-medium text-foreground truncate">
+                &ldquo;{postContent}&rdquo;
+              </span>
+            )}
           </div>
 
           <div className="flex gap-3">
