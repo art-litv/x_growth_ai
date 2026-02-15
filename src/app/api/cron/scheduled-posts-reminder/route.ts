@@ -37,16 +37,18 @@ export async function GET() {
 
       const timezone = user.timezone || "Europe/Kyiv";
 
-      // Get current hour in user's timezone
+      // Get current time in user's timezone
       const now = new Date();
       const userTime = new Date(
         now.toLocaleString("en-US", { timeZone: timezone }),
       );
       const userHour = userTime.getHours();
+      const userMinute = userTime.getMinutes();
 
-      // Check if it's 10:00 or 17:00 in user's timezone
-      const isMorningReminder = userHour === 10;
-      const isEveningReminder = userHour === 17;
+      // Check if it's 10:00-10:04 or 17:00-17:04 in user's timezone
+      // Cron runs every 5 min, so only trigger in the first 5-min window
+      const isMorningReminder = userHour === 10 && userMinute < 5;
+      const isEveningReminder = userHour === 17 && userMinute < 5;
 
       if (!isMorningReminder && !isEveningReminder) continue;
 
