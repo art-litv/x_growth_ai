@@ -27,17 +27,6 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useReplyGuy } from "./reply-guy-context";
 
-interface PublishedPost {
-  id: string;
-  content: string;
-  title: string;
-  twitter_post_id: string | null;
-  published_at: string | null;
-  likes_count: number | null;
-  views_count: number | null;
-  replies_count: number | null;
-}
-
 interface PostReply {
   id: string;
   post_id: string;
@@ -50,21 +39,25 @@ interface PostReply {
   is_answered: boolean | null;
   is_liked?: boolean | null;
   liked_at?: string | null;
+  generated_posts: {
+    id: string;
+    content: string;
+    title: string | null;
+    twitter_post_id: string | null;
+    published_at: string | null;
+  };
 }
 
 interface MyRepliesClientProps {
-  initialPosts: PublishedPost[];
   initialReplies: PostReply[];
   twitterCharacterLimit?: number;
 }
 
 export function MyRepliesClient({
-  initialPosts,
   initialReplies,
   twitterCharacterLimit = 280,
 }: MyRepliesClientProps) {
   const { decrementUnansweredCount, setUnansweredCount } = useReplyGuy();
-  const [posts] = useState(initialPosts);
   const [replies, setReplies] = useState(initialReplies);
 
   // Sync unanswered count with actual data on mount
@@ -88,10 +81,6 @@ export function MyRepliesClient({
   const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
   const [pendingReplyId, setPendingReplyId] = useState<string | null>(null);
 
-  const getPostForReply = (postId: string) => {
-    return posts.find((p) => p.id === postId);
-  };
-
   const handleOpenReplyDialog = async (reply: PostReply) => {
     setSelectedReply(reply);
     setAiReplies([]);
@@ -99,13 +88,12 @@ export function MyRepliesClient({
     setLoadingAiReplies(true);
 
     try {
-      const post = getPostForReply(reply.post_id);
       const response = await fetch("/api/replies/generate-suggestions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           replyContent: reply.reply_content,
-          originalPostContent: post?.content || "",
+          originalPostContent: reply.generated_posts.content,
           authorUsername: reply.twitter_author_username,
         }),
       });
@@ -364,7 +352,7 @@ export function MyRepliesClient({
     reply: PostReply,
     options: { showActions: boolean; muted: boolean },
   ) => {
-    const post = getPostForReply(reply.post_id);
+    const post = reply.generated_posts;
     return (
       <Card
         key={reply.id}
@@ -383,7 +371,7 @@ export function MyRepliesClient({
             <span>Replied to your post</span>
             <span className="font-medium text-foreground truncate">
               &ldquo;
-              {truncateContent(post?.content || post?.title || "Unknown post")}
+              {truncateContent(post.content || post.title || "")}
               &rdquo;
             </span>
           </div>
