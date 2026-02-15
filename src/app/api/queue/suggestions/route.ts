@@ -5,8 +5,7 @@ import { getUserSettings } from "@/lib/supabase/queries/settings";
 
 export async function POST(request: Request) {
   try {
-    const { postContent, authorUsername, count, imageUrls } =
-      await request.json();
+    const { postContent, authorUsername, imageUrls } = await request.json();
 
     const supabase = await createClient();
     const {
@@ -25,7 +24,6 @@ export async function POST(request: Request) {
       customPrompt,
       postContent,
       authorUsername,
-      count,
       imageUrls,
     );
 

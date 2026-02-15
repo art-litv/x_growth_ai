@@ -266,24 +266,44 @@ export async function generateReplySuggestions(
   customPrompt: string,
   postContent: string,
   authorUsername: string,
-  count: number,
   imageUrls?: string[],
-): Promise<string[]> {
+): Promise<{ style: string; reply: string }[]> {
+  const { REPLY_STYLES } = await import("@/lib/constants/reply-styles");
+
+  const styleInstructions = REPLY_STYLES.map(
+    (s) => `- "${s.name}": ${s.prompt}`,
+  ).join("\n");
+
   const systemPrompt = `${customPrompt}\n\nBest practices for X replies:
 - Be relevant to the original post
 - Add value or a new perspective
 - Be concise and engaging
 - Encourage further conversation
-- Be authentic and genuine`;
+- Be authentic and genuine
+- Sound human and natural - write like a real person, not a bot
+- Use regular hyphens (-) instead of em dashes
+- Don't overuse ellipsis (...)
+- Use emojis sparingly - at most one per reply, and only when it feels natural
+- Avoid generic filler phrases like "Great point!", "Love this!", "So true!"
+- Don't start every reply with "This" or "I"
+- Keep punctuation simple - no excessive exclamation marks
+- Don't end the last sentence with a period`;
 
   const imageContext = imageUrls?.length
     ? " Consider the attached image(s) in your response."
     : "";
 
-  const userPrompt = `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate ${count} different reply options. Make each reply distinct in approach (e.g., one thoughtful, one with a question, one with added insight).${imageContext}\n\nReturn ONLY valid JSON in this exact format: { "replies": ["...", "...", "..."] }`;
+  const userPrompt = `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate exactly 3 reply options, one for each style:\n${styleInstructions}\n${imageContext}\n\nReturn ONLY valid JSON in this exact format: { "replies": [{ "style": "Agreeing", "reply": "..." }, { "style": "Challenging", "reply": "..." }, { "style": "Curious", "reply": "..." }] }`;
 
   const repliesSchema = z.object({
-    replies: z.array(z.string()).describe("Array of reply suggestions"),
+    replies: z
+      .array(
+        z.object({
+          style: z.string().describe("The reply style name"),
+          reply: z.string().describe("The reply text"),
+        }),
+      )
+      .describe("Array of styled reply suggestions"),
   });
 
   try {

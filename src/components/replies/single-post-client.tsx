@@ -25,6 +25,7 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter } from "next/navigation";
 
@@ -46,21 +47,21 @@ interface Post {
 interface SinglePostClientProps {
   post: Post;
   isExpired: boolean;
-  replySuggestionsCount: number;
   twitterCharacterLimit?: number;
 }
 
 export function SinglePostClient({
   post,
   isExpired,
-  replySuggestionsCount,
   twitterCharacterLimit = 280,
 }: SinglePostClientProps) {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
   const [replyDialogOpen, setReplyDialogOpen] = useState(false);
   const [selectedReply, setSelectedReply] = useState("");
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<
+    { style: string; reply: string }[]
+  >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingReaction, setPendingReaction] = useState<
@@ -124,7 +125,6 @@ export function SinglePostClient({
         body: JSON.stringify({
           postContent: post.post_content,
           authorUsername: post.twitter_author_username,
-          count: replySuggestionsCount,
           imageUrls: post.post_media_urls || [],
         }),
       });
@@ -403,17 +403,26 @@ export function SinglePostClient({
                     Regenerate
                   </Button>
                 </div>
-                {suggestions.map((suggestion, i) => (
-                  <Card
-                    key={i}
-                    className="cursor-pointer hover:bg-accent transition-colors py-0"
-                    onClick={() => setSelectedReply(suggestion)}
-                  >
-                    <CardContent className="p-4">
-                      <p className="text-xs">{suggestion}</p>
-                    </CardContent>
-                  </Card>
-                ))}
+                {suggestions.map((suggestion, i) => {
+                  const colorClass =
+                    REPLY_STYLE_COLORS[suggestion.style] || "";
+                  return (
+                    <Card
+                      key={i}
+                      className="cursor-pointer hover:bg-accent transition-colors py-0"
+                      onClick={() => setSelectedReply(suggestion.reply)}
+                    >
+                      <CardContent className="p-3 flex gap-3 items-start">
+                        <p className="text-sm flex-1">{suggestion.reply}</p>
+                        <Badge
+                          className={`text-[10px] shrink-0 border-0 ${colorClass}`}
+                        >
+                          {suggestion.style}
+                        </Badge>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             ) : (
               <Button

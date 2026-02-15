@@ -28,11 +28,10 @@ export async function PUT(request: Request) {
       likes: { min: 1, max: limits.maxDailyReplyGuyPosts },
       comments: { min: 1, max: limits.maxDailyReplyGuyPosts },
       posts: { min: 1, max: maxDailyPosts },
-      replySuggestions: { min: 1, max: 10 },
     };
 
     const body = await request.json();
-    const { likesGoal, commentsGoal, postsGoal, replySuggestionsCount } = body;
+    const { likesGoal, commentsGoal, postsGoal } = body;
 
     // Validate and clamp values
     const validatedLikesGoal = clamp(
@@ -50,19 +49,12 @@ export async function PUT(request: Request) {
       LIMITS.posts.min,
       LIMITS.posts.max,
     );
-    const validatedReplySuggestionsCount = clamp(
-      Number(replySuggestionsCount) || 3,
-      LIMITS.replySuggestions.min,
-      LIMITS.replySuggestions.max,
-    );
-
     const { error } = await supabase
       .from("user_settings")
       .update({
         daily_likes_goal: validatedLikesGoal,
         daily_comments_goal: validatedCommentsGoal,
         daily_posts_goal: validatedPostsGoal,
-        reply_suggestions_count: validatedReplySuggestionsCount,
         updated_at: new Date().toISOString(),
       })
       .eq("user_id", user.id);
@@ -81,7 +73,6 @@ export async function PUT(request: Request) {
         likesGoal: validatedLikesGoal,
         commentsGoal: validatedCommentsGoal,
         postsGoal: validatedPostsGoal,
-        replySuggestionsCount: validatedReplySuggestionsCount,
       },
     });
   } catch (error) {
