@@ -312,25 +312,28 @@ async function checkRepliesForUser(
 
         const { error: insertError } = await supabase
           .from("post_replies")
-          .insert({
-            post_id: post.id,
-            user_id: user.id,
-            twitter_reply_id: replyId,
-            twitter_author_id:
-              reply.author?.id || reply.user?.id_str || reply.authorId || "",
-            twitter_author_username: authorUsername,
-            twitter_author_display_name:
-              reply.author?.name || reply.user?.name || null,
-            twitter_author_avatar_url:
-              reply.author?.profilePicture ||
-              reply.user?.profile_image_url_https ||
-              null,
-            reply_content: reply.text || reply.full_text || "",
-            reply_created_at:
-              reply.createdAt || reply.created_at || new Date().toISOString(),
-            is_answered: false,
-            notification_sent: false,
-          });
+          .upsert(
+            {
+              post_id: post.id,
+              user_id: user.id,
+              twitter_reply_id: replyId,
+              twitter_author_id:
+                reply.author?.id || reply.user?.id_str || reply.authorId || "",
+              twitter_author_username: authorUsername,
+              twitter_author_display_name:
+                reply.author?.name || reply.user?.name || null,
+              twitter_author_avatar_url:
+                reply.author?.profilePicture ||
+                reply.user?.profile_image_url_https ||
+                null,
+              reply_content: reply.text || reply.full_text || "",
+              reply_created_at:
+                reply.createdAt || reply.created_at || new Date().toISOString(),
+              is_answered: false,
+              notification_sent: false,
+            },
+            { onConflict: "user_id,twitter_reply_id", ignoreDuplicates: true },
+          );
 
         if (insertError) {
           console.error("Error inserting reply:", insertError);
@@ -532,9 +535,8 @@ async function checkRepliesToUserReplies(
 
       console.log(`Inserting reply ${replyId} from @${authorUsername}`);
 
-      const { error: insertError } = await supabase
-        .from("post_replies")
-        .insert({
+      const { error: insertError } = await supabase.from("post_replies").upsert(
+        {
           source_post_queue_id: postQueueId,
           user_id: user.id,
           twitter_reply_id: replyId,
@@ -546,7 +548,9 @@ async function checkRepliesToUserReplies(
           reply_created_at: reply.createdAt || new Date().toISOString(),
           is_answered: false,
           notification_sent: false,
-        });
+        },
+        { onConflict: "user_id,twitter_reply_id", ignoreDuplicates: true },
+      );
 
       if (insertError) {
         console.error("Error inserting reply:", insertError);
