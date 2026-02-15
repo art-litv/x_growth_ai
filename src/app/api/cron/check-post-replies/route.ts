@@ -284,7 +284,7 @@ async function checkRepliesForUser(
       const { data: existingReplies } = await supabase
         .from("post_replies")
         .select("twitter_reply_id")
-        .eq("post_id", post.id);
+        .eq("user_id", user.id);
 
       const existingReplyIds = new Set(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

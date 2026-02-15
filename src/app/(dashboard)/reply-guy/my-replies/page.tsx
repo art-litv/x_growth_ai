@@ -15,7 +15,7 @@ export default async function MyRepliesPage() {
 
   const { data: postReplies, error: repliesError } = await supabase
     .from("post_replies")
-    .select("*, generated_posts(id, content, title, twitter_post_id, published_at)")
+    .select("*, generated_posts(id, content, title), post_queue:source_post_queue_id(id, post_content)")
     .eq("user_id", user.id)
     .order("reply_created_at", { ascending: false });
 

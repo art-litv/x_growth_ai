@@ -43,8 +43,10 @@ interface PostReply {
     id: string;
     content: string;
     title: string | null;
-    twitter_post_id: string | null;
-    published_at: string | null;
+  } | null;
+  post_queue: {
+    id: string;
+    post_content: string;
   } | null;
 }
 
@@ -93,7 +95,7 @@ export function MyRepliesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           replyContent: reply.reply_content,
-          originalPostContent: reply.generated_posts?.content || "",
+          originalPostContent: reply.generated_posts?.content || reply.post_queue?.post_content || "",
           authorUsername: reply.twitter_author_username,
         }),
       });
@@ -352,9 +354,12 @@ export function MyRepliesClient({
     reply: PostReply,
     options: { showActions: boolean; muted: boolean },
   ) => {
-    const postContent = reply.generated_posts
-      ? truncateContent(reply.generated_posts.content || reply.generated_posts.title || "")
-      : null;
+    const rawPostContent =
+      reply.generated_posts?.content ||
+      reply.generated_posts?.title ||
+      reply.post_queue?.post_content ||
+      null;
+    const postContent = rawPostContent ? truncateContent(rawPostContent) : null;
     return (
       <Card
         key={reply.id}
