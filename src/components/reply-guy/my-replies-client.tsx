@@ -21,8 +21,6 @@ import {
   Loader2,
   ArrowRight,
   Send,
-  ChevronDown,
-  ChevronRight,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
@@ -89,7 +87,6 @@ export function MyRepliesClient({
   // Reply flow state
   const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
   const [pendingReplyId, setPendingReplyId] = useState<string | null>(null);
-  const [answeredExpanded, setAnsweredExpanded] = useState(false);
 
   const getPostForReply = (postId: string) => {
     return posts.find((p) => p.id === postId);
@@ -496,77 +493,95 @@ export function MyRepliesClient({
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-6">
-          {unansweredReplies.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <Badge className="bg-amber-500 hover:bg-amber-500 text-white">
-                  {unansweredReplies.length} new
-                </Badge>
-                <span className="text-sm font-medium text-muted-foreground">
-                  Waiting for your response
-                </span>
-              </div>
-
-              {Array.from(unansweredByPost.entries()).map(
-                ([postId, postReplies]) => {
-                  const post = getPostForReply(postId);
-                  return (
-                    <Card
-                      key={postId}
-                      className="overflow-hidden hover:shadow-md transition-all border-amber-500/20 bg-amber-500/5"
-                    >
-                      <CardContent className="px-4">
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                          <span>
-                            {postReplies.length}{" "}
-                            {postReplies.length === 1 ? "reply" : "replies"} on
-                          </span>
-                          <span className="font-medium text-foreground truncate">
-                            &ldquo;{post?.title || "Untitled"}&rdquo;
-                          </span>
-                        </div>
-
-                        <div className="space-y-3 divide-y divide-amber-500/10">
-                          {postReplies.map((reply, i) => (
-                            <div key={reply.id} className={i > 0 ? "pt-3" : ""}>
-                              {renderReplyCard(reply, {
-                                showActions: true,
-                                muted: false,
-                              })}
-                            </div>
-                          ))}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                },
-              )}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Badge className="bg-amber-500 hover:bg-amber-500 text-white">
+                {unansweredReplies.length} new
+              </Badge>
+              <span className="text-sm font-medium text-muted-foreground">
+                Waiting for your response
+              </span>
             </div>
-          )}
 
-          {answeredReplies.length > 0 && (
-            <div className="space-y-3">
-              <button
-                onClick={() => setAnsweredExpanded(!answeredExpanded)}
-                className="flex items-center gap-2 group cursor-pointer"
-              >
-                {answeredExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            {unansweredReplies.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="flex flex-col items-center justify-center py-10">
+                  <Check className="h-5 w-5 text-emerald-500 mb-2" />
+                  <p className="text-sm text-muted-foreground">
+                    All caught up!
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+                {Array.from(unansweredByPost.entries()).map(
+                  ([postId, postReplies]) => {
+                    const post = getPostForReply(postId);
+                    return (
+                      <Card
+                        key={postId}
+                        className="overflow-hidden hover:shadow-md transition-all border-amber-500/20 bg-amber-500/5"
+                      >
+                        <CardContent className="px-4">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+                            <span>
+                              {postReplies.length}{" "}
+                              {postReplies.length === 1
+                                ? "reply"
+                                : "replies"}{" "}
+                              on
+                            </span>
+                            <span className="font-medium text-foreground truncate">
+                              &ldquo;{post?.title || "Untitled"}&rdquo;
+                            </span>
+                          </div>
+
+                          <div className="space-y-3 divide-y divide-amber-500/10">
+                            {postReplies.map((reply, i) => (
+                              <div
+                                key={reply.id}
+                                className={i > 0 ? "pt-3" : ""}
+                              >
+                                {renderReplyCard(reply, {
+                                  showActions: true,
+                                  muted: false,
+                                })}
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  },
                 )}
-                <Badge
-                  variant="secondary"
-                  className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                >
-                  <Check className="h-3 w-3 mr-1" />
-                  {answeredReplies.length} answered
-                </Badge>
-              </button>
+              </div>
+            )}
+          </div>
 
-              {answeredExpanded &&
-                Array.from(answeredByPost.entries()).map(
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Badge
+                variant="secondary"
+                className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+              >
+                <Check className="h-3 w-3 mr-1" />
+                {answeredReplies.length} answered
+              </Badge>
+            </div>
+
+            {answeredReplies.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="flex flex-col items-center justify-center py-10">
+                  <MessageCircle className="h-5 w-5 text-muted-foreground mb-2" />
+                  <p className="text-sm text-muted-foreground">
+                    No answered replies yet
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+                {Array.from(answeredByPost.entries()).map(
                   ([postId, postReplies]) => {
                     const post = getPostForReply(postId);
                     return (
@@ -578,7 +593,9 @@ export function MyRepliesClient({
                           <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
                             <span>
                               {postReplies.length}{" "}
-                              {postReplies.length === 1 ? "reply" : "replies"}{" "}
+                              {postReplies.length === 1
+                                ? "reply"
+                                : "replies"}{" "}
                               on
                             </span>
                             <span className="font-medium text-foreground truncate">
@@ -604,8 +621,9 @@ export function MyRepliesClient({
                     );
                   },
                 )}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
