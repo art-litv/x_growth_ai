@@ -28,7 +28,7 @@ export default async function ReplyGuyLayout({
 
   return (
     <ReplyGuyProvider>
-      <div className="p-6 space-y-6 max-w-3xl mx-auto">
+      <div className="p-6 space-y-6 max-w-6xl mx-auto">
         <ReplyGuyTabs />
         <Suspense
           fallback={

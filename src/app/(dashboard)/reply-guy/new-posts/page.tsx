@@ -20,13 +20,15 @@ export default async function NewPostsPage() {
   ]);
 
   return (
-    <RepliesPageClient
-      initialQueue={queue}
-      replySuggestionsCount={settings.reply_suggestions_count || 3}
-      userTimezone={userData.timezone || "UTC"}
-      activeHoursStart={userData.active_hours_start ?? 9}
-      activeHoursEnd={userData.active_hours_end ?? 21}
-      twitterCharacterLimit={userData.twitter_character_limit || 280}
-    />
+    <div className="max-w-3xl mx-auto">
+      <RepliesPageClient
+        initialQueue={queue}
+        replySuggestionsCount={settings.reply_suggestions_count || 3}
+        userTimezone={userData.timezone || "UTC"}
+        activeHoursStart={userData.active_hours_start ?? 9}
+        activeHoursEnd={userData.active_hours_end ?? 21}
+        twitterCharacterLimit={userData.twitter_character_limit || 280}
+      />
+    </div>
   );
 }
