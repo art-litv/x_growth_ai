@@ -355,128 +355,147 @@ export function MyRepliesClient({
   const unansweredReplies = replies.filter((r) => !r.is_answered);
   const answeredReplies = replies.filter((r) => r.is_answered);
 
-  // Group replies by post
-  const groupByPost = (replyList: PostReply[]) => {
-    const grouped = new Map<string, PostReply[]>();
-    for (const reply of replyList) {
-      const existing = grouped.get(reply.post_id) || [];
-      existing.push(reply);
-      grouped.set(reply.post_id, existing);
-    }
-    return grouped;
+  const truncateContent = (content: string, maxLen = 60) => {
+    if (content.length <= maxLen) return content;
+    return content.slice(0, maxLen).trimEnd() + "...";
   };
-
-  const unansweredByPost = groupByPost(unansweredReplies);
-  const answeredByPost = groupByPost(answeredReplies);
 
   const renderReplyCard = (
     reply: PostReply,
     options: { showActions: boolean; muted: boolean },
-  ) => (
-    <div key={reply.id} className="flex gap-3">
-      <Avatar className="h-8 w-8 shrink-0">
-        <AvatarImage
-          src={reply.twitter_author_avatar_url || ""}
-          alt={reply.twitter_author_username}
-        />
-        <AvatarFallback
-          className={cn(
-            "text-xs",
-            options.muted
-              ? "bg-muted"
-              : "bg-linear-to-br from-blue-500 to-purple-500 text-white",
-          )}
-        >
-          {reply.twitter_author_username.charAt(0).toUpperCase()}
-        </AvatarFallback>
-      </Avatar>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-semibold text-sm">
-            {reply.twitter_author_display_name || reply.twitter_author_username}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            @{reply.twitter_author_username}
-          </span>
-          {reply.reply_created_at && (
-            <>
-              <span className="text-muted-foreground">·</span>
-              <span className="text-xs text-muted-foreground">
-                {formatDistanceToNow(new Date(reply.reply_created_at), {
-                  addSuffix: true,
-                })}
-              </span>
-            </>
-          )}
-        </div>
-        <p
-          className={cn(
-            "text-sm mt-1 leading-relaxed whitespace-pre-wrap break-words",
-            options.muted && "text-muted-foreground",
-          )}
-        >
-          {reply.reply_content}
-        </p>
-
-        {options.showActions && (
-          <div className="flex items-center gap-2 mt-2">
-            {reply.is_liked ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleUnlikeReply(reply);
-                }}
-              >
-                <HeartOff className="h-3.5 w-3.5 mr-1.5" />
-                Unlike
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs rounded-lg hover:bg-rose-500/10 hover:text-rose-500"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleLikeReply(reply);
-                }}
-              >
-                <Heart className="h-3.5 w-3.5 mr-1.5" />
-                Like
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs rounded-lg"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleOpenReplyDialog(reply);
-              }}
-            >
-              <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-              Reply with AI
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 text-xs rounded-lg"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleSkipReply(reply.id);
-              }}
-            >
-              <ArrowRight className="h-3.5 w-3.5 mr-1.5" />
-              Skip
-            </Button>
-          </div>
+  ) => {
+    const post = getPostForReply(reply.post_id);
+    return (
+      <Card
+        key={reply.id}
+        className={cn(
+          "overflow-hidden transition-all",
+          options.muted
+            ? "opacity-60 hover:opacity-100 transition-opacity"
+            : "hover:shadow-md",
         )}
-      </div>
-    </div>
-  );
+      >
+        <CardContent className="px-4">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
+            {options.showActions && (
+              <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
+            )}
+            <span>Replied to your post</span>
+            <span className="font-medium text-foreground truncate">
+              &ldquo;
+              {truncateContent(post?.content || post?.title || "Unknown post")}
+              &rdquo;
+            </span>
+          </div>
+
+          <div className="flex gap-3">
+            <Avatar className="h-8 w-8 shrink-0">
+              <AvatarImage
+                src={reply.twitter_author_avatar_url || ""}
+                alt={reply.twitter_author_username}
+              />
+              <AvatarFallback
+                className={cn(
+                  "text-xs",
+                  options.muted
+                    ? "bg-muted"
+                    : "bg-linear-to-br from-blue-500 to-purple-500 text-white",
+                )}
+              >
+                {reply.twitter_author_username.charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-semibold text-sm">
+                  {reply.twitter_author_display_name ||
+                    reply.twitter_author_username}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  @{reply.twitter_author_username}
+                </span>
+                {reply.reply_created_at && (
+                  <>
+                    <span className="text-muted-foreground">·</span>
+                    <span className="text-xs text-muted-foreground">
+                      {formatDistanceToNow(new Date(reply.reply_created_at), {
+                        addSuffix: true,
+                      })}
+                    </span>
+                  </>
+                )}
+              </div>
+              <p
+                className={cn(
+                  "text-sm mt-1 leading-relaxed whitespace-pre-wrap break-words",
+                  options.muted && "text-muted-foreground",
+                )}
+              >
+                {reply.reply_content}
+              </p>
+
+              {options.showActions && (
+                <div className="flex items-center gap-2 mt-2">
+                  {reply.is_liked ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleUnlikeReply(reply);
+                      }}
+                    >
+                      <HeartOff className="h-3.5 w-3.5 mr-1.5" />
+                      Unlike
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs rounded-lg hover:bg-rose-500/10 hover:text-rose-500"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleLikeReply(reply);
+                      }}
+                    >
+                      <Heart className="h-3.5 w-3.5 mr-1.5" />
+                      Like
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs rounded-lg"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenReplyDialog(reply);
+                    }}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                    Reply with AI
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs rounded-lg"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSkipReply(reply.id);
+                    }}
+                  >
+                    <ArrowRight className="h-3.5 w-3.5 mr-1.5" />
+                    Skip
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -514,46 +533,9 @@ export function MyRepliesClient({
                 </CardContent>
               </Card>
             ) : (
-              <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
-                {Array.from(unansweredByPost.entries()).map(
-                  ([postId, postReplies]) => {
-                    const post = getPostForReply(postId);
-                    return (
-                      <Card
-                        key={postId}
-                        className="overflow-hidden hover:shadow-md transition-all border-amber-500/20 bg-amber-500/5"
-                      >
-                        <CardContent className="px-4">
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                            <span>
-                              {postReplies.length}{" "}
-                              {postReplies.length === 1
-                                ? "reply"
-                                : "replies"}{" "}
-                              on
-                            </span>
-                            <span className="font-medium text-foreground truncate">
-                              &ldquo;{post?.title || "Untitled"}&rdquo;
-                            </span>
-                          </div>
-
-                          <div className="space-y-3 divide-y divide-amber-500/10">
-                            {postReplies.map((reply, i) => (
-                              <div
-                                key={reply.id}
-                                className={i > 0 ? "pt-3" : ""}
-                              >
-                                {renderReplyCard(reply, {
-                                  showActions: true,
-                                  muted: false,
-                                })}
-                              </div>
-                            ))}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  },
+              <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+                {unansweredReplies.map((reply) =>
+                  renderReplyCard(reply, { showActions: true, muted: false }),
                 )}
               </div>
             )}
@@ -580,46 +562,9 @@ export function MyRepliesClient({
                 </CardContent>
               </Card>
             ) : (
-              <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
-                {Array.from(answeredByPost.entries()).map(
-                  ([postId, postReplies]) => {
-                    const post = getPostForReply(postId);
-                    return (
-                      <Card
-                        key={postId}
-                        className="overflow-hidden opacity-60 hover:opacity-100 transition-opacity"
-                      >
-                        <CardContent className="px-4">
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-3">
-                            <span>
-                              {postReplies.length}{" "}
-                              {postReplies.length === 1
-                                ? "reply"
-                                : "replies"}{" "}
-                              on
-                            </span>
-                            <span className="font-medium text-foreground truncate">
-                              &ldquo;{post?.title || "Untitled"}&rdquo;
-                            </span>
-                          </div>
-
-                          <div className="space-y-3 divide-y divide-border">
-                            {postReplies.map((reply, i) => (
-                              <div
-                                key={reply.id}
-                                className={i > 0 ? "pt-3" : ""}
-                              >
-                                {renderReplyCard(reply, {
-                                  showActions: false,
-                                  muted: true,
-                                })}
-                              </div>
-                            ))}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  },
+              <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+                {answeredReplies.map((reply) =>
+                  renderReplyCard(reply, { showActions: false, muted: true }),
                 )}
               </div>
             )}

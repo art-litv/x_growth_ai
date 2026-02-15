@@ -17,7 +17,7 @@ export default async function MyRepliesPage() {
     .from("generated_posts")
     .select("*")
     .eq("user_id", user.id)
-    .eq("status", "published")
+    .not("twitter_post_id", "is", null)
     .order("published_at", { ascending: false });
 
   if (postsError) {
