@@ -25,11 +25,13 @@ import {
   Trash2,
   Check,
   ArrowRight,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { Clock, AlertCircle, AlertTriangle } from "lucide-react";
 import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
+import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 
 interface QueuedPost {
   id: string;
@@ -51,7 +53,6 @@ interface QueuedPost {
 
 interface RepliesPageClientProps {
   initialQueue: QueuedPost[];
-  replySuggestionsCount: number;
   userTimezone: string;
   activeHoursStart: number;
   activeHoursEnd: number;
@@ -60,7 +61,6 @@ interface RepliesPageClientProps {
 
 export function RepliesPageClient({
   initialQueue,
-  replySuggestionsCount,
   userTimezone,
   activeHoursStart,
   activeHoursEnd,
@@ -77,7 +77,9 @@ export function RepliesPageClient({
   const [isProcessing, setIsProcessing] = useState(false);
   const [replyDialogOpen, setReplyDialogOpen] = useState(false);
   const [selectedReply, setSelectedReply] = useState("");
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<
+    { style: string; reply: string }[]
+  >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
   const [timeUntilNextFetch, setTimeUntilNextFetch] = useState("");
   const [isWithinActiveHours, setIsWithinActiveHours] = useState(true);
@@ -98,6 +100,9 @@ export function RepliesPageClient({
   const [repliedPostIds, setRepliedPostIds] = useState<Set<string>>(new Set());
   const [unavailablePostIds, setUnavailablePostIds] = useState<Set<string>>(
     new Set(),
+  );
+  const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
+    null,
   );
 
   const currentPost = queue[currentIndex];
@@ -215,7 +220,6 @@ export function RepliesPageClient({
         body: JSON.stringify({
           postContent: currentPost.post_content,
           authorUsername: currentPost.twitter_author_username,
-          count: replySuggestionsCount,
           imageUrls: currentPost.post_media_urls || [],
         }),
       });
@@ -229,6 +233,36 @@ export function RepliesPageClient({
       console.error(error);
     } finally {
       setIsLoadingSuggestions(false);
+    }
+  };
+
+  const regenerateSuggestion = async (styleName: string) => {
+    if (!currentPost || regeneratingStyle) return;
+
+    setRegeneratingStyle(styleName);
+    try {
+      const response = await fetch("/api/queue/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postContent: currentPost.post_content,
+          authorUsername: currentPost.twitter_author_username,
+          imageUrls: currentPost.post_media_urls || [],
+          style: styleName,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to regenerate suggestion");
+
+      const data = await response.json();
+      setSuggestions((prev) =>
+        prev.map((s) => (s.style === styleName ? data.suggestion : s)),
+      );
+    } catch (error) {
+      toast.error("Failed to regenerate suggestion");
+      console.error(error);
+    } finally {
+      setRegeneratingStyle(null);
     }
   };
 
@@ -727,30 +761,47 @@ export function RepliesPageClient({
               </div>
             ) : suggestions.length > 0 ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    AI Suggested Replies
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => loadSuggestions(true)}
-                    className="h-6 text-xs"
-                  >
-                    Regenerate
-                  </Button>
-                </div>
-                {suggestions.map((suggestion, i) => (
-                  <Card
-                    key={i}
-                    className="cursor-pointer hover:bg-accent transition-colors py-0"
-                    onClick={() => setSelectedReply(suggestion)}
-                  >
-                    <CardContent className="p-4">
-                      <p className="text-xs">{suggestion}</p>
-                    </CardContent>
-                  </Card>
-                ))}
+                <p className="text-xs font-medium text-muted-foreground">
+                  AI Suggested Replies
+                </p>
+                {suggestions.map((suggestion, i) => {
+                  const colorClass =
+                    REPLY_STYLE_COLORS[suggestion.style] || "";
+                  const isRegenerating =
+                    regeneratingStyle === suggestion.style;
+                  return (
+                    <Card
+                      key={i}
+                      className="cursor-pointer hover:bg-accent transition-colors py-0"
+                      onClick={() => setSelectedReply(suggestion.reply)}
+                    >
+                      <CardContent className="p-3 flex gap-3 items-start">
+                        <p className="text-sm flex-1">{suggestion.reply}</p>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Badge
+                            className={`text-xs border-0 ${colorClass}`}
+                          >
+                            {suggestion.style}
+                          </Badge>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              regenerateSuggestion(suggestion.style);
+                            }}
+                            disabled={isRegenerating}
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 ${isRegenerating ? "animate-spin" : ""}`}
+                            />
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             ) : (
               <Button

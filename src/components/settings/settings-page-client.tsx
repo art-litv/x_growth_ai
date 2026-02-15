@@ -39,7 +39,6 @@ interface UserSettings {
   daily_comments_goal: number | null;
   daily_posts_goal: number | null;
   default_tone_of_voice: string | null;
-  reply_suggestions_count: number | null;
   post_prompt: string | null;
   reply_prompt: string | null;
 }
@@ -59,9 +58,13 @@ interface User {
 interface SettingsPageClientProps {
   initialUser: User;
   initialKeywords: Keyword[];
+  hasActiveSubscription?: boolean;
 }
 
-export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
+export function SettingsPageClient({
+  initialUser,
+  hasActiveSubscription = false,
+}: SettingsPageClientProps) {
   const [user] = useState(initialUser);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -75,9 +78,6 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
   );
   const [postsGoal, setPostsGoal] = useState(
     String(user.user_settings?.daily_posts_goal || 1),
-  );
-  const [replySuggestionsCount, setReplySuggestionsCount] = useState(
-    String(user.user_settings?.reply_suggestions_count || 3),
   );
   const [postPrompt, setPostPrompt] = useState(
     user.user_settings?.post_prompt || "",
@@ -151,8 +151,7 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
     }
   };
 
-  const hasInvalidLimits =
-    !likesGoal || !commentsGoal || !postsGoal || !replySuggestionsCount;
+  const hasInvalidLimits = !likesGoal || !commentsGoal || !postsGoal;
 
   const hasInvalidGeneralNumbers = !schedulingTimeGap;
 
@@ -170,7 +169,6 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
           likesGoal: Number(likesGoal),
           commentsGoal: Number(commentsGoal),
           postsGoal: Number(postsGoal),
-          replySuggestionsCount: Number(replySuggestionsCount),
         }),
       });
 
@@ -185,7 +183,6 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
         setLikesGoal(String(data.limits.likesGoal));
         setCommentsGoal(String(data.limits.commentsGoal));
         setPostsGoal(String(data.limits.postsGoal));
-        setReplySuggestionsCount(String(data.limits.replySuggestionsCount));
       }
 
       toast.success("Limits saved");
@@ -553,17 +550,6 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
                     onChange={(e) => setPostsGoal(e.target.value)}
                   />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="replySuggestions">Reply Suggestions</Label>
-                  <Input
-                    id="replySuggestions"
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={replySuggestionsCount}
-                    onChange={(e) => setReplySuggestionsCount(e.target.value)}
-                  />
-                </div>
               </div>
             </CardContent>
           </Card>
@@ -678,6 +664,27 @@ export function SettingsPageClient({ initialUser }: SettingsPageClientProps) {
             <li>All your generated content</li>
             <li>All your settings and preferences</li>
           </ul>
+          {hasActiveSubscription && (
+            <div className="flex items-start gap-3 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 mt-2">
+              <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-medium text-amber-600 dark:text-amber-400">
+                  You have an active subscription
+                </p>
+                <p className="text-muted-foreground mt-1">
+                  Please{" "}
+                  <a
+                    href="/settings/billing"
+                    className="underline font-medium text-foreground"
+                  >
+                    cancel your subscription
+                  </a>{" "}
+                  before deleting your account to avoid being charged after
+                  deletion.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="space-y-2 pt-4">
             <Label htmlFor="confirm-username">
               Type <strong>@{user.twitter_username}</strong> to confirm:

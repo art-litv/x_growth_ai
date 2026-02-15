@@ -66,7 +66,6 @@ export function PreferencesStep({
           likesGoal: Number(likesGoal),
           commentsGoal: Number(commentsGoal),
           postsGoal: Number(postsGoal),
-          replySuggestionsCount: 3, // Default value for onboarding
         }),
       });
 
