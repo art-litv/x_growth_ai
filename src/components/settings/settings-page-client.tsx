@@ -13,7 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Save, Trash2, AlertTriangle, RefreshCw } from "lucide-react";
+import {
+  Loader2,
+  Save,
+  Trash2,
+  AlertTriangle,
+  RefreshCw,
+  BadgeCheck,
+} from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -49,6 +56,7 @@ interface User {
   twitter_username: string | null;
   twitter_avatar: string | null;
   twitter_name: string | null;
+  is_blue_verified: boolean | null;
   timezone: string | null;
   scheduling_start_time: string | null;
   scheduling_time_gap: number | null;
@@ -318,8 +326,11 @@ export function SettingsPageClient({
                     </div>
                   )}
                   <div>
-                    <p className="font-medium">
+                    <p className="font-medium flex items-center gap-1">
                       {user.twitter_name || "Unknown"}
+                      {user.is_blue_verified && (
+                        <BadgeCheck className="h-4 w-4 text-blue-500 shrink-0" />
+                      )}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       @{user.twitter_username}

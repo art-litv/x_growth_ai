@@ -17,6 +17,8 @@ import {
   FlaskConical,
   Shield,
   BadgePlus,
+  CreditCard,
+  BadgeCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -64,6 +66,7 @@ interface UserInfo {
   avatarUrl: string | null;
   isAdmin: boolean;
   subscriptionPlan: string;
+  isBlueVerified: boolean;
 }
 
 export function Sidebar() {
@@ -86,7 +89,7 @@ export function Sidebar() {
 
         const { data: userData } = await supabase
           .from("users")
-          .select("is_admin, subscription_plan")
+          .select("is_admin, subscription_plan, is_blue_verified")
           .eq("id", user.id)
           .single();
 
@@ -95,6 +98,7 @@ export function Sidebar() {
           avatarUrl,
           isAdmin: userData?.is_admin || false,
           subscriptionPlan: userData?.subscription_plan || "basic",
+          isBlueVerified: userData?.is_blue_verified || false,
         });
       }
     };
@@ -321,8 +325,11 @@ export function Sidebar() {
             </AvatarFallback>
           </Avatar>
           <div className="flex flex-col">
-            <span className="text-sm font-semibold truncate max-w-[120px]">
+            <span className="text-sm font-semibold truncate max-w-[120px] flex items-center gap-1">
               {userInfo?.fullName || "User"}
+              {userInfo?.isBlueVerified && (
+                <BadgeCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+              )}
             </span>
             <span className="text-xs text-muted-foreground">Open Beta</span>
           </div>
@@ -380,8 +387,11 @@ export function Sidebar() {
                 </AvatarFallback>
               </Avatar>
               <div className="flex flex-col">
-                <span className="text-sm font-semibold truncate max-w-[140px]">
+                <span className="text-sm font-semibold truncate max-w-[140px] flex items-center gap-1">
                   {userInfo?.fullName || "User"}
+                  {userInfo?.isBlueVerified && (
+                    <BadgeCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                  )}
                 </span>
                 <span className="text-xs text-muted-foreground">Open Beta</span>
               </div>
