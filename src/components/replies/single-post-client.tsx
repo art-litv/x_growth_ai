@@ -23,6 +23,7 @@ import {
   ArrowLeft,
   Clock,
   Users,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
@@ -70,6 +71,9 @@ export function SinglePostClient({
   const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
   const [likedPostCheckbox, setLikedPostCheckbox] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
+  const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
+    null,
+  );
 
   const isNew =
     post.twitter_created_at &&
@@ -138,6 +142,36 @@ export function SinglePostClient({
       console.error(error);
     } finally {
       setIsLoadingSuggestions(false);
+    }
+  };
+
+  const regenerateSuggestion = async (styleName: string) => {
+    if (regeneratingStyle) return;
+
+    setRegeneratingStyle(styleName);
+    try {
+      const response = await fetch("/api/queue/suggestions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postContent: post.post_content,
+          authorUsername: post.twitter_author_username,
+          imageUrls: post.post_media_urls || [],
+          style: styleName,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Failed to regenerate suggestion");
+
+      const data = await response.json();
+      setSuggestions((prev) =>
+        prev.map((s) => (s.style === styleName ? data.suggestion : s)),
+      );
+    } catch (error) {
+      toast.error("Failed to regenerate suggestion");
+      console.error(error);
+    } finally {
+      setRegeneratingStyle(null);
     }
   };
 
@@ -390,22 +424,14 @@ export function SinglePostClient({
               </div>
             ) : suggestions.length > 0 ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    AI Suggested Replies
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => loadSuggestions(true)}
-                    className="h-6 text-xs"
-                  >
-                    Regenerate
-                  </Button>
-                </div>
+                <p className="text-xs font-medium text-muted-foreground">
+                  AI Suggested Replies
+                </p>
                 {suggestions.map((suggestion, i) => {
                   const colorClass =
                     REPLY_STYLE_COLORS[suggestion.style] || "";
+                  const isRegenerating =
+                    regeneratingStyle === suggestion.style;
                   return (
                     <Card
                       key={i}
@@ -414,11 +440,27 @@ export function SinglePostClient({
                     >
                       <CardContent className="p-3 flex gap-3 items-start">
                         <p className="text-sm flex-1">{suggestion.reply}</p>
-                        <Badge
-                          className={`text-[10px] shrink-0 border-0 ${colorClass}`}
-                        >
-                          {suggestion.style}
-                        </Badge>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Badge
+                            className={`text-xs border-0 ${colorClass}`}
+                          >
+                            {suggestion.style}
+                          </Badge>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              regenerateSuggestion(suggestion.style);
+                            }}
+                            disabled={isRegenerating}
+                          >
+                            <RefreshCw
+                              className={`h-3 w-3 ${isRegenerating ? "animate-spin" : ""}`}
+                            />
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
                   );

@@ -335,6 +335,73 @@ export async function generateReplySuggestions(
   }
 }
 
+export async function generateSingleReplySuggestion(
+  customPrompt: string,
+  postContent: string,
+  authorUsername: string,
+  styleName: string,
+  imageUrls?: string[],
+): Promise<string> {
+  const { REPLY_STYLES } = await import("@/lib/constants/reply-styles");
+  const style = REPLY_STYLES.find((s) => s.name === styleName);
+  if (!style) return "";
+
+  const systemPrompt = `${customPrompt}\n\nBest practices for X replies:
+- Be relevant to the original post
+- Add value or a new perspective
+- Be concise and engaging
+- Encourage further conversation
+- Be authentic and genuine
+- Sound human and natural - write like a real person, not a bot
+- Use regular hyphens (-) instead of em dashes
+- Don't overuse ellipsis (...)
+- Use emojis sparingly - at most one per reply, and only when it feels natural
+- Avoid generic filler phrases like "Great point!", "Love this!", "So true!"
+- Don't start every reply with "This" or "I"
+- Keep punctuation simple - no excessive exclamation marks
+- Don't end the last sentence with a period`;
+
+  const imageContext = imageUrls?.length
+    ? " Consider the attached image(s) in your response."
+    : "";
+
+  const userPrompt = `Original post by @${authorUsername}:\n"${postContent}"\n\nGenerate a single reply in the "${style.name}" style: ${style.prompt}${imageContext}\n\nReturn ONLY valid JSON in this exact format: { "reply": "..." }`;
+
+  const replySchema = z.object({
+    reply: z.string().describe("The reply text"),
+  });
+
+  try {
+    console.log(
+      `[ai] running ${primaryModel.modelId} for single reply (${styleName})`,
+    );
+    const { object } = await generateObject({
+      model: primaryModel,
+      schema: replySchema,
+      system: systemPrompt,
+      prompt: userPrompt,
+    });
+    return object.reply || "";
+  } catch (error: unknown) {
+    console.warn(
+      `[ai] Primary failed for single reply, falling back:`,
+      (error as Error).message,
+    );
+    try {
+      const { object } = await generateObject({
+        model: fallbackModel,
+        schema: replySchema,
+        system: systemPrompt,
+        prompt: userPrompt,
+      });
+      return object.reply || "";
+    } catch (fbError) {
+      console.error("[ai] Failed to generate single reply suggestion:", fbError);
+      return "";
+    }
+  }
+}
+
 export async function generateReplyToReplySuggestions(
   replyContent: string,
   originalPostContent: string | undefined,
