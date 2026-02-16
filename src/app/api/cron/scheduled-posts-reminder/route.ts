@@ -21,6 +21,25 @@ export async function GET() {
   );
 
   try {
+    // Dedup guard: skip if this cron already completed successfully in the last 50 minutes
+    const fiftyMinAgo = new Date(Date.now() - 50 * 60 * 1000).toISOString();
+    const { data: recentRuns } = await supabase
+      .from("cron_job_runs")
+      .select("id")
+      .eq("job_type", "scheduled-posts-reminder")
+      .eq("status", "completed")
+      .gte("started_at", fiftyMinAgo)
+      .limit(1);
+
+    if (recentRuns && recentRuns.length > 0) {
+      console.log("Skipping scheduled-posts-reminder: already ran recently");
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        reason: "Already ran in the last 50 minutes",
+      });
+    }
+
     // Get all users with email
     const { data: users, error: usersError } = await supabase
       .from("users")
@@ -43,12 +62,11 @@ export async function GET() {
         now.toLocaleString("en-US", { timeZone: timezone }),
       );
       const userHour = userTime.getHours();
-      const userMinute = userTime.getMinutes();
 
-      // Check if it's 10:00-10:04 or 17:00-17:04 in user's timezone
-      // Cron runs every 5 min, so only trigger in the first 5-min window
-      const isMorningReminder = userHour === 10 && userMinute < 5;
-      const isEveningReminder = userHour === 17 && userMinute < 5;
+      // Check if it's 10:xx or 17:xx in user's timezone
+      // Cron runs hourly, so just check the hour
+      const isMorningReminder = userHour === 10;
+      const isEveningReminder = userHour === 17;
 
       if (!isMorningReminder && !isEveningReminder) continue;
 

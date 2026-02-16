@@ -22,7 +22,7 @@
     },
     {
       "path": "/api/cron/scheduled-posts-reminder",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 * * * *"
     }
   ]
 }
