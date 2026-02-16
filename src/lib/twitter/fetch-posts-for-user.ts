@@ -1,0 +1,574 @@
+import { SupabaseClient } from "@supabase/supabase-js";
+import LanguageDetect from "languagedetect";
+
+const langDetector = new LanguageDetect();
+
+export const DEFAULT_ALLOWED_LANGUAGES = ["english"];
+export const DEFAULT_BAN_WORDS = [
+  "hiring",
+  "crypto",
+  "job post",
+  "giveaway",
+  "airdrop",
+  "web3",
+];
+
+export const TWITTER_API_BASE = "https://api.twitterapi.io";
+
+export type ContentSourceType =
+  | "communities"
+  | "authors"
+  | "topics"
+  | "keywords";
+
+export interface SourcePriority {
+  source_type: ContentSourceType;
+  priority: number;
+  is_enabled: boolean;
+  selected_topic_ids: string[] | null;
+  selected_author_group_ids: string[] | null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function extractMediaUrls(tweet: any): string[] | null {
+  const mediaUrls: string[] = [];
+  const mediaSources = [
+    tweet.media,
+    tweet.extendedEntities?.media,
+    tweet.entities?.media,
+    tweet.extended_entities?.media,
+  ];
+
+  for (const mediaArray of mediaSources) {
+    if (Array.isArray(mediaArray)) {
+      for (const m of mediaArray) {
+        const url = m.media_url_https || m.media_url || m.url;
+        if (url && !mediaUrls.includes(url)) {
+          mediaUrls.push(url);
+        }
+      }
+    }
+  }
+
+  return mediaUrls.length > 0 ? mediaUrls : null;
+}
+
+export function detectLanguage(text: string): string | null {
+  try {
+    const results = langDetector.detect(text, 1);
+    if (results && results.length > 0) {
+      return results[0][0].toLowerCase();
+    }
+  } catch {
+    // Ignore detection errors
+  }
+  return null;
+}
+
+export function containsBanWord(text: string, banWords: string[]): boolean {
+  const lowerText = text.toLowerCase();
+  return banWords.some((word) => lowerText.includes(word.toLowerCase()));
+}
+
+export interface FetchPostsForUserOptions {
+  skipNotification?: boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onPostsInserted?: (insertedPosts: any[]) => Promise<void>;
+}
+
+export interface FetchPostsUser {
+  id: string;
+  email: string | null;
+  twitter_username: string | null;
+  notification_frequency: string | null;
+  last_notification_sent_at: string | null;
+  pending_notification_count: number | null;
+  allowed_languages: string[] | null;
+  ban_words: string[] | null;
+}
+
+export async function fetchPostsForUser(
+  supabase: SupabaseClient,
+  user: FetchPostsUser,
+  apiKey: string,
+  options?: FetchPostsForUserOptions,
+) {
+  const allowedLanguages = user.allowed_languages || DEFAULT_ALLOWED_LANGUAGES;
+  const banWords = user.ban_words || DEFAULT_BAN_WORDS;
+
+  // Get user's content source priorities
+  const { data: priorities } = await supabase
+    .from("content_source_priorities")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("is_enabled", true)
+    .order("priority", { ascending: true });
+
+  const sourcePriorities: SourcePriority[] = (priorities ||
+    []) as SourcePriority[];
+
+  if (sourcePriorities.length === 0) {
+    console.log(`No enabled content sources for user ${user.id} - skipping`);
+    return 0;
+  }
+
+  // Get already seen post IDs to avoid duplicates (last 7 days)
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  const { data: seenPosts } = await supabase
+    .from("post_queue")
+    .select("twitter_post_id")
+    .eq("user_id", user.id)
+    .gte("created_at", sevenDaysAgo.toISOString());
+
+  const seenIds = new Set(seenPosts?.map((p) => p.twitter_post_id) || []);
+
+  // Posts expire after 24 hours
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 1);
+
+  const postsToAdd: Array<{
+    user_id: string;
+    twitter_post_id: string;
+    twitter_author_id: string;
+    twitter_author_username: string;
+    twitter_author_display_name: string;
+    twitter_author_avatar_url: string;
+    twitter_author_follower_count?: number;
+    post_content: string;
+    post_media_urls: string[] | null;
+    source_type: string;
+    source_keyword: string;
+    expires_at: string;
+    fetched_at: string;
+    twitter_created_at: string;
+  }> = [];
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+
+  const findMatchingKeywords = (
+    tweetText: string,
+    searchKeywords: string[],
+  ): string => {
+    const lowerText = tweetText.toLowerCase();
+    const matched = searchKeywords.filter((kw) =>
+      lowerText.includes(kw.toLowerCase().replace("#", "")),
+    );
+    return matched.length > 0 ? matched.join(", ") : searchKeywords[0];
+  };
+
+  const MIN_FOLLOWERS_COMMUNITY = 1000;
+
+  const processTweets = (
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    tweets: any[],
+    sourceType: string,
+    sourceKeyword: string,
+    searchKeywords?: string[],
+    skipTimeCheck = false,
+    minFollowers = 0,
+  ): number => {
+    let addedCount = 0;
+    for (const tweet of tweets) {
+      const followerCount =
+        tweet.author?.followers || tweet.user?.followers_count || 0;
+      const tweetContent = tweet.text || tweet.full_text || "";
+      const authorName =
+        tweet.author?.userName || tweet.user?.screen_name || "unknown";
+
+      const shouldLog = minFollowers > 0 && followerCount >= minFollowers;
+
+      if (seenIds.has(tweet.id)) {
+        if (shouldLog)
+          console.log(
+            `    SKIP ${authorName} (${followerCount}): already seen`,
+          );
+        continue;
+      }
+
+      const tweetDate = new Date(tweet.createdAt || tweet.created_at || 0);
+      if (!skipTimeCheck && tweetDate < oneHourAgo) {
+        if (shouldLog)
+          console.log(
+            `    SKIP ${authorName} (${followerCount}): too old (${tweet.createdAt})`,
+          );
+        continue;
+      }
+
+      if (minFollowers > 0 && followerCount < minFollowers) continue;
+
+      if (containsBanWord(tweetContent, banWords)) {
+        if (shouldLog)
+          console.log(`    SKIP ${authorName} (${followerCount}): banned word`);
+        continue;
+      }
+
+      const detectedLang = detectLanguage(tweetContent);
+      if (detectedLang && !allowedLanguages.includes(detectedLang)) {
+        if (shouldLog)
+          console.log(
+            `    SKIP ${authorName} (${followerCount}): language ${detectedLang}`,
+          );
+        continue;
+      }
+
+      const matchedKeyword = searchKeywords
+        ? findMatchingKeywords(tweetContent, searchKeywords)
+        : sourceKeyword;
+
+      seenIds.add(tweet.id);
+      postsToAdd.push({
+        user_id: user.id,
+        twitter_post_id: tweet.id,
+        twitter_author_id: tweet.author?.id || tweet.user?.id || tweet.id,
+        twitter_author_username:
+          tweet.author?.userName || tweet.user?.screen_name || sourceKeyword,
+        twitter_author_display_name:
+          tweet.author?.name || tweet.user?.name || sourceKeyword,
+        twitter_author_avatar_url:
+          tweet.author?.profilePicture || tweet.user?.profile_image_url || "",
+        twitter_author_follower_count:
+          tweet.author?.followers || tweet.user?.followers_count || 0,
+        post_content: tweetContent,
+        post_media_urls: extractMediaUrls(tweet),
+        source_type: sourceType,
+        source_keyword: matchedKeyword,
+        expires_at: expiresAt.toISOString(),
+        fetched_at: nowIso,
+        twitter_created_at: tweetDate.toISOString(),
+      });
+      addedCount++;
+    }
+    return addedCount;
+  };
+
+  let apiCallsUsed = 0;
+
+  console.log(`\n========== FETCHING POSTS FOR USER ${user.id} ==========`);
+  console.log(
+    `Sources configured: ${sourcePriorities.map((s) => `${s.source_type}(priority:${s.priority})`).join(", ")}`,
+  );
+
+  const { data: userAuthorsRaw } = await supabase
+    .from("user_content_authors")
+    .select("twitter_user_id, username, group_id")
+    .eq("user_id", user.id);
+
+  const userAuthors = userAuthorsRaw as Array<{
+    twitter_user_id: string;
+    username: string;
+    group_id: string | null;
+  }> | null;
+
+  const { data: globalKeywords } = await supabase
+    .from("keywords")
+    .select("keyword")
+    .eq("user_id", user.id);
+
+  const { data: userCommunities } = await supabase
+    .from("user_communities")
+    .select(
+      "community_id, twitter_communities!inner(twitter_community_id, name)",
+    )
+    .eq("user_id", user.id);
+
+  for (const source of sourcePriorities) {
+    if (postsToAdd.length > 0) {
+      console.log(
+        `✓ Found ${postsToAdd.length} posts - stopping source iteration`,
+      );
+      break;
+    }
+
+    console.log(
+      `\n--- Processing source: ${source.source_type.toUpperCase()} (priority: ${source.priority}) ---`,
+    );
+
+    switch (source.source_type) {
+      case "authors": {
+        let authorsToFetch = userAuthors;
+
+        if (
+          source.selected_author_group_ids &&
+          source.selected_author_group_ids.length > 0
+        ) {
+          console.log(
+            `  Filtering authors by groups: ${source.selected_author_group_ids.join(", ")}`,
+          );
+          authorsToFetch =
+            userAuthors?.filter(
+              (author) =>
+                author.group_id &&
+                source.selected_author_group_ids?.includes(author.group_id),
+            ) || [];
+          console.log(`  Authors after group filter: ${authorsToFetch.length}`);
+        }
+
+        if (authorsToFetch && authorsToFetch.length > 0) {
+          const endpoint = `${TWITTER_API_BASE}/twitter/user/last_tweets`;
+          console.log(`  API Endpoint: ${endpoint}`);
+          console.log(`  Authors to fetch: ${authorsToFetch.length}`);
+
+          for (const author of authorsToFetch) {
+            console.log(`  Fetching from @${author.username}...`);
+
+            try {
+              const timelineUrl = new URL(endpoint);
+              timelineUrl.searchParams.append("userName", author.username);
+
+              const response = await fetch(timelineUrl.toString(), {
+                headers: { "X-API-Key": apiKey },
+              });
+              apiCallsUsed++;
+
+              if (response.ok) {
+                const data = await response.json();
+                const tweetsRaw =
+                  data.tweets || data.data || data.results || [];
+                const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+                console.log(`    Raw tweets returned: ${tweets.length}`);
+                const addedCount = processTweets(
+                  tweets,
+                  "author",
+                  author.username,
+                  undefined,
+                  true,
+                );
+                console.log(`    Posts added after filtering: ${addedCount}`);
+              } else {
+                console.log(
+                  `    API error: ${response.status} ${response.statusText}`,
+                );
+              }
+            } catch (e) {
+              console.error(
+                `Error fetching posts from @${author.username}:`,
+                e,
+              );
+            }
+          }
+        } else {
+          console.log(
+            `  No authors configured for this user (or no authors match selected groups)`,
+          );
+        }
+        break;
+      }
+
+      case "topics": {
+        let topicKeywords: string[] = [];
+
+        if (source.selected_topic_ids && source.selected_topic_ids.length > 0) {
+          console.log(
+            `  Selected topic IDs: ${source.selected_topic_ids.join(", ")}`,
+          );
+          const { data: categoryKeywords } = await supabase
+            .from("category_keywords")
+            .select("keyword:keywords(keyword)")
+            .in("category_id", source.selected_topic_ids);
+
+          topicKeywords =
+            categoryKeywords
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              ?.map((ck: any) => ck.keyword?.keyword)
+              .filter(Boolean) || [];
+        } else {
+          console.log(
+            `  Using all category keywords (no specific topics selected)`,
+          );
+          const { data: categoryKeywords } = await supabase
+            .from("category_keywords")
+            .select("keyword:keywords(keyword), categories!inner(user_id)")
+            .eq("categories.user_id", user.id);
+
+          topicKeywords =
+            categoryKeywords
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              ?.map((ck: any) => ck.keyword?.keyword)
+              .filter(Boolean) || [];
+        }
+
+        console.log(`  Topic keywords found: ${topicKeywords.length}`);
+
+        if (topicKeywords.length > 0) {
+          const selectedKeywords = topicKeywords.slice(0, 5);
+          const combinedQuery = selectedKeywords.join(" OR ");
+          const endpoint = `${TWITTER_API_BASE}/twitter/tweet/advanced_search`;
+
+          console.log(`  API Endpoint: ${endpoint}`);
+          console.log(`  Query: ${combinedQuery}`);
+
+          try {
+            const searchUrl = new URL(endpoint);
+            searchUrl.searchParams.append("query", combinedQuery);
+            searchUrl.searchParams.append("queryType", "Top");
+
+            const response = await fetch(searchUrl.toString(), {
+              headers: { "X-API-Key": apiKey },
+            });
+            apiCallsUsed++;
+
+            if (response.ok) {
+              const data = await response.json();
+              const tweetsRaw = data.tweets || data.data || data.results || [];
+              const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+              console.log(`  Raw tweets returned: ${tweets.length}`);
+              const addedCount = processTweets(
+                tweets,
+                "topic",
+                selectedKeywords[0],
+                selectedKeywords,
+              );
+              console.log(`  Posts added after filtering: ${addedCount}`);
+            } else {
+              console.log(
+                `  API error: ${response.status} ${response.statusText}`,
+              );
+            }
+          } catch (e) {
+            console.error(`Error fetching topic posts:`, e);
+          }
+        } else {
+          console.log(`  No topic keywords found - skipping`);
+        }
+        break;
+      }
+
+      case "keywords": {
+        const keywords =
+          globalKeywords?.map((k) => k.keyword).filter(Boolean) || [];
+
+        console.log(`  Global keywords found: ${keywords.length}`);
+
+        if (keywords.length > 0) {
+          const selectedKeywords = keywords.slice(0, 5);
+          const combinedQuery = selectedKeywords.join(" OR ");
+          const endpoint = `${TWITTER_API_BASE}/twitter/tweet/advanced_search`;
+
+          console.log(`  API Endpoint: ${endpoint}`);
+          console.log(`  Query: ${combinedQuery}`);
+
+          try {
+            const searchUrl = new URL(endpoint);
+            searchUrl.searchParams.append("query", combinedQuery);
+            searchUrl.searchParams.append("queryType", "Top");
+
+            const response = await fetch(searchUrl.toString(), {
+              headers: { "X-API-Key": apiKey },
+            });
+            apiCallsUsed++;
+
+            if (response.ok) {
+              const data = await response.json();
+              const tweetsRaw = data.tweets || data.data || data.results || [];
+              const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+              console.log(`  Raw tweets returned: ${tweets.length}`);
+              const addedCount = processTweets(
+                tweets,
+                "keyword",
+                selectedKeywords[0],
+                selectedKeywords,
+              );
+              console.log(`  Posts added after filtering: ${addedCount}`);
+            } else {
+              console.log(
+                `  API error: ${response.status} ${response.statusText}`,
+              );
+            }
+          } catch (e) {
+            console.error(`Error fetching keyword posts:`, e);
+          }
+        } else {
+          console.log(`  No keywords configured - skipping`);
+        }
+        break;
+      }
+
+      case "communities": {
+        if (userCommunities && userCommunities.length > 0) {
+          console.log(`  User communities: ${userCommunities.length}`);
+
+          for (const uc of userCommunities) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const communityData = (uc as any).twitter_communities as {
+              twitter_community_id: string;
+              name: string;
+            };
+            const twitterCommunityId = communityData.twitter_community_id;
+            const communityName = communityData.name;
+
+            console.log(`  Community: ${communityName}`);
+
+            try {
+              const communityUrl = new URL(
+                `${TWITTER_API_BASE}/twitter/community/tweets`,
+              );
+              communityUrl.searchParams.append(
+                "community_id",
+                twitterCommunityId,
+              );
+
+              const response = await fetch(communityUrl.toString(), {
+                headers: { "X-API-Key": apiKey },
+              });
+              apiCallsUsed++;
+
+              const data = await response.json();
+
+              if (response.ok) {
+                const tweetsRaw =
+                  data.tweets || data.data || data.results || [];
+                const tweets = Array.isArray(tweetsRaw) ? tweetsRaw : [];
+                console.log(`    Raw tweets: ${tweets.length}`);
+                const addedCount = processTweets(
+                  tweets,
+                  "community",
+                  communityName,
+                  undefined,
+                  false,
+                  MIN_FOLLOWERS_COMMUNITY,
+                );
+                console.log(`    Added (1k+ followers): ${addedCount}`);
+              } else {
+                console.log(`    API error: ${response.status}`);
+              }
+            } catch (e) {
+              console.error(`Error fetching ${communityName}:`, e);
+            }
+          }
+        } else {
+          console.log(`  No communities configured for this user`);
+        }
+        break;
+      }
+    }
+  }
+
+  console.log(`\n========== FETCH COMPLETE ==========`);
+  console.log(`Total API calls used: ${apiCallsUsed}`);
+  console.log(`Total posts to add: ${postsToAdd.length}`);
+
+  if (postsToAdd.length > 0) {
+    const { data: insertedPosts, error } = await supabase
+      .from("post_queue")
+      .insert(postsToAdd)
+      .select(
+        "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at",
+      );
+
+    if (error) {
+      console.error(`Error inserting posts for user ${user.id}:`, error);
+      return 0;
+    }
+
+    // Handle notifications via callback if provided
+    if (!options?.skipNotification && options?.onPostsInserted && insertedPosts && insertedPosts.length > 0) {
+      await options.onPostsInserted(insertedPosts);
+    }
+  }
+
+  return postsToAdd.length;
+}

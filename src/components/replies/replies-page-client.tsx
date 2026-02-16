@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -57,6 +58,9 @@ interface RepliesPageClientProps {
   activeHoursStart: number;
   activeHoursEnd: number;
   twitterCharacterLimit?: number;
+  forceRefreshAllowed: boolean;
+  forceRefreshRemaining: number;
+  forceRefreshLimit: number;
 }
 
 export function RepliesPageClient({
@@ -65,14 +69,26 @@ export function RepliesPageClient({
   activeHoursStart,
   activeHoursEnd,
   twitterCharacterLimit = 280,
+  forceRefreshAllowed,
+  forceRefreshRemaining: initialForceRefreshRemaining,
+  forceRefreshLimit,
 }: RepliesPageClientProps) {
   const { decrementQueueCount, setQueueCount } = useReplyGuy();
   const [queue, setQueue] = useState(initialQueue);
 
-  // Sync queue count with actual queue length on mount
+  // Stable key to detect when server data actually changes
+  const initialQueueKey = useMemo(
+    () => initialQueue.map((p) => p.id).join(","),
+    [initialQueue],
+  );
+
+  // Sync queue and index when initialQueue changes (e.g. after router.refresh())
   useEffect(() => {
+    setQueue(initialQueue);
+    setCurrentIndex(0);
     setQueueCount(initialQueue.length);
-  }, [initialQueue.length, setQueueCount]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQueueKey, setQueueCount]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [replyDialogOpen, setReplyDialogOpen] = useState(false);
@@ -104,6 +120,11 @@ export function RepliesPageClient({
   const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
     null,
   );
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshesRemaining, setRefreshesRemaining] = useState(
+    initialForceRefreshRemaining,
+  );
+  const router = useRouter();
 
   const currentPost = queue[currentIndex];
   const isCurrentPostLiked = currentPost
@@ -436,6 +457,48 @@ export function RepliesPageClient({
     }
   };
 
+  const handleForceRefresh = useCallback(async () => {
+    if (isRefreshing || refreshesRemaining <= 0) return;
+
+    setIsRefreshing(true);
+    try {
+      const response = await fetch("/api/queue/force-refresh", {
+        method: "POST",
+      });
+
+      if (response.status === 403) {
+        toast.error("Upgrade your plan for manual refresh");
+        return;
+      }
+
+      if (response.status === 429) {
+        const data = await response.json();
+        toast.error(
+          `Daily limit reached. Resets at ${data.resetsAt ? new Date(data.resetsAt).toLocaleTimeString() : "midnight"}`,
+        );
+        setRefreshesRemaining(0);
+        return;
+      }
+
+      if (!response.ok) throw new Error("Failed to refresh");
+
+      const data = await response.json();
+      setRefreshesRemaining(data.remaining);
+
+      if (data.postsAdded > 0) {
+        toast.success(`Found ${data.postsAdded} new posts!`);
+        router.refresh();
+      } else {
+        toast.info("No new posts found right now");
+      }
+    } catch (error) {
+      toast.error("Failed to refresh posts");
+      console.error(error);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, refreshesRemaining, router]);
+
   if (queue.length === 0) {
     return (
       <div>
@@ -446,6 +509,27 @@ export function RepliesPageClient({
               Posts from your followed accounts and keywords are automatically
               added every hour during your active hours.
             </p>
+
+            {forceRefreshAllowed && (
+              <div className="space-y-2">
+                <Button
+                  onClick={handleForceRefresh}
+                  disabled={isRefreshing || refreshesRemaining <= 0}
+                  className="gap-2"
+                >
+                  {isRefreshing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4" />
+                  )}
+                  {isRefreshing ? "Fetching..." : "Fetch New Posts"}
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  {refreshesRemaining} of {forceRefreshLimit} refreshes
+                  remaining today
+                </p>
+              </div>
+            )}
 
             {isWithinActiveHours ? (
               <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -490,20 +574,39 @@ export function RepliesPageClient({
           <p className="text-sm text-muted-foreground">
             {queue.length} posts in queue • {currentIndex + 1} of {queue.length}
           </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
-            onClick={() => setSkipAllDialogOpen(true)}
-            disabled={isSkippingAll}
-          >
-            {isSkippingAll ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Trash2 className="h-4 w-4" />
+          <div className="flex items-center gap-2">
+            {forceRefreshAllowed && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-2"
+                onClick={handleForceRefresh}
+                disabled={isRefreshing || refreshesRemaining <= 0}
+                title={`${refreshesRemaining} of ${forceRefreshLimit} refreshes remaining today`}
+              >
+                {isRefreshing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Refresh
+              </Button>
             )}
-            Skip All
-          </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
+              onClick={() => setSkipAllDialogOpen(true)}
+              disabled={isSkippingAll}
+            >
+              {isSkippingAll ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+              Skip All
+            </Button>
+          </div>
         </div>
         <Card className="relative">
           {isCurrentPostUnavailable ? (
