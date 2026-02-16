@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { TwitterSetupStep } from "@/components/onboarding/twitter-setup-step";
 import { KeywordsStep } from "@/components/onboarding/keywords-step";
 import { PreferencesStep } from "@/components/onboarding/preferences-step";
 import { CommunitiesStep } from "@/components/onboarding/communities-step";
+import { TwitterListsStep } from "@/components/onboarding/twitter-lists-step";
 import { TopicsStep, Topic } from "@/components/onboarding/topics-step";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,7 @@ import { ChevronLeft, Loader2 } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 import { type PlanName, PLAN_LIMITS } from "@/lib/plans/limits";
 
-const STEPS = [
+const ALL_STEPS = [
   {
     id: "twitter-setup",
     title: "Connect Twitter",
@@ -25,6 +26,11 @@ const STEPS = [
     id: "topics",
     title: "Topics",
     description: "Select your areas of interest",
+  },
+  {
+    id: "twitter-lists",
+    title: "Twitter Lists",
+    description: "Import curated lists of authors to follow",
   },
   {
     id: "communities",
@@ -52,6 +58,7 @@ export default function OnboardingPage() {
   const [selectedTopics, setSelectedTopics] = useState<Topic[]>([]);
   const [topicsSelected, setTopicsSelected] = useState(0);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [isLocalhost, setIsLocalhost] = useState(false);
   const [canProceed, setCanProceed] = useState(false);
   const [communitiesSelected, setCommunitiesSelected] = useState(0);
   const [userPlan] = useState<PlanName>("open_beta");
@@ -66,6 +73,10 @@ export default function OnboardingPage() {
       localStorage.removeItem(PROFILE_STORAGE_KEY);
     }
 
+    const hostname = window.location.hostname;
+    const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
+    setIsLocalhost(isLocal);
+
     const savedStep = localStorage.getItem(STORAGE_KEY);
     if (savedStep) {
       setCurrentStep(parseInt(savedStep, 10));
@@ -73,6 +84,15 @@ export default function OnboardingPage() {
 
     setIsHydrated(true);
   }, []);
+
+  // Skip twitter-setup step on localhost
+  const STEPS = useMemo(
+    () =>
+      isLocalhost
+        ? ALL_STEPS.filter((s) => s.id !== "twitter-setup")
+        : ALL_STEPS,
+    [isLocalhost],
+  );
 
   // Persist step to localStorage (only after hydration)
   useEffect(() => {
@@ -176,7 +196,14 @@ export default function OnboardingPage() {
           <TopicsStep
             onNext={handleTopicsComplete}
             onSelectionChange={setTopicsSelected}
-            maxTopics={PLAN_LIMITS[userPlan].maxTopics}
+            maxTopics={3}
+          />
+        );
+      case "twitter-lists":
+        return (
+          <TwitterListsStep
+            onNext={handleNext}
+            selectedTopics={selectedTopics}
           />
         );
       case "communities":
@@ -270,6 +297,7 @@ export default function OnboardingPage() {
                 const win = window as unknown as {
                   twitterProfileData?: { description: string };
                   topicsSave?: () => Promise<void>;
+                  twitterListsSave?: () => Promise<void>;
                   communitiesSave?: () => Promise<void>;
                   keywordsSave?: () => Promise<void>;
                   preferencesSave?: () => Promise<void>;
@@ -284,6 +312,9 @@ export default function OnboardingPage() {
                   case "topics":
                     if (win.topicsSave) await win.topicsSave();
                     break;
+                  case "twitter-lists":
+                    if (win.twitterListsSave) await win.twitterListsSave();
+                    break;
                   case "communities":
                     if (win.communitiesSave) await win.communitiesSave();
                     break;
@@ -296,11 +327,11 @@ export default function OnboardingPage() {
                 }
               }}
               disabled={
-                currentStep === 0
+                STEPS[currentStep].id === "twitter-setup"
                   ? !canProceed
-                  : currentStep === 1
+                  : STEPS[currentStep].id === "topics"
                     ? topicsSelected === 0
-                    : currentStep === 2
+                    : STEPS[currentStep].id === "communities"
                       ? communitiesSelected === 0
                       : isLoading
               }
