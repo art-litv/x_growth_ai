@@ -9,6 +9,17 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -22,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Loader2 } from "lucide-react";
+import { Pencil, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { PLAN_LIMITS } from "@/lib/plans/limits";
@@ -217,6 +228,20 @@ export default function AdminUsersPage() {
       render: (value) =>
         value ? format(new Date(String(value)), "MMM d, yyyy HH:mm") : "-",
     },
+    {
+      key: "id",
+      header: "",
+      width: 50,
+      minWidth: 50,
+      render: (_, row) => (
+        <DeleteUserButton
+          user={row}
+          onDeleted={() => {
+            setUsers((prev) => prev.filter((u) => u.id !== row.id));
+          }}
+        />
+      ),
+    },
   ];
 
   return (
@@ -251,6 +276,75 @@ export default function AdminUsersPage() {
         />
       )}
     </div>
+  );
+}
+
+function DeleteUserButton({
+  user,
+  onDeleted,
+}: {
+  user: User;
+  onDeleted: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+
+  if (user.is_admin) return null;
+
+  async function handleDelete() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id }),
+      });
+      if (res.ok) {
+        onDeleted();
+        toast.success(`Deleted ${user.email}`);
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Failed to delete user");
+      }
+    } catch {
+      toast.error("Failed to delete user");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+          disabled={loading}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete user?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will permanently delete{" "}
+            <strong>{user.email}</strong>
+            {user.full_name ? ` (${user.full_name})` : ""} and remove their
+            auth account. This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={handleDelete}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
