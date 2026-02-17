@@ -18,12 +18,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  X,
   Layers,
   CalendarPlus,
   Trash2,
   CalendarX2,
-  History,
+  X,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -47,19 +46,18 @@ import { type VoiceStyle } from "@/lib/constants/voice-styles";
 import { ScheduleSinglePostDialog } from "./schedule-single-post-dialog";
 import { PostEditDialog } from "./post-edit-dialog";
 import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
-import { ContentMachineAutopostingSwitch } from "./content-machine-autoposting-switch";
+import { CalendarSidebar } from "./calendar-sidebar";
 import { type CategoryDistribution } from "./multi-range-slider";
 import {
   CalendarProvider,
-  CalendarDatePagination,
   CalendarHeader,
   CalendarBody,
   CalendarWeekBody,
   CalendarItem,
-  CalendarViewSelector,
   useCalendarMonth,
   useCalendarYear,
   useCalendarViewMode,
+  type HeatmapCell,
 } from "@/components/ui/calendar";
 import { addDays } from "date-fns";
 
@@ -134,6 +132,7 @@ interface CategoriesPageClientProps {
   schedulingStartTime: string;
   schedulingTimeGap: number;
   twitterCharacterLimit: number;
+  allowHeatmap?: boolean;
 }
 
 // List View Component
@@ -339,6 +338,8 @@ function CalendarViewContent({
   onDayClick,
   dragStart,
   dragEnd,
+  heatmapData,
+  heatmapEnabled,
 }: {
   scheduledPosts: ScheduledPost[];
   isDarkMode: boolean;
@@ -357,6 +358,8 @@ function CalendarViewContent({
   onDayClick: (date: Date) => void;
   dragStart: { x: number; y: number } | null;
   dragEnd: { x: number; y: number } | null;
+  heatmapData?: Map<string, HeatmapCell> | null;
+  heatmapEnabled?: boolean;
 }) {
   const [viewMode] = useCalendarViewMode();
 
@@ -463,6 +466,8 @@ function CalendarViewContent({
           handlePostDrop(date.getDate(), date, dataTransfer);
         }}
         renderItem={(post) => renderPostCard(post, true)}
+        heatmapData={heatmapEnabled && heatmapData ? heatmapData : undefined}
+        heatmapEnabled={heatmapEnabled}
       />
     );
   }
@@ -538,6 +543,7 @@ export function CategoriesPageClient({
   schedulingStartTime: initialStartTime,
   schedulingTimeGap: initialTimeGap,
   twitterCharacterLimit,
+  allowHeatmap = false,
 }: CategoriesPageClientProps) {
   const { resolvedTheme } = useTheme();
   const isDarkMode = resolvedTheme === "dark";
@@ -561,6 +567,11 @@ export function CategoriesPageClient({
   const [selectedPostIds, setSelectedPostIds] = useState<Set<string>>(
     new Set(),
   );
+  const [heatmapEnabled, setHeatmapEnabled] = useState(false);
+  const [heatmapData, setHeatmapData] = useState<Map<
+    string,
+    HeatmapCell
+  > | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const [timeConflictDialogOpen, setTimeConflictDialogOpen] = useState(false);
@@ -570,6 +581,32 @@ export function CategoriesPageClient({
     conflictingPost: ScheduledPost;
     newTime: string;
   } | null>(null);
+
+  // Fetch heatmap data when toggled on (cached — only fetched once)
+  const fetchHeatmapData = useCallback(async () => {
+    if (heatmapData) return; // already cached
+    try {
+      const res = await fetch("/api/posts/heatmap-data");
+      if (!res.ok) return;
+      const data = await res.json();
+      const map = new Map<string, HeatmapCell>();
+      for (const cell of data.cells || []) {
+        map.set(`${cell.day}-${cell.hour}`, {
+          avg: cell.avgImpressions,
+          count: cell.postCount,
+        });
+      }
+      setHeatmapData(map);
+    } catch (e) {
+      console.error("Failed to fetch heatmap data:", e);
+    }
+  }, [heatmapData]);
+
+  const handleToggleHeatmap = useCallback(() => {
+    const next = !heatmapEnabled;
+    setHeatmapEnabled(next);
+    if (next) fetchHeatmapData();
+  }, [heatmapEnabled, fetchHeatmapData]);
 
   // Scheduling preferences from backend
   const [schedulingStartTime, setSchedulingStartTime] =
@@ -1774,49 +1811,17 @@ export function CategoriesPageClient({
       {/* Calendar */}
       <div className="flex-1 min-h-0 flex flex-col">
         <CalendarProvider className="h-full flex-1" startDay={1}>
-          <div className="p-3 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <CalendarDatePagination />
-              <CalendarViewSelector />
-            </div>
-
-            <div className="flex items-center gap-4">
-              <ContentMachineAutopostingSwitch />
-              <div className="h-4 w-px bg-border" />
-              <div className="flex items-center gap-2">
-                {selectedPostIds.size > 0 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={handleClearSelection}
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => setDeleteConfirmOpen(true)}
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Delete {selectedPostIds.size} posts
-                    </Button>
-                  </div>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={() => setHistoryDrawerOpen(true)}
-                >
-                  <History className="h-4 w-4 mr-2" />
-                  History
-                </Button>
-                <Button onClick={() => setScheduleDialogOpen(true)}>
-                  <CalendarPlus className="h-4 w-4 mr-2" />
-                  Schedule Posts
-                </Button>
-              </div>
-            </div>
-          </div>
+          <div className="flex flex-1 min-h-0">
+            <CalendarSidebar
+              scheduledPosts={scheduledPosts}
+              onPostClick={handlePostClick}
+              onScheduleClick={() => setScheduleDialogOpen(true)}
+              onHistoryClick={() => setHistoryDrawerOpen(true)}
+              heatmapEnabled={heatmapEnabled}
+              onToggleHeatmap={handleToggleHeatmap}
+              allowHeatmap={allowHeatmap}
+            />
+            <div className="flex-1 min-h-0 flex flex-col">
           <CalendarViewContent
             scheduledPosts={scheduledPosts}
             isDarkMode={isDarkMode}
@@ -1838,7 +1843,11 @@ export function CategoriesPageClient({
             }}
             dragStart={dragStart}
             dragEnd={dragEnd}
+            heatmapData={heatmapData}
+            heatmapEnabled={heatmapEnabled}
           />
+            </div>
+          </div>
         </CalendarProvider>
       </div>
 
@@ -1975,6 +1984,31 @@ export function CategoriesPageClient({
           color: c.color,
         }))}
       />
+
+      {/* Floating selection popup */}
+      {selectedPostIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-background border rounded-lg shadow-lg px-4 py-3">
+          <span className="text-sm font-medium mr-2">
+            {selectedPostIds.size} post{selectedPostIds.size > 1 ? "s" : ""} selected
+          </span>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => setDeleteConfirmOpen(true)}
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleClearSelection}
+          >
+            <X className="h-4 w-4 mr-2" />
+            Cancel
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

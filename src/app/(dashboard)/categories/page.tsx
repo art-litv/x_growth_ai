@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { getCategories } from "@/lib/supabase/queries/categories";
 import { CategoriesPageClient } from "@/components/categories/categories-page-client";
+import { getUserPlan, getPlanLimits, ADMIN_LIMITS } from "@/lib/plans/limits";
 
 // Disable caching to always fetch fresh user preferences
 export const dynamic = "force-dynamic";
@@ -13,6 +14,9 @@ export default async function CategoriesPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  const { plan, isAdmin } = await getUserPlan(supabase, user.id);
+  const limits = isAdmin ? ADMIN_LIMITS : getPlanLimits(plan);
 
   const categories = await getCategories(supabase, user.id);
 
@@ -156,6 +160,7 @@ export default async function CategoriesPage() {
       schedulingStartTime={userData?.scheduling_start_time || "10:00"}
       schedulingTimeGap={userData?.scheduling_time_gap || 60}
       twitterCharacterLimit={userData?.twitter_character_limit || 280}
+      allowHeatmap={limits.allowHeatmap}
     />
   );
 }

@@ -89,6 +89,7 @@ const PLAN_FEATURES: Record<PlanName, FeatureItem[]> = {
     "AI-generated images",
     "Up to 3 AI re-gens per post",
     "Autoposting",
+    "Engagement heat map",
     { section: "Other" },
     "AI Insights",
   ],

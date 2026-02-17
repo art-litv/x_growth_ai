@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Switch } from "@/components/ui/switch";
-import { Info } from "lucide-react";
+import { Info, Zap } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -68,6 +68,7 @@ export function ContentMachineAutopostingSwitch() {
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 opacity-50">
+        <Zap className="h-3.5 w-3.5 text-muted-foreground" />
         <span className="text-sm text-muted-foreground">Autoposting</span>
         <Switch disabled />
       </div>
@@ -79,6 +80,7 @@ export function ContentMachineAutopostingSwitch() {
       <Tooltip>
         <TooltipTrigger asChild>
           <div className="flex items-center gap-1.5 cursor-help">
+            <Zap className="h-3.5 w-3.5 text-muted-foreground" />
             <span className="text-sm text-muted-foreground">Autoposting</span>
             <Info className="h-3.5 w-3.5 text-muted-foreground" />
           </div>
