@@ -76,6 +76,7 @@ interface UserInfo {
 }
 
 const PLAN_LABELS: Record<string, string> = {
+  open_beta: "Open Beta",
   basic: "Basic Plan",
   pro: "Pro Plan",
   max: "Max Plan",
@@ -138,7 +139,7 @@ export function Sidebar() {
           fullName,
           avatarUrl,
           isAdmin: userData?.is_admin || false,
-          subscriptionPlan: userData?.subscription_plan || "basic",
+          subscriptionPlan: userData?.subscription_plan || "open_beta",
           isBlueVerified: userData?.is_blue_verified || false,
         });
       }
@@ -401,8 +402,8 @@ export function Sidebar() {
               )}
             </span>
             <span className="text-xs text-muted-foreground">
-              {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                "Basic Plan"}
+              {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
+                "Open Beta"}
             </span>
           </div>
           <StreakStatus />
@@ -469,8 +470,8 @@ export function Sidebar() {
               <TooltipContent side="right">
                 <p className="font-semibold">{userInfo?.fullName || "User"}</p>
                 <p className="text-xs opacity-75">
-                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                    "Basic Plan"}
+                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
+                    "Open Beta"}
                 </p>
               </TooltipContent>
             </Tooltip>
