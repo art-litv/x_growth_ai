@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Loader2, Check, List, Users } from "lucide-react";
+import { Loader2, Check, List, Users, Eye } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -315,18 +315,23 @@ export function TwitterListsStep({
       )}
 
       {/* Lists in 3-column grid — one column per topic */}
-      <div className="grid grid-cols-3 gap-4 max-h-[400px] overflow-y-auto py-1">
+      <div className="grid grid-cols-3 gap-5 max-h-[400px] overflow-y-auto py-1">
         {selectedTopics.map((topic) => (
             <div key={topic.id} className="space-y-3">
-              <h4 className="text-sm font-semibold text-foreground">
-                {topic.name}
-              </h4>
+              <div className="flex items-center gap-2">
+                <div className="h-6 w-6 rounded-md bg-muted flex items-center justify-center text-muted-foreground [&>svg]:h-3.5 [&>svg]:w-3.5">
+                  {topic.icon}
+                </div>
+                <h4 className="text-sm font-semibold text-foreground">
+                  {topic.name}
+                </h4>
+              </div>
               {!listsByTopic[topic.id]?.length ? (
                 <p className="text-xs text-muted-foreground">
                   No lists available yet
                 </p>
               ) : (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5">
                 {listsByTopic[topic.id].map((list) => {
                   const isSelected = selectedIds.has(list.twitter_list_id);
 
@@ -336,36 +341,22 @@ export function TwitterListsStep({
                       onClick={() => toggleList(list.twitter_list_id)}
                       disabled={isSaving}
                       className={cn(
-                        "relative flex flex-col rounded-xl border p-4 transition-all text-left w-full cursor-pointer",
+                        "group relative flex flex-col rounded-xl border p-3.5 transition-all text-left w-full cursor-pointer",
                         isSelected
-                          ? "border-primary ring-2 ring-primary/20"
-                          : "border-border hover:border-primary/50",
+                          ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                          : "border-border hover:border-primary/40 hover:shadow-sm",
                         isSaving && "opacity-50 cursor-not-allowed",
                       )}
                     >
-                      {/* Top-right icons */}
-                      <div className="absolute top-3 right-3 flex items-center gap-1.5">
-                        <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => openMembersDialog(e, list)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") openMembersDialog(e as unknown as React.MouseEvent, list);
-                          }}
-                          className="h-5 w-5 rounded-full flex items-center justify-center hover:bg-muted transition-colors cursor-pointer"
-                          title="View list members"
-                        >
-                          <Users className="h-3 w-3 text-muted-foreground" />
+                      {/* Selected checkmark */}
+                      {isSelected && (
+                        <div className="absolute top-2.5 right-2.5 h-5 w-5 bg-primary rounded-full flex items-center justify-center">
+                          <Check className="h-3 w-3 text-primary-foreground" />
                         </div>
-                        {isSelected && (
-                          <div className="h-5 w-5 bg-primary rounded-full flex items-center justify-center">
-                            <Check className="h-3 w-3 text-primary-foreground" />
-                          </div>
-                        )}
-                      </div>
+                      )}
 
                       {/* List name */}
-                      <h4 className="font-semibold text-sm line-clamp-1 pr-14">
+                      <h4 className="font-semibold text-sm line-clamp-1 pr-7">
                         {list.name}
                       </h4>
 
@@ -377,14 +368,31 @@ export function TwitterListsStep({
                       )}
 
                       {/* Meta info */}
-                      <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Users className="h-3 w-3" />
-                          {formatMemberCount(list.member_count)} members
-                        </span>
-                        {list.curator_username && (
-                          <span>@{list.curator_username}</span>
-                        )}
+                      <div className="flex items-center justify-between mt-2.5">
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                          {list.member_count > 0 && (
+                            <span className="flex items-center gap-1">
+                              <Users className="h-3 w-3" />
+                              {formatMemberCount(list.member_count)} members
+                            </span>
+                          )}
+                          {list.curator_username && (
+                            <span>@{list.curator_username}</span>
+                          )}
+                        </div>
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => openMembersDialog(e, list)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") openMembersDialog(e as unknown as React.MouseEvent, list);
+                          }}
+                          className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary px-1.5 py-0.5 rounded-md hover:bg-primary/10 transition-colors cursor-pointer opacity-0 group-hover:opacity-100"
+                          title="View list members"
+                        >
+                          <Eye className="h-3 w-3" />
+                          <span>View</span>
+                        </div>
                       </div>
                     </button>
                   );

@@ -26,7 +26,6 @@ export async function GET(request: NextRequest) {
       .from("recommended_twitter_lists")
       .select("*")
       .in("topic_id", topicIds)
-      .gt("member_count", 0)
       .order("display_order", { ascending: true });
 
     if (error) {
