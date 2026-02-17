@@ -677,7 +677,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     <>
       <div className="space-y-6">
         <div className="flex gap-2">
-          {totalAuthors > 0 && (
+          {userAuthors.length > 0 && (
             <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
