@@ -370,12 +370,12 @@ export function TwitterListsStep({
                       {/* Meta info */}
                       <div className="flex items-center justify-between mt-2.5">
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          {list.member_count > 0 && (
-                            <span className="flex items-center gap-1">
-                              <Users className="h-3 w-3" />
-                              {formatMemberCount(list.member_count)} members
-                            </span>
-                          )}
+                          <span className="flex items-center gap-1">
+                            <Users className="h-3 w-3" />
+                            {list.member_count > 0
+                              ? `${formatMemberCount(list.member_count)} members`
+                              : "View members"}
+                          </span>
                           {list.curator_username && (
                             <span>@{list.curator_username}</span>
                           )}
