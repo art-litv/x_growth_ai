@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 
-const TWITTER_API_BASE = "https://api.twitter.com";
+const TWITTER_API_BASE = "https://api.twitterapi.io";
 
 export async function GET(
   request: Request,
@@ -20,16 +19,14 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Get valid access token (refreshes if expired)
-    const accessToken = await getValidTwitterToken(user.id);
-    if (!accessToken) {
+    const apiKey = process.env.TWITTER_API_KEY;
+    if (!apiKey) {
       return NextResponse.json(
-        { error: "Twitter not connected" },
-        { status: 400 },
+        { error: "Twitter API key not configured" },
+        { status: 500 },
       );
     }
 
-    // Fetch list members from official Twitter API (supports private lists)
     const allMembers: {
       id: string;
       twitter_user_id: string;
@@ -41,61 +38,46 @@ export async function GET(
       profile_url: string;
     }[] = [];
 
-    let paginationToken: string | null = null;
+    let cursor: string | null = null;
     let hasMore = true;
 
     while (hasMore) {
-      let membersUrl = `${TWITTER_API_BASE}/2/lists/${listId}/members?user.fields=description,profile_image_url,public_metrics&max_results=100`;
-      if (paginationToken) {
-        membersUrl += `&pagination_token=${paginationToken}`;
+      const url = new URL(`${TWITTER_API_BASE}/twitter/list/members`);
+      url.searchParams.set("list_id", listId);
+      if (cursor) {
+        url.searchParams.set("cursor", cursor);
       }
 
-      console.log("Fetching list members from official API:", membersUrl);
-
-      const response = await fetch(membersUrl, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+      const response = await fetch(url.toString(), {
+        headers: { "X-API-Key": apiKey },
       });
 
       const data = await response.json();
-      console.log(
-        "Official Twitter API response:",
-        response.status,
-        JSON.stringify(data).substring(0, 500),
-      );
 
-      if (!response.ok) {
-        console.error("Twitter API error:", response.status, data);
+      if (!response.ok || data.status === "error") {
+        console.error("twitterapi.io list members error:", response.status, data.msg);
         break;
       }
 
-      const members = data.data || [];
+      const members = data.members || [];
 
       for (const m of members) {
-        const avatarUrl =
-          m.profile_image_url?.replace("_normal", "_200x200") || null;
-
         allMembers.push({
-          id: m.id,
-          twitter_user_id: m.id,
-          username: m.username || "",
+          id: m.id || "",
+          twitter_user_id: m.id || "",
+          username: m.userName || "",
           name: m.name || "",
-          avatar_url: avatarUrl,
+          avatar_url: m.profilePicture || null,
           description: m.description || null,
-          followers_count: m.public_metrics?.followers_count || 0,
-          profile_url: `https://twitter.com/${m.username}`,
+          followers_count: m.followers || 0,
+          profile_url: `https://twitter.com/${m.userName}`,
         });
       }
 
-      paginationToken = data.meta?.next_token || null;
-      hasMore = !!paginationToken;
+      cursor = data.next_cursor || null;
+      hasMore = !!data.has_next_page && !!cursor;
 
-      // Safety limit
       if (allMembers.length >= 200) break;
-
-      // Rate limit delay
-      if (hasMore) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
     }
 
     return NextResponse.json({ members: allMembers });
