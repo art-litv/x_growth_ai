@@ -3,9 +3,27 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Loader2, Check, List, Users } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { type Topic } from "./topics-step";
+
+interface ListMember {
+  id: string;
+  username: string;
+  name: string;
+  avatar_url: string | null;
+  description: string | null;
+  followers_count: number;
+  profile_url: string;
+}
 
 interface RecommendedList {
   id: string;
@@ -221,6 +239,34 @@ export function TwitterListsStep({
     };
   });
 
+  const [membersDialogList, setMembersDialogList] =
+    useState<RecommendedList | null>(null);
+  const [members, setMembers] = useState<ListMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+
+  const openMembersDialog = async (
+    e: React.MouseEvent,
+    list: RecommendedList,
+  ) => {
+    e.stopPropagation();
+    setMembersDialogList(list);
+    setMembers([]);
+    setMembersLoading(true);
+    try {
+      const res = await fetch(
+        `/api/twitter/lists/${list.twitter_list_id}/members`,
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setMembers(data.members || []);
+      }
+    } catch {
+      toast.error("Failed to load list members");
+    } finally {
+      setMembersLoading(false);
+    }
+  };
+
   const allLists = Object.values(listsByTopic).flat();
   const hasLists = allLists.length > 0;
 
@@ -297,15 +343,29 @@ export function TwitterListsStep({
                         isSaving && "opacity-50 cursor-not-allowed",
                       )}
                     >
-                      {/* Selected checkmark */}
-                      {isSelected && (
-                        <div className="absolute top-3 right-3 h-5 w-5 bg-primary rounded-full flex items-center justify-center">
-                          <Check className="h-3 w-3 text-primary-foreground" />
+                      {/* Top-right icons */}
+                      <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => openMembersDialog(e, list)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") openMembersDialog(e as unknown as React.MouseEvent, list);
+                          }}
+                          className="h-5 w-5 rounded-full flex items-center justify-center hover:bg-muted transition-colors cursor-pointer"
+                          title="View list members"
+                        >
+                          <Users className="h-3 w-3 text-muted-foreground" />
                         </div>
-                      )}
+                        {isSelected && (
+                          <div className="h-5 w-5 bg-primary rounded-full flex items-center justify-center">
+                            <Check className="h-3 w-3 text-primary-foreground" />
+                          </div>
+                        )}
+                      </div>
 
                       {/* List name */}
-                      <h4 className="font-semibold text-sm line-clamp-1 pr-6">
+                      <h4 className="font-semibold text-sm line-clamp-1 pr-14">
                         {list.name}
                       </h4>
 
@@ -339,6 +399,61 @@ export function TwitterListsStep({
         Selected lists will be imported as author groups. You can skip this step
         if you prefer.
       </p>
+
+      {/* List Members Dialog */}
+      <Dialog
+        open={!!membersDialogList}
+        onOpenChange={(open) => {
+          if (!open) setMembersDialogList(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{membersDialogList?.name}</DialogTitle>
+          </DialogHeader>
+          {membersLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : members.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-8">
+              No members found
+            </p>
+          ) : (
+            <ScrollArea className="max-h-[400px]">
+              <div className="space-y-1">
+                {members.map((m) => (
+                  <a
+                    key={m.id}
+                    href={m.profile_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted transition-colors"
+                  >
+                    <Avatar className="h-8 w-8 shrink-0">
+                      <AvatarImage src={m.avatar_url || undefined} />
+                      <AvatarFallback>
+                        {(m.name || m.username || "?").charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium truncate">{m.name}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        @{m.username}
+                        {m.followers_count > 0 && (
+                          <span className="ml-2">
+                            {formatMemberCount(m.followers_count)} followers
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            </ScrollArea>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
