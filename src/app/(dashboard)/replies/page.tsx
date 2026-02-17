@@ -6,6 +6,7 @@ import { RepliesPageClient } from "@/components/replies/replies-page-client";
 import {
   getUserPlan,
   getEffectiveLimits,
+  getPlanLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 

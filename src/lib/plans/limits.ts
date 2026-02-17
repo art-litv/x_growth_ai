@@ -18,6 +18,7 @@ export interface PlanLimits {
   allowRespondToAll: boolean;
   allowNotificationsAll: boolean;
   allowAiInsights: boolean;
+  allowHeatmap: boolean;
   allowBusinessDocs: boolean;
   maxContentSources: number;
 }
@@ -45,6 +46,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowRespondToAll: true,
     allowNotificationsAll: true,
     allowAiInsights: true,
+    allowHeatmap: true,
     allowBusinessDocs: true,
     maxContentSources: 99,
   },
@@ -64,6 +66,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowRespondToAll: false,
     allowNotificationsAll: false,
     allowAiInsights: false,
+    allowHeatmap: false,
     allowBusinessDocs: false,
     maxContentSources: 1,
   },
@@ -83,6 +86,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowRespondToAll: true,
     allowNotificationsAll: true,
     allowAiInsights: true,
+    allowHeatmap: true,
     allowBusinessDocs: false,
     maxContentSources: 99,
   },
@@ -102,6 +106,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowRespondToAll: true,
     allowNotificationsAll: true,
     allowAiInsights: true,
+    allowHeatmap: true,
     allowBusinessDocs: true,
     maxContentSources: 99,
   },
@@ -126,6 +131,7 @@ export const ADMIN_LIMITS: PlanLimits = {
   allowRespondToAll: true,
   allowNotificationsAll: true,
   allowAiInsights: true,
+  allowHeatmap: true,
   allowBusinessDocs: true,
   maxContentSources: Infinity,
 };

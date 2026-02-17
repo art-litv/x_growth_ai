@@ -384,13 +384,38 @@ export const CalendarBody = <T,>({
 const HOUR_HEIGHT = 60;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
+export type HeatmapCell = { avg: number; count: number };
+
 export type CalendarWeekBodyProps<T> = {
   items: T[];
   getItemDate: (item: T) => Date;
   renderItem: (item: T) => ReactNode;
   onTimeSlotClick?: (date: Date) => void;
   onTimeSlotDrop?: (date: Date, dataTransfer: DataTransfer) => void;
+  heatmapData?: Map<string, HeatmapCell>;
+  heatmapEnabled?: boolean;
 };
+
+function formatHeatmapValue(value: number): string {
+  if (value >= 1000000) return `~${(value / 1000000).toFixed(1)}M`;
+  if (value >= 1000) return `~${(value / 1000).toFixed(1)}K`;
+  return `~${value}`;
+}
+
+function getHeatmapIntensity(
+  value: number,
+  max: number,
+): { bg: string; label: string; text: string } {
+  if (max === 0 || value === 0) return { bg: "transparent", label: "", text: "" };
+  const ratio = value / max;
+  const label = formatHeatmapValue(value);
+  // light-dark() picks first value in light theme, second in dark theme
+  // light-dark(): light theme uses brighter tints, dark theme uses low-lightness greens with more opacity
+  if (ratio <= 0.25) return { bg: "light-dark(oklch(0.92 0.05 152 / 0.3), oklch(0.35 0.04 152 / 0.35))", label, text: "light-dark(oklch(0.77 0.05 152), oklch(0.65 0.05 152))" };
+  if (ratio <= 0.5) return { bg: "light-dark(oklch(0.85 0.08 152 / 0.35), oklch(0.38 0.06 152 / 0.45))", label, text: "light-dark(oklch(0.70 0.08 152), oklch(0.70 0.08 152))" };
+  if (ratio <= 0.75) return { bg: "light-dark(oklch(0.75 0.12 152 / 0.4), oklch(0.42 0.08 152 / 0.55))", label, text: "light-dark(oklch(0.60 0.12 152), oklch(0.75 0.10 152))" };
+  return { bg: "light-dark(oklch(0.65 0.16 152 / 0.5), oklch(0.45 0.10 152 / 0.65))", label, text: "light-dark(oklch(0.50 0.16 152), oklch(0.80 0.12 152))" };
+}
 
 export const CalendarWeekBody = <T,>({
   items,
@@ -398,6 +423,8 @@ export const CalendarWeekBody = <T,>({
   renderItem,
   onTimeSlotClick,
   onTimeSlotDrop,
+  heatmapData,
+  heatmapEnabled,
 }: CalendarWeekBodyProps<T>) => {
   const [weekViewDate] = useWeekViewDate();
   const { startDay, locale } = useContext(CalendarContext);
@@ -430,6 +457,15 @@ export const CalendarWeekBody = <T,>({
 
     return result;
   }, [items, getItemDate, weekDays]);
+
+  const heatmapMax = useMemo(() => {
+    if (!heatmapEnabled || !heatmapData) return 0;
+    let max = 0;
+    heatmapData.forEach((cell) => {
+      if (cell.avg > max) max = cell.avg;
+    });
+    return max;
+  }, [heatmapEnabled, heatmapData]);
 
   const daysHeader = useMemo(() => {
     return weekDays.map((day) => ({
@@ -497,16 +533,29 @@ export const CalendarWeekBody = <T,>({
                 const isPast = isBefore(slotDate, new Date());
                 const isToday = isSameDay(day, new Date());
 
+                const heatmapCell =
+                  heatmapEnabled && heatmapData
+                    ? heatmapData.get(`${day.getDay()}-${hour}`)
+                    : undefined;
+                const heatmapStyle = heatmapCell
+                  ? getHeatmapIntensity(heatmapCell.avg, heatmapMax)
+                  : undefined;
+
                 return (
                   <div
                     key={key}
                     className={cn(
                       "group relative border-r border-b p-0.5",
                       index === 6 && "border-r-0",
-                      isToday && "bg-primary/5",
-                      isPast && "bg-muted/30",
+                      !heatmapStyle && isToday && "bg-primary/5",
+                      !heatmapStyle && isPast && "bg-muted/30",
                     )}
-                    style={{ height: HOUR_HEIGHT }}
+                    style={{
+                      height: HOUR_HEIGHT,
+                      ...(heatmapStyle
+                        ? { backgroundColor: heatmapStyle.bg }
+                        : {}),
+                    }}
                     onClick={() => {
                       if (!isPast && onTimeSlotClick) {
                         onTimeSlotClick(slotDate);
@@ -529,6 +578,14 @@ export const CalendarWeekBody = <T,>({
                       }
                     }}
                   >
+                    {heatmapStyle?.label && (
+                      <span
+                        className="absolute bottom-0.5 right-1 text-[10px] font-semibold pointer-events-none select-none"
+                        style={{ color: heatmapStyle.text }}
+                      >
+                        {heatmapStyle.label}
+                      </span>
+                    )}
                     {!isPast && onTimeSlotClick && itemsInSlot.length === 0 && (
                       <button
                         className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-primary/90 cursor-pointer z-10"
