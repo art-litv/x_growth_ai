@@ -497,8 +497,8 @@ export function Sidebar() {
                     )}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                      "Basic Plan"}
+                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
+                      "Open Beta"}
                   </span>
                 </div>
               </div>
