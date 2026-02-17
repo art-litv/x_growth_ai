@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { getUserPlan, getEffectiveLimits, getPlanLimits } from "@/lib/plans/limits";
+import { getUserPlan, getEffectiveLimits } from "@/lib/plans/limits";
 import { fetchPostsForUser } from "@/lib/twitter/fetch-posts-for-user";
 
 export async function GET() {

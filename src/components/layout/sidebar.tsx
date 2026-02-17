@@ -19,8 +19,6 @@ import {
   BadgePlus,
   CreditCard,
   BadgeCheck,
-  PanelLeftClose,
-  PanelLeftOpen,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -28,11 +26,6 @@ import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip";
 
 type NavChild = {
   name: string;
@@ -76,15 +69,6 @@ interface UserInfo {
   isBlueVerified: boolean;
 }
 
-const PLAN_LABELS: Record<string, string> = {
-  basic: "Basic Plan",
-  pro: "Pro Plan",
-  max: "Max Plan",
-};
-
-const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
-
-
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -92,33 +76,6 @@ export function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  const [forceCollapsed, setForceCollapsed] = useState(false);
-
-  // lg breakpoint = 1024px — force collapse when viewport is md..lg
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1279px)");
-    const handler = (e: MediaQueryListEvent | MediaQueryList) =>
-      setForceCollapsed(e.matches);
-    handler(mq);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
-
-  useEffect(() => {
-    const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-    if (stored === "true") setCollapsed(true);
-  }, []);
-
-  const isCollapsed = forceCollapsed || collapsed;
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
-      return next;
-    });
-  };
 
   useEffect(() => {
     const fetchUserInfo = async () => {
@@ -171,21 +128,6 @@ export function Sidebar() {
     return children?.some(
       (child) =>
         pathname === child.href || pathname.startsWith(child.href + "/"),
-    );
-  };
-
-  const isItemActive = (item: NavItem) => {
-    if ("children" in item && item.children) {
-      return isGroupActive(item.children);
-    }
-    return (
-      pathname === item.href ||
-      (item.href?.includes("/content-sources") &&
-        pathname.startsWith("/content-sources")) ||
-      (item.href?.includes("/reply-guy") &&
-        pathname.startsWith("/reply-guy")) ||
-      (item.href?.includes("/post-analyzer") &&
-        pathname.startsWith("/post-analyzer"))
     );
   };
 
@@ -248,7 +190,14 @@ export function Sidebar() {
       );
     }
 
-    const isActive = isItemActive(item);
+    const isActive =
+      pathname === item.href ||
+      (item.href?.includes("/content-sources") &&
+        pathname.startsWith("/content-sources")) ||
+      (item.href?.includes("/reply-guy") &&
+        pathname.startsWith("/reply-guy")) ||
+      (item.href?.includes("/post-analyzer") &&
+        pathname.startsWith("/post-analyzer"));
     return (
       <Link
         key={item.name}
@@ -264,33 +213,6 @@ export function Sidebar() {
         <item.icon className="h-5 w-5" />
         {item.name}
       </Link>
-    );
-  };
-
-  const renderCollapsedNavItem = (item: (typeof navigation)[number]) => {
-    const href =
-      "children" in item && item.children
-        ? item.children[0].href
-        : item.href!;
-    const isActive = isItemActive(item);
-
-    return (
-      <Tooltip key={item.name}>
-        <TooltipTrigger asChild>
-          <Link
-            href={href}
-            className={cn(
-              "flex items-center justify-center p-3 rounded-lg transition-colors",
-              isActive
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-            )}
-          >
-            <item.icon className="h-5 w-5" />
-          </Link>
-        </TooltipTrigger>
-        <TooltipContent side="right">{item.name}</TooltipContent>
-      </Tooltip>
     );
   };
 
@@ -314,7 +236,14 @@ export function Sidebar() {
       );
     }
 
-    const isActive = isItemActive(item);
+    const isActive =
+      pathname === item.href ||
+      (item.href?.includes("/content-sources") &&
+        pathname.startsWith("/content-sources")) ||
+      (item.href?.includes("/reply-guy") &&
+        pathname.startsWith("/reply-guy")) ||
+      (item.href?.includes("/post-analyzer") &&
+        pathname.startsWith("/post-analyzer"));
     return (
       <Link
         key={item.name}
@@ -443,174 +372,67 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Desktop sidebar */}
-      <div
-        className={cn(
-          "hidden md:flex flex-col h-full bg-card border-r transition-all duration-200",
-          isCollapsed ? "w-16" : "w-64",
-        )}
-      >
-        {/* User profile / avatar section */}
-        {isCollapsed ? (
-          <div className="px-2 pt-8 pb-4 flex flex-col items-center">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Avatar className="h-10 w-10 cursor-default">
-                  <AvatarImage
-                    src={userInfo?.avatarUrl || undefined}
-                    alt={userInfo?.fullName}
-                  />
-                  <AvatarFallback className="bg-primary text-primary-foreground">
-                    {userInfo ? getInitials(userInfo.fullName) : "U"}
-                  </AvatarFallback>
-                </Avatar>
-              </TooltipTrigger>
-              <TooltipContent side="right">
-                <p className="font-semibold">{userInfo?.fullName || "User"}</p>
-                <p className="text-xs opacity-75">
-                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                    "Basic Plan"}
-                </p>
-              </TooltipContent>
-            </Tooltip>
-          </div>
-        ) : (
-          <div className="px-4 pt-8 pb-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <Avatar className="h-10 w-10">
-                  <AvatarImage
-                    src={userInfo?.avatarUrl || undefined}
-                    alt={userInfo?.fullName}
-                  />
-                  <AvatarFallback className="bg-primary text-primary-foreground">
-                    {userInfo ? getInitials(userInfo.fullName) : "U"}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex flex-col">
-                  <span className="text-sm font-semibold truncate max-w-[140px] flex items-center gap-1">
-                    {userInfo?.fullName || "User"}
-                    {userInfo?.isBlueVerified && (
-                      <BadgeCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                    )}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                      "Basic Plan"}
-                  </span>
-                </div>
+      {/* Desktop sidebar - full width */}
+      <div className="hidden md:flex flex-col h-full w-64 bg-card border-r">
+        <div className="px-4 pt-8 pb-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Avatar className="h-10 w-10">
+                <AvatarImage
+                  src={userInfo?.avatarUrl || undefined}
+                  alt={userInfo?.fullName}
+                />
+                <AvatarFallback className="bg-primary text-primary-foreground">
+                  {userInfo ? getInitials(userInfo.fullName) : "U"}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex flex-col">
+                <span className="text-sm font-semibold truncate max-w-[140px] flex items-center gap-1">
+                  {userInfo?.fullName || "User"}
+                  {userInfo?.isBlueVerified && (
+                    <BadgeCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                  )}
+                </span>
+                <span className="text-xs text-muted-foreground">Open Beta</span>
               </div>
-              <StreakStatus />
             </div>
+            <StreakStatus />
           </div>
-        )}
-
-        {/* Navigation */}
-        <nav className={cn("flex-1 space-y-1", isCollapsed ? "px-2" : "px-3")}>
-          {isCollapsed
-            ? navigation.map((item) => renderCollapsedNavItem(item))
-            : navigation.map((item) => renderNavItem(item))}
+        </div>
+        <nav className="flex-1 px-3 space-y-1">
+          {navigation.map((item) => renderNavItem(item))}
         </nav>
-
-        {/* Admin link */}
         {userInfo?.isAdmin && (
-          <div className={cn(isCollapsed ? "px-2 pb-2" : "px-3 pb-2")}>
-            {isCollapsed ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Link
-                    href="/admin"
-                    className={cn(
-                      "flex items-center justify-center p-3 rounded-lg transition-colors",
-                      pathname.startsWith("/admin")
-                        ? "bg-destructive text-destructive-foreground"
-                        : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                    )}
-                  >
-                    <Shield className="h-5 w-5" />
-                  </Link>
-                </TooltipTrigger>
-                <TooltipContent side="right">Admin Panel</TooltipContent>
-              </Tooltip>
-            ) : (
-              <Link
-                href="/admin"
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  pathname.startsWith("/admin")
-                    ? "bg-destructive text-destructive-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                )}
-              >
-                <Shield className="h-5 w-5" />
-                Admin Panel
-              </Link>
-            )}
+          <div className="px-3 pb-2">
+            <Link
+              href="/admin"
+              className={cn(
+                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+                pathname.startsWith("/admin")
+                  ? "bg-destructive text-destructive-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              )}
+            >
+              <Shield className="h-5 w-5" />
+              Admin Panel
+            </Link>
           </div>
         )}
-
         {/* Desktop sidebar footer */}
-        <div className={cn(isCollapsed ? "p-2" : "p-3")}>
-          {/* Collapse toggle — above divider */}
-          {!forceCollapsed && (
-            <div className={cn("flex mb-1", isCollapsed ? "justify-center" : "justify-end")}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    onClick={toggleCollapsed}
-                  >
-                    {isCollapsed ? (
-                      <PanelLeftOpen className="h-4 w-4" />
-                    ) : (
-                      <PanelLeftClose className="h-4 w-4" />
-                    )}
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  {isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          )}
+        <div className="p-3">
           <div className="border-t pt-1 mt-1 space-y-1">
-            {isCollapsed ? (
-              <>
-                <div className="flex justify-center py-2">
-                  <ThemeToggle />
-                </div>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="w-full"
-                      onClick={handleLogout}
-                    >
-                      <LogOut className="h-5 w-5" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">Logout</TooltipContent>
-                </Tooltip>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center justify-between px-3 py-2">
-                  <span className="text-sm text-muted-foreground">Theme</span>
-                  <ThemeToggle />
-                </div>
-                <Button
-                  variant="ghost"
-                  className="w-full justify-start gap-3"
-                  onClick={handleLogout}
-                >
-                  <LogOut className="h-5 w-5" />
-                  Logout
-                </Button>
-              </>
-            )}
+            <div className="flex items-center justify-between px-3 py-2">
+              <span className="text-sm text-muted-foreground">Theme</span>
+              <ThemeToggle />
+            </div>
+            <Button
+              variant="ghost"
+              className="w-full justify-start gap-3"
+              onClick={handleLogout}
+            >
+              <LogOut className="h-5 w-5" />
+              Logout
+            </Button>
           </div>
         </div>
       </div>
