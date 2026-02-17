@@ -6,10 +6,12 @@ import {
   startOfDay,
   startOfWeek,
   addDays,
+  addWeeks,
+  subWeeks,
   getDaysInMonth,
   getDay,
 } from "date-fns";
-import { ChevronLeftIcon, ChevronRightIcon, CalendarPlus, History, Flame, Info } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, CalendarPlus, History, Flame, Info, Home } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -76,30 +78,49 @@ export function CalendarSidebar({
     });
   }, [miniMonth, miniYear]);
 
-  const handlePrevMiniMonth = () => {
-    const newMonth = miniMonth === 0 ? 11 : miniMonth - 1;
-    const newYear = miniMonth === 0 ? miniYear - 1 : miniYear;
-    setMiniMonth(newMonth);
-    setMiniYear(newYear);
-    // Sync big calendar
-    setMonth(newMonth as CalendarState["month"]);
-    setYear(newYear);
+  const handlePrev = () => {
     if (viewMode === "week") {
-      setWeekViewDate(new Date(newYear, newMonth, 1));
+      const newDate = subWeeks(weekViewDate, 1);
+      setWeekViewDate(newDate);
+      setMiniMonth(newDate.getMonth());
+      setMiniYear(newDate.getFullYear());
+      setMonth(newDate.getMonth() as CalendarState["month"]);
+      setYear(newDate.getFullYear());
+    } else {
+      const newMonth = miniMonth === 0 ? 11 : miniMonth - 1;
+      const newYear = miniMonth === 0 ? miniYear - 1 : miniYear;
+      setMiniMonth(newMonth);
+      setMiniYear(newYear);
+      setMonth(newMonth as CalendarState["month"]);
+      setYear(newYear);
     }
   };
 
-  const handleNextMiniMonth = () => {
-    const newMonth = miniMonth === 11 ? 0 : miniMonth + 1;
-    const newYear = miniMonth === 11 ? miniYear + 1 : miniYear;
-    setMiniMonth(newMonth);
-    setMiniYear(newYear);
-    // Sync big calendar
-    setMonth(newMonth as CalendarState["month"]);
-    setYear(newYear);
+  const handleNext = () => {
     if (viewMode === "week") {
-      setWeekViewDate(new Date(newYear, newMonth, 1));
+      const newDate = addWeeks(weekViewDate, 1);
+      setWeekViewDate(newDate);
+      setMiniMonth(newDate.getMonth());
+      setMiniYear(newDate.getFullYear());
+      setMonth(newDate.getMonth() as CalendarState["month"]);
+      setYear(newDate.getFullYear());
+    } else {
+      const newMonth = miniMonth === 11 ? 0 : miniMonth + 1;
+      const newYear = miniMonth === 11 ? miniYear + 1 : miniYear;
+      setMiniMonth(newMonth);
+      setMiniYear(newYear);
+      setMonth(newMonth as CalendarState["month"]);
+      setYear(newYear);
     }
+  };
+
+  const handleHome = () => {
+    const now = new Date();
+    setMiniMonth(now.getMonth());
+    setMiniYear(now.getFullYear());
+    setMonth(now.getMonth() as CalendarState["month"]);
+    setYear(now.getFullYear());
+    setWeekViewDate(now);
   };
 
   // Build mini calendar grid
@@ -218,13 +239,20 @@ export function CalendarSidebar({
           <span className="text-sm font-medium">{miniMonthName}</span>
           <div className="flex items-center gap-0.5">
             <button
-              onClick={handlePrevMiniMonth}
+              onClick={handleHome}
+              className="p-1 rounded hover:bg-muted transition-colors cursor-pointer"
+              title="Go to today"
+            >
+              <Home className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={handlePrev}
               className="p-1 rounded hover:bg-muted transition-colors cursor-pointer"
             >
               <ChevronLeftIcon className="h-3.5 w-3.5" />
             </button>
             <button
-              onClick={handleNextMiniMonth}
+              onClick={handleNext}
               className="p-1 rounded hover:bg-muted transition-colors cursor-pointer"
             >
               <ChevronRightIcon className="h-3.5 w-3.5" />
@@ -314,7 +342,7 @@ export function CalendarSidebar({
               <button
                 key={post.id}
                 onClick={() => onPostClick(post)}
-                className="w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted transition-colors"
+                className="w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted transition-colors cursor-pointer"
               >
                 <span
                   className="block w-2 h-2 rounded-full shrink-0"
