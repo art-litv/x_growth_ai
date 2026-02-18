@@ -9,7 +9,7 @@ import {
   MessageSquare,
   Settings,
   LogOut,
-  Tag,
+  PenTool,
   Menu,
   X,
   ChevronDown,
@@ -56,7 +56,7 @@ type NavItem =
 const navigation: NavItem[] = [
   { name: "Dashboard", href: "/", icon: LayoutDashboard },
   { name: "Reply Guy", href: "/reply-guy/new-posts", icon: MessageSquare },
-  { name: "Content Machine", href: "/categories", icon: Tag },
+  { name: "Content Machine", href: "/categories", icon: PenTool },
   {
     name: "Content Sources",
     href: "/content-sources/authors",
