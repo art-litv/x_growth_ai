@@ -475,6 +475,27 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     }
   };
 
+  const clearUnassignedAuthors = async () => {
+    const unassigned = userAuthors.filter((a) => !a.group_id);
+    if (unassigned.length === 0) return;
+
+    try {
+      const ids = unassigned.map((a) => a.id);
+      const { error } = await supabase
+        .from("user_content_authors")
+        .delete()
+        .in("id", ids);
+
+      if (error) throw error;
+
+      onAuthorsChange(userAuthors.filter((a) => a.group_id));
+      toast.success(`Removed ${unassigned.length} unassigned authors`);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to clear unassigned authors");
+    }
+  };
+
   const filteredFollowing = followingList.filter(
     (f) =>
       !followedTwitterIds.has(f.id) &&
@@ -736,6 +757,8 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             onRemoveAuthor={removeAuthor}
             onMoveToGroup={openMoveToGroupDialog}
             onDragStart={handleDragStart}
+            onClearAll={clearUnassignedAuthors}
+            showClear
           />
 
           {/* Custom Groups */}
@@ -1128,7 +1151,9 @@ interface AuthorGroupSectionProps {
   onMoveToGroup: (author: ContentAuthor) => void;
   onDragStart: (author: ContentAuthor) => void;
   onDeleteGroup?: () => void;
+  onClearAll?: () => void;
   showDelete?: boolean;
+  showClear?: boolean;
 }
 
 function AuthorGroupSection({
@@ -1143,8 +1168,12 @@ function AuthorGroupSection({
   onMoveToGroup,
   onDragStart,
   onDeleteGroup,
+  onClearAll,
   showDelete,
+  showClear,
 }: AuthorGroupSectionProps) {
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+
   return (
     <div
       className={cn(
@@ -1165,16 +1194,55 @@ function AuthorGroupSection({
             {authors.length}
           </span>
         </div>
-        {showDelete && onDeleteGroup && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onDeleteGroup}
-            className="text-destructive hover:text-destructive h-8 w-8 p-0"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {showClear && onClearAll && authors.length > 0 && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setClearConfirmOpen(true)}
+                className="text-destructive hover:text-destructive text-xs h-8 px-2"
+              >
+                <Trash2 className="h-3.5 w-3.5 mr-1" />
+                Clear all
+              </Button>
+              <Dialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+                <DialogContent className="max-w-sm">
+                  <DialogHeader>
+                    <DialogTitle>Clear all unassigned authors?</DialogTitle>
+                  </DialogHeader>
+                  <p className="text-sm text-muted-foreground">
+                    This will remove all {authors.length} unassigned author{authors.length !== 1 ? "s" : ""}. This action cannot be undone.
+                  </p>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setClearConfirmOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      onClick={() => {
+                        setClearConfirmOpen(false);
+                        onClearAll();
+                      }}
+                    >
+                      Remove all
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </>
+          )}
+          {showDelete && onDeleteGroup && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onDeleteGroup}
+              className="text-destructive hover:text-destructive h-8 w-8 p-0"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {authors.length === 0 ? (
