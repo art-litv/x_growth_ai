@@ -72,7 +72,7 @@ export function ScheduledPostsReminderEmail({
                 <tr>
                   <td align="center" style={{ padding: "40px 24px 0 24px" }}>
                     <img
-                      src={`${process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app"}/logo_full.svg`}
+                      src="https://dashboard.commeta.app/logo_email.png"
                       alt="Commeta"
                       width={160}
                       height={41}

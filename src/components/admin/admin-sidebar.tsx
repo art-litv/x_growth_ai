@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Cog,
   MessageSquarePlus,
+  Mail,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeLogo } from "@/components/ui/theme-logo";
@@ -24,6 +25,7 @@ const adminNavigation = [
   { name: "Schedules", href: "/admin/schedules", icon: Clock },
   { name: "Cron Jobs", href: "/admin/cron-jobs", icon: Cog },
   { name: "Feedback", href: "/admin/feedback", icon: MessageSquarePlus },
+  { name: "Emails", href: "/admin/emails", icon: Mail },
 ];
 
 export function AdminSidebar() {

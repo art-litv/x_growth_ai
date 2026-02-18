@@ -1,0 +1,102 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Mail, Send, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
+const templates = [
+  {
+    id: "new-posts-available",
+    name: "New Posts Available",
+    description:
+      "Notifies users that new posts are waiting for their reply. Uses mock data: 3 posts.",
+  },
+  {
+    id: "pending-replies",
+    name: "Pending Replies",
+    description:
+      "Notifies users that replies are ready to publish. Uses mock data: 4 replies.",
+  },
+  {
+    id: "scheduled-posts-reminder",
+    name: "Scheduled Posts Reminder (Morning)",
+    description:
+      "Morning reminder about scheduled posts for today. Uses mock data: 2 posts.",
+  },
+  {
+    id: "scheduled-posts-reminder-evening",
+    name: "Scheduled Posts Reminder (Evening)",
+    description:
+      "Evening reminder about scheduled posts for tomorrow. Uses mock data: 2 posts.",
+  },
+];
+
+export default function AdminEmailsPage() {
+  const [sendingId, setSendingId] = useState<string | null>(null);
+
+  const handleSendTest = async (templateId: string) => {
+    setSendingId(templateId);
+    try {
+      const res = await fetch("/api/email/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ template: templateId }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to send email");
+      }
+
+      toast.success(`Test email sent to ${data.email}`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to send test email",
+      );
+    } finally {
+      setSendingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Emails</h1>
+        <p className="text-muted-foreground">
+          Send test emails to yourself using mock data
+        </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {templates.map((t) => (
+          <Card key={t.id}>
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-muted-foreground" />
+                <CardTitle className="text-base">{t.name}</CardTitle>
+              </div>
+              <CardDescription>{t.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button
+                size="sm"
+                onClick={() => handleSendTest(t.id)}
+                disabled={sendingId !== null}
+              >
+                {sendingId === t.id ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4 mr-2" />
+                )}
+                Send Test
+              </Button>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

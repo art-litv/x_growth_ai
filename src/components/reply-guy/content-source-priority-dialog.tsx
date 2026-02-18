@@ -75,15 +75,15 @@ const SOURCE_CONFIG: Record<
   ContentSourceType,
   { label: string; icon: typeof Users; description: string }
 > = {
-  communities: {
-    label: "Communities",
-    icon: Users,
-    description: "Fetch available posts from communities you follow",
-  },
   authors: {
     label: "Authors",
     icon: UserCircle,
     description: "Fetch all new posts from your followed authors",
+  },
+  communities: {
+    label: "Communities",
+    icon: Users,
+    description: "Fetch available posts from communities you follow",
   },
   topics: {
     label: "Topics",
@@ -526,10 +526,20 @@ export function ContentSourcePriorityDialog({
                         <DropdownMenuItem
                           key={type}
                           onClick={() => addSource(type)}
-                          className="gap-2 cursor-pointer flex justify-center"
+                          className="cursor-pointer flex justify-center"
                         >
-                          <Icon className="h-4 w-4" />
-                          <span>{config.label}</span>
+                          <div className="flex items-center gap-2">
+                            <Icon className="h-4 w-4" />
+                            <span>{config.label}</span>
+                            {type === "authors" && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] px-1.5 py-0 h-4 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-0"
+                              >
+                                Best Source
+                              </Badge>
+                            )}
+                          </div>
                         </DropdownMenuItem>
                       );
                     })}
