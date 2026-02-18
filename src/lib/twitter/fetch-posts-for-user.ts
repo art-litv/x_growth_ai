@@ -1,5 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import LanguageDetect from "languagedetect";
+import { fetchListTweets } from "@/lib/twitter/lists";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 
 const langDetector = new LanguageDetect();
 
@@ -289,30 +291,110 @@ export async function fetchPostsForUser(
 
     switch (source.source_type) {
       case "authors": {
-        let authorsToFetch = userAuthors;
+        // Fetch author groups with twitter_list_id for list-based fetching
+        const { data: authorGroups } = await supabase
+          .from("author_groups")
+          .select("id, name, twitter_list_id")
+          .eq("user_id", user.id);
 
+        let groupsToFetch = (authorGroups || []).filter(
+          (g: { twitter_list_id: string | null }) => g.twitter_list_id,
+        );
+
+        // Apply selected group filter if configured
         if (
           source.selected_author_group_ids &&
           source.selected_author_group_ids.length > 0
         ) {
           console.log(
-            `  Filtering authors by groups: ${source.selected_author_group_ids.join(", ")}`,
+            `  Filtering by groups: ${source.selected_author_group_ids.join(", ")}`,
           );
-          authorsToFetch =
+          groupsToFetch = groupsToFetch.filter(
+            (g: { id: string }) =>
+              source.selected_author_group_ids?.includes(g.id),
+          );
+        }
+
+        // List-based fetching (new approach)
+        if (groupsToFetch.length > 0) {
+          const accessToken = await getValidTwitterToken(user.id);
+
+          if (accessToken) {
+            console.log(
+              `  Fetching tweets from ${groupsToFetch.length} Twitter list(s)`,
+            );
+
+            for (const group of groupsToFetch as Array<{
+              id: string;
+              name: string;
+              twitter_list_id: string;
+            }>) {
+              console.log(
+                `  Fetching list tweets for group "${group.name}" (list: ${group.twitter_list_id})`,
+              );
+
+              try {
+                const tweets = await fetchListTweets(
+                  accessToken,
+                  group.twitter_list_id,
+                );
+                apiCallsUsed++;
+
+                console.log(`    Raw tweets returned: ${tweets.length}`);
+                const addedCount = processTweets(
+                  tweets,
+                  "author",
+                  group.name,
+                  undefined,
+                  true,
+                );
+                console.log(`    Posts added after filtering: ${addedCount}`);
+              } catch (e) {
+                console.error(
+                  `Error fetching list tweets for "${group.name}":`,
+                  e,
+                );
+              }
+            }
+          } else {
+            console.log(
+              `  No valid Twitter token — falling back to per-author fetching`,
+            );
+          }
+        }
+
+        // Fallback: per-author fetching for authors in groups without twitter_list_id
+        const groupIdsWithList = new Set(
+          groupsToFetch.map((g: { id: string }) => g.id),
+        );
+
+        let fallbackAuthors = userAuthors;
+        if (
+          source.selected_author_group_ids &&
+          source.selected_author_group_ids.length > 0
+        ) {
+          fallbackAuthors =
             userAuthors?.filter(
               (author) =>
                 author.group_id &&
-                source.selected_author_group_ids?.includes(author.group_id),
+                source.selected_author_group_ids?.includes(author.group_id) &&
+                !groupIdsWithList.has(author.group_id),
             ) || [];
-          console.log(`  Authors after group filter: ${authorsToFetch.length}`);
+        } else {
+          fallbackAuthors =
+            userAuthors?.filter(
+              (author) =>
+                !author.group_id || !groupIdsWithList.has(author.group_id),
+            ) || [];
         }
 
-        if (authorsToFetch && authorsToFetch.length > 0) {
+        if (fallbackAuthors && fallbackAuthors.length > 0) {
           const endpoint = `${TWITTER_API_BASE}/twitter/user/last_tweets`;
-          console.log(`  API Endpoint: ${endpoint}`);
-          console.log(`  Authors to fetch: ${authorsToFetch.length}`);
+          console.log(
+            `  Fallback: fetching ${fallbackAuthors.length} author(s) individually`,
+          );
 
-          for (const author of authorsToFetch) {
+          for (const author of fallbackAuthors) {
             console.log(`  Fetching from @${author.username}...`);
 
             try {
@@ -350,7 +432,7 @@ export async function fetchPostsForUser(
               );
             }
           }
-        } else {
+        } else if (groupsToFetch.length === 0) {
           console.log(
             `  No authors configured for this user (or no authors match selected groups)`,
           );
@@ -565,7 +647,12 @@ export async function fetchPostsForUser(
     }
 
     // Handle notifications via callback if provided
-    if (!options?.skipNotification && options?.onPostsInserted && insertedPosts && insertedPosts.length > 0) {
+    if (
+      !options?.skipNotification &&
+      options?.onPostsInserted &&
+      insertedPosts &&
+      insertedPosts.length > 0
+    ) {
       await options.onPostsInserted(insertedPosts);
     }
   }

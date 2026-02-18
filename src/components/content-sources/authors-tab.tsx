@@ -174,20 +174,17 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
     setIsCreatingGroup(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      const response = await fetch("/api/content-sources/author-groups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newGroupName.trim() }),
+      });
 
-      const { data, error } = await supabase
-        .from("author_groups")
-        .insert({ user_id: user.id, name: newGroupName.trim() })
-        .select()
-        .single();
+      if (!response.ok) throw new Error("Failed to create group");
 
-      if (error) throw error;
+      const { group } = await response.json();
 
-      setGroups([...groups, data]);
+      setGroups([...groups, group]);
       setNewGroupName("");
       setCreateGroupDialogOpen(false);
       toast.success("Group created");
@@ -211,12 +208,12 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
     setIsDeletingGroup(true);
     try {
-      const { error } = await supabase
-        .from("author_groups")
-        .delete()
-        .eq("id", groupToDelete.id);
+      const response = await fetch(
+        `/api/content-sources/author-groups?groupId=${groupToDelete.id}`,
+        { method: "DELETE" },
+      );
 
-      if (error) throw error;
+      if (!response.ok) throw new Error("Failed to delete group");
 
       setGroups(groups.filter((g) => g.id !== groupToDelete.id));
 
@@ -247,6 +244,9 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
+      const author = userAuthors.find((a) => a.id === authorId);
+      const oldGroupId = author?.group_id || null;
+
       // Update in database - set group_id to the new group or null for unassigned
       const { error } = await supabase
         .from("user_content_authors")
@@ -264,6 +264,32 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         a.id === authorId ? { ...a, group_id: groupId } : a,
       );
       onAuthorsChange(updatedAuthors);
+
+      // Sync Twitter list membership in background
+      if (author?.twitter_user_id) {
+        if (oldGroupId) {
+          fetch("/api/content-sources/author-groups/sync-members", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              groupId: oldGroupId,
+              authorTwitterUserId: author.twitter_user_id,
+              action: "remove",
+            }),
+          }).catch(console.error);
+        }
+        if (groupId) {
+          fetch("/api/content-sources/author-groups/sync-members", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              groupId,
+              authorTwitterUserId: author.twitter_user_id,
+              action: "add",
+            }),
+          }).catch(console.error);
+        }
+      }
 
       const groupName = groupId
         ? groups.find((g) => g.id === groupId)?.name || "group"
@@ -565,10 +591,14 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         const list = twitterLists.find((l) => l.id === listId);
         if (!list) continue;
 
-        // Create a group for this list
+        // Create a group for this list, storing the twitter_list_id
         const { data: groupData, error: groupError } = await supabase
           .from("author_groups")
-          .insert({ user_id: user.id, name: list.name })
+          .insert({
+            user_id: user.id,
+            name: list.name,
+            twitter_list_id: listId,
+          })
           .select()
           .single();
 
@@ -1189,16 +1219,24 @@ function AuthorGroupSection({
                 <Trash2 className="h-3.5 w-3.5 mr-1" />
                 Clear all
               </Button>
-              <Dialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+              <Dialog
+                open={clearConfirmOpen}
+                onOpenChange={setClearConfirmOpen}
+              >
                 <DialogContent className="max-w-sm">
                   <DialogHeader>
                     <DialogTitle>Clear all unassigned authors?</DialogTitle>
                   </DialogHeader>
                   <p className="text-sm text-muted-foreground">
-                    This will remove all {authors.length} unassigned author{authors.length !== 1 ? "s" : ""}. This action cannot be undone.
+                    This will remove all {authors.length} unassigned author
+                    {authors.length !== 1 ? "s" : ""}. This action cannot be
+                    undone.
                   </p>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setClearConfirmOpen(false)}>
+                    <Button
+                      variant="outline"
+                      onClick={() => setClearConfirmOpen(false)}
+                    >
                       Cancel
                     </Button>
                     <Button
