@@ -16,6 +16,14 @@ export function ScheduledPostsReminderEmail({
 }: ScheduledPostsReminderProps) {
   const accentColor = isEvening ? "#f59e0b" : "#3266e4";
 
+  const previewText = isEvening
+    ? postCount === 1
+      ? "You have 1 post scheduled for today that hasn't been published yet"
+      : `You have ${postCount} posts scheduled for today that haven't been published yet`
+    : postCount === 1
+      ? "You have 1 post scheduled to publish today"
+      : `You have ${postCount} posts scheduled to publish today`;
+
   return (
     <html>
       <head>
@@ -23,6 +31,21 @@ export function ScheduledPostsReminderEmail({
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
       <body style={{ margin: 0, padding: 0, backgroundColor: "#f0f2f5" }}>
+        {/* Hidden preheader text for email preview */}
+        <div
+          style={{
+            display: "none",
+            fontSize: "1px",
+            color: "#f0f2f5",
+            lineHeight: "1px",
+            maxHeight: 0,
+            maxWidth: 0,
+            opacity: 0,
+            overflow: "hidden",
+          }}
+        >
+          {previewText}
+        </div>
         <table
           role="presentation"
           width="100%"
@@ -48,26 +71,17 @@ export function ScheduledPostsReminderEmail({
                 {/* Logo */}
                 <tr>
                   <td align="center" style={{ padding: "40px 24px 0 24px" }}>
-                    <table role="presentation" cellPadding={0} cellSpacing={0}>
-                      <tr>
-                        <td
-                          align="center"
-                          style={{
-                            width: "44px",
-                            height: "44px",
-                            backgroundColor: accentColor,
-                            borderRadius: "12px",
-                            fontFamily: font,
-                            fontSize: "22px",
-                            fontWeight: 700,
-                            color: "#ffffff",
-                            lineHeight: "44px",
-                          }}
-                        >
-                          C
-                        </td>
-                      </tr>
-                    </table>
+                    <img
+                      src={`${process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app"}/logo_icon.svg`}
+                      alt="Commeta"
+                      width={44}
+                      height={44}
+                      style={{
+                        display: "block",
+                        width: "44px",
+                        height: "44px",
+                      }}
+                    />
                   </td>
                 </tr>
 
