@@ -65,33 +65,16 @@ export function NewPostsAvailableEmail({
                 <tr>
                   <td align="center" style={{ padding: "40px 24px 0 24px" }}>
                     <img
-                      src={`${process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app"}/logo_icon.svg`}
+                      src={`${process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app"}/logo_full.svg`}
                       alt="Commeta"
-                      width={44}
-                      height={44}
+                      width={160}
+                      height={41}
                       style={{
                         display: "block",
-                        width: "44px",
-                        height: "44px",
+                        width: "160px",
+                        height: "41px",
                       }}
                     />
-                  </td>
-                </tr>
-
-                {/* Brand name */}
-                <tr>
-                  <td
-                    align="center"
-                    style={{
-                      padding: "12px 24px 0 24px",
-                      fontFamily: font,
-                      fontSize: "22px",
-                      fontWeight: 700,
-                      color: "#1a1a1a",
-                      letterSpacing: "-0.3px",
-                    }}
-                  >
-                    Commeta
                   </td>
                 </tr>
 
