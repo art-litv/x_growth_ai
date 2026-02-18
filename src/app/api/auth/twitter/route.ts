@@ -33,6 +33,7 @@ export async function GET() {
           "tweet.write",
           "users.read",
           "list.read",
+          "list.write",
           "like.read",
           "like.write",
           "offline.access",

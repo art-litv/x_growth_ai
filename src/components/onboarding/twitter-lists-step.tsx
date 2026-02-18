@@ -147,10 +147,14 @@ export function TwitterListsStep({
       let totalImported = 0;
 
       for (const list of selectedLists) {
-        // Create author group
+        // Create author group with twitter_list_id from the recommended list
         const { data: groupData, error: groupError } = await supabase
           .from("author_groups")
-          .insert({ user_id: user.id, name: list.name })
+          .insert({
+            user_id: user.id,
+            name: list.name,
+            twitter_list_id: list.twitter_list_id,
+          })
           .select()
           .single();
 
@@ -216,9 +220,12 @@ export function TwitterListsStep({
         }
       }
 
-      toast.success(`Imported ${totalImported} authors from ${selectedLists.length} list(s)`, {
-        id: toastId,
-      });
+      toast.success(
+        `Imported ${totalImported} authors from ${selectedLists.length} list(s)`,
+        {
+          id: toastId,
+        },
+      );
       onNext(Array.from(selectedIds));
     } catch (error) {
       console.error("Failed to import lists:", error);
@@ -317,20 +324,20 @@ export function TwitterListsStep({
       {/* Lists in 3-column grid — one column per topic */}
       <div className="grid grid-cols-3 gap-5 max-h-[400px] overflow-y-auto py-1">
         {selectedTopics.map((topic) => (
-            <div key={topic.id} className="space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="h-6 w-6 rounded-md bg-muted flex items-center justify-center text-muted-foreground [&>svg]:h-3.5 [&>svg]:w-3.5">
-                  {topic.icon}
-                </div>
-                <h4 className="text-sm font-semibold text-foreground">
-                  {topic.name}
-                </h4>
+          <div key={topic.id} className="space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="h-6 w-6 rounded-md bg-muted flex items-center justify-center text-muted-foreground [&>svg]:h-3.5 [&>svg]:w-3.5">
+                {topic.icon}
               </div>
-              {!listsByTopic[topic.id]?.length ? (
-                <p className="text-xs text-muted-foreground">
-                  No lists available yet
-                </p>
-              ) : (
+              <h4 className="text-sm font-semibold text-foreground">
+                {topic.name}
+              </h4>
+            </div>
+            {!listsByTopic[topic.id]?.length ? (
+              <p className="text-xs text-muted-foreground">
+                No lists available yet
+              </p>
+            ) : (
               <div className="flex flex-col gap-2.5">
                 {listsByTopic[topic.id].map((list) => {
                   const isSelected = selectedIds.has(list.twitter_list_id);
@@ -385,7 +392,11 @@ export function TwitterListsStep({
                           tabIndex={0}
                           onClick={(e) => openMembersDialog(e, list)}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") openMembersDialog(e as unknown as React.MouseEvent, list);
+                            if (e.key === "Enter")
+                              openMembersDialog(
+                                e as unknown as React.MouseEvent,
+                                list,
+                              );
                           }}
                           className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary px-1.5 py-0.5 rounded-md hover:bg-primary/10 transition-colors cursor-pointer opacity-0 group-hover:opacity-100"
                           title="View list members"
@@ -398,9 +409,9 @@ export function TwitterListsStep({
                   );
                 })}
               </div>
-              )}
-            </div>
-          ))}
+            )}
+          </div>
+        ))}
       </div>
 
       <p className="text-xs text-muted-foreground text-center">

@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import {
+  createPrivateTwitterList,
+  addMembersToTwitterList,
+  deleteTwitterList,
+  getUniqueListName,
+} from "@/lib/twitter/lists";
 
 export async function GET() {
   const supabase = await createClient();
@@ -14,7 +21,7 @@ export async function GET() {
 
   const { data: groups, error } = await supabase
     .from("author_groups")
-    .select("id, name")
+    .select("id, name, twitter_list_id")
     .eq("user_id", user.id)
     .order("created_at", { ascending: true });
 
@@ -22,9 +29,199 @@ export async function GET() {
     console.error("Error fetching author groups:", error);
     return NextResponse.json(
       { error: "Failed to fetch author groups" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 
   return NextResponse.json({ groups: groups || [] });
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const { name, authorTwitterUserIds, twitterListId } = body as {
+      name: string;
+      authorTwitterUserIds?: string[];
+      twitterListId?: string;
+    };
+
+    if (!name?.trim()) {
+      return NextResponse.json(
+        { error: "Group name is required" },
+        { status: 400 },
+      );
+    }
+
+    // Create the group in DB
+    const { data: group, error: groupError } = await supabase
+      .from("author_groups")
+      .insert({
+        user_id: user.id,
+        name: name.trim(),
+        twitter_list_id: twitterListId || null,
+      })
+      .select()
+      .single();
+
+    if (groupError) {
+      console.error("Failed to create author group:", groupError);
+      return NextResponse.json(
+        { error: "Failed to create group" },
+        { status: 500 },
+      );
+    }
+
+    // If a twitter_list_id was provided (e.g. importing existing list), we're done
+    if (twitterListId) {
+      return NextResponse.json({ group });
+    }
+
+    // Otherwise, create a private Twitter list for this group
+    const accessToken = await getValidTwitterToken(user.id);
+    if (!accessToken) {
+      console.warn(
+        "[author-groups] No valid Twitter token — group created without list",
+      );
+      return NextResponse.json({ group });
+    }
+
+    const { data: userData } = await supabase
+      .from("users")
+      .select("twitter_id")
+      .eq("id", user.id)
+      .single();
+
+    if (!userData?.twitter_id) {
+      console.warn(
+        "[author-groups] No twitter_id — group created without list",
+      );
+      return NextResponse.json({ group });
+    }
+
+    try {
+      const uniqueName = await getUniqueListName(
+        accessToken,
+        userData.twitter_id,
+        name.trim(),
+      );
+
+      const listId = await createPrivateTwitterList(accessToken, uniqueName);
+
+      // Update the group with the twitter list ID
+      await supabase
+        .from("author_groups")
+        .update({ twitter_list_id: listId })
+        .eq("id", group.id);
+
+      group.twitter_list_id = listId;
+
+      // Add members if provided
+      if (authorTwitterUserIds && authorTwitterUserIds.length > 0) {
+        await addMembersToTwitterList(
+          accessToken,
+          listId,
+          authorTwitterUserIds,
+        );
+      }
+    } catch (listError) {
+      console.error(
+        "[author-groups] Failed to create Twitter list:",
+        listError,
+      );
+      // Group is still created in DB, just without a list
+    }
+
+    return NextResponse.json({ group });
+  } catch (error) {
+    console.error("Error in POST /author-groups:", error);
+    return NextResponse.json(
+      { error: "Failed to create group" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const groupId = searchParams.get("groupId");
+
+    if (!groupId) {
+      return NextResponse.json(
+        { error: "groupId is required" },
+        { status: 400 },
+      );
+    }
+
+    // Get group to find twitter_list_id
+    const { data: group } = await supabase
+      .from("author_groups")
+      .select("id, twitter_list_id")
+      .eq("id", groupId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (!group) {
+      return NextResponse.json({ error: "Group not found" }, { status: 404 });
+    }
+
+    // Delete the Twitter list if it exists
+    if (group.twitter_list_id) {
+      const accessToken = await getValidTwitterToken(user.id);
+      if (accessToken) {
+        try {
+          await deleteTwitterList(accessToken, group.twitter_list_id);
+        } catch (listError) {
+          console.error(
+            "[author-groups] Failed to delete Twitter list:",
+            listError,
+          );
+          // Continue with DB deletion even if list deletion fails
+        }
+      }
+    }
+
+    // Delete the group from DB
+    const { error } = await supabase
+      .from("author_groups")
+      .delete()
+      .eq("id", groupId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      console.error("Failed to delete author group:", error);
+      return NextResponse.json(
+        { error: "Failed to delete group" },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Error in DELETE /author-groups:", error);
+    return NextResponse.json(
+      { error: "Failed to delete group" },
+      { status: 500 },
+    );
+  }
 }
