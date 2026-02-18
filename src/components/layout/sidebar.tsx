@@ -59,7 +59,7 @@ const navigation: NavItem[] = [
   { name: "Content Machine", href: "/categories", icon: Tag },
   {
     name: "Content Sources",
-    href: "/content-sources/communities",
+    href: "/content-sources/authors",
     icon: BookSearch,
   },
   { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
