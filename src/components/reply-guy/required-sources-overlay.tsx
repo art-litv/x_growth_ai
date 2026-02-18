@@ -241,8 +241,8 @@ export function RequiredSourcesOverlay() {
   const hasEnabledSources = sources.some((s) => s.is_enabled);
 
   return (
-    <div className="absolute inset-0 z-20 flex items-start justify-center bg-background/80 backdrop-blur-sm rounded-lg min-h-[500px]">
-      <div className="w-full max-w-xl mx-auto p-6 pt-16">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 min-h-[500px]">
+      <div className="w-full max-w-xl mx-auto p-6">
         <div className="rounded-xl border bg-card shadow-lg p-6 space-y-4">
           <div>
             <h2 className="text-lg font-semibold">Set Up Content Sources</h2>
