@@ -45,7 +45,7 @@ export default async function ReplyGuyLayout({
       initialQueueCount={queueCount ?? 0}
       initialUnansweredCount={unansweredCount ?? 0}
     >
-      <div className="relative p-6 space-y-6 max-w-6xl mx-auto">
+      <div className="relative p-6 space-y-6 max-w-6xl mx-auto h-full">
         <ReplyGuyTabs />
         <Suspense
           fallback={
