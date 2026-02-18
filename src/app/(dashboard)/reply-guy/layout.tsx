@@ -4,7 +4,7 @@ import { ReplyGuyProvider } from "@/components/reply-guy/reply-guy-context";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { RequiredSourcesDialog } from "@/components/reply-guy/required-sources-dialog";
+import { RequiredSourcesOverlay } from "@/components/reply-guy/required-sources-overlay";
 
 export default async function ReplyGuyLayout({
   children,
@@ -45,7 +45,7 @@ export default async function ReplyGuyLayout({
       initialQueueCount={queueCount ?? 0}
       initialUnansweredCount={unansweredCount ?? 0}
     >
-      <div className="p-6 space-y-6 max-w-6xl mx-auto">
+      <div className="relative p-6 space-y-6 max-w-6xl mx-auto">
         <ReplyGuyTabs />
         <Suspense
           fallback={
@@ -56,8 +56,8 @@ export default async function ReplyGuyLayout({
         >
           {children}
         </Suspense>
+        {!hasEnabledSources && <RequiredSourcesOverlay />}
       </div>
-      {!hasEnabledSources && <RequiredSourcesDialog />}
     </ReplyGuyProvider>
   );
 }
