@@ -105,10 +105,10 @@ export async function POST() {
           await addMembersToTwitterList(accessToken, listId, authorIds);
         }
 
-        // Update the group
+        // Update the group — mark as our own list
         await supabase
           .from("author_groups")
-          .update({ twitter_list_id: listId })
+          .update({ twitter_list_id: listId, twitter_list_is_own: true })
           .eq("id", group.id);
 
         results.push({
