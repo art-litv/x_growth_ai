@@ -117,13 +117,14 @@ export async function POST(request: Request) {
 
       const listId = await createPrivateTwitterList(accessToken, uniqueName);
 
-      // Update the group with the twitter list ID
+      // Update the group with the twitter list ID — mark as our own list
       await supabase
         .from("author_groups")
-        .update({ twitter_list_id: listId })
+        .update({ twitter_list_id: listId, twitter_list_is_own: true })
         .eq("id", group.id);
 
       group.twitter_list_id = listId;
+      group.twitter_list_is_own = true;
 
       // Add members if provided
       if (authorTwitterUserIds && authorTwitterUserIds.length > 0) {
@@ -173,10 +174,10 @@ export async function DELETE(request: Request) {
       );
     }
 
-    // Get group to find twitter_list_id
+    // Get group to find twitter_list_id and ownership
     const { data: group } = await supabase
       .from("author_groups")
-      .select("id, twitter_list_id")
+      .select("id, twitter_list_id, twitter_list_is_own")
       .eq("id", groupId)
       .eq("user_id", user.id)
       .single();
@@ -185,8 +186,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Group not found" }, { status: 404 });
     }
 
-    // Delete the Twitter list if it exists
-    if (group.twitter_list_id) {
+    // Only delete the Twitter list if we created it (not imported from user's account)
+    if (group.twitter_list_id && group.twitter_list_is_own) {
       const accessToken = await getValidTwitterToken(user.id);
       if (accessToken) {
         try {
