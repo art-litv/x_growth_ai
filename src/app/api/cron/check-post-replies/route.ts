@@ -365,37 +365,7 @@ async function checkRepliesToUserReplies(
   const allReplies: TwitterReply[] = [];
 
   try {
-    // 1. Use advanced search to find all tweets mentioning user (excluding user's own) with pagination
-    let cursor: string | null = null;
-    let pageCount = 0;
-    const maxPages = 5; // Limit to avoid too many API calls
-
-    do {
-      const baseQuery = encodeURIComponent(
-        `@${user.twitter_username} -from:${user.twitter_username}`,
-      );
-      const searchUrl: string = cursor
-        ? `${TWITTER_API_BASE}/twitter/tweet/advanced_search?query=${baseQuery}&cursor=${cursor}`
-        : `${TWITTER_API_BASE}/twitter/tweet/advanced_search?query=${baseQuery}`;
-
-      const searchRes: Response = await fetch(searchUrl, {
-        headers: { "X-API-Key": apiKey },
-      });
-
-      if (!searchRes.ok) break;
-
-      const searchData = (await searchRes.json()) as {
-        tweets?: TwitterReply[];
-        has_next_page?: boolean;
-        next_cursor?: string;
-      };
-      allReplies.push(...(searchData.tweets || []));
-
-      cursor = searchData.has_next_page ? searchData.next_cursor || null : null;
-      pageCount++;
-    } while (cursor && pageCount < maxPages);
-
-    // 2. Fetch replies to posts in post_queue and find replies to user's comments
+    // Fetch replies to user's comments on post_queue posts (Commeta reply-guy posts only)
     const { data: userPosts } = await supabase
       .from("post_queue")
       .select("id, twitter_post_id, user_reply_tweet_id")
