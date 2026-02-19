@@ -68,12 +68,13 @@ export async function GET() {
       );
     }
 
-    // Get all users
+    // Get all onboarded users
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
         "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at",
-      );
+      )
+      .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
 

@@ -40,10 +40,11 @@ export async function GET() {
       });
     }
 
-    // Get all users with email
+    // Get all onboarded users with email
     const { data: users, error: usersError } = await supabase
       .from("users")
-      .select("id, email, timezone");
+      .select("id, email, timezone")
+      .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
 
