@@ -26,11 +26,12 @@ export async function GET() {
       );
     }
 
-    // Get all users with twitter_username
+    // Get all onboarded users with twitter_username
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select("id, twitter_username")
-      .not("twitter_username", "is", null);
+      .not("twitter_username", "is", null)
+      .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
     if (!users || users.length === 0) {

@@ -48,7 +48,8 @@ export async function GET() {
       .from("users")
       .select(
         "id, email, twitter_username, timezone, active_hours_start, active_hours_end",
-      );
+      )
+      .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
 
