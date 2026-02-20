@@ -101,7 +101,17 @@ export async function GET() {
       const globalAutoposting = userSettings?.autoposting_enabled || false;
       const now = new Date();
 
-      // Find posts that are due
+      // Calculate start of today in user's timezone
+      const userNow = new Date(
+        now.toLocaleString("en-US", { timeZone: timezone }),
+      );
+      const todayStart = new Date(userNow);
+      todayStart.setHours(0, 0, 0, 0);
+      // Convert back to UTC for DB query
+      const offsetMs = userNow.getTime() - now.getTime();
+      const todayStartUTC = new Date(todayStart.getTime() - offsetMs);
+
+      // Find posts that are due — only today's posts (not old ones)
       const { data: duePosts, error: postsError } = await supabase
         .from("generated_posts")
         .select(
@@ -111,6 +121,7 @@ export async function GET() {
         .eq("status", "draft")
         .not("content", "is", null)
         .not("content", "eq", "")
+        .gte("scheduled_date", todayStartUTC.toISOString())
         .lte("scheduled_date", now.toISOString());
 
       if (postsError) {
