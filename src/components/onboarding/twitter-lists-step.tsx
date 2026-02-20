@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Loader2, Check, List, Users, Eye } from "lucide-react";
+import { Loader2, Check, List, Users, Eye, Import } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +35,13 @@ interface RecommendedList {
   member_count: number;
   curator_username: string | null;
   display_order: number;
+}
+
+interface UserTwitterList {
+  id: string;
+  name: string;
+  description: string | null;
+  member_count: number;
 }
 
 interface TwitterListsStepProps {
@@ -246,6 +254,101 @@ export function TwitterListsStep({
     };
   });
 
+  // Import user's own lists state
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [userTwitterLists, setUserTwitterLists] = useState<UserTwitterList[]>(
+    [],
+  );
+  const [loadingUserLists, setLoadingUserLists] = useState(false);
+  const [selectedImportLists, setSelectedImportLists] = useState<Set<string>>(
+    new Set(),
+  );
+  const [isImporting, setIsImporting] = useState(false);
+  const [importedListNames, setImportedListNames] = useState<Set<string>>(
+    new Set(),
+  );
+
+  const openImportDialog = async () => {
+    setSelectedImportLists(new Set());
+    setImportDialogOpen(true);
+    setLoadingUserLists(true);
+    try {
+      const response = await fetch("/api/twitter/lists");
+      const data = await response.json();
+      if (!response.ok) {
+        console.error("Twitter lists API error:", data);
+        toast.error(data.error || "Failed to load your Twitter lists");
+        return;
+      }
+      setUserTwitterLists(data.lists || []);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to load your Twitter lists");
+    } finally {
+      setLoadingUserLists(false);
+    }
+  };
+
+  const toggleImportList = (listId: string) => {
+    const newSelected = new Set(selectedImportLists);
+    if (newSelected.has(listId)) {
+      newSelected.delete(listId);
+    } else {
+      newSelected.add(listId);
+    }
+    setSelectedImportLists(newSelected);
+  };
+
+  const importSelectedLists = async () => {
+    if (selectedImportLists.size === 0) return;
+    setIsImporting(true);
+    const toastId = toast.loading(
+      `Importing ${selectedImportLists.size} list(s)...`,
+    );
+
+    try {
+      let totalAuthors = 0;
+
+      for (const listId of selectedImportLists) {
+        const list = userTwitterLists.find((l) => l.id === listId);
+        if (!list) continue;
+
+        const res = await fetch(
+          "/api/content-sources/author-groups/import-list",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sourceTwitterListId: list.id,
+              name: list.name,
+            }),
+          },
+        );
+
+        if (res.ok) {
+          const result = await res.json();
+          totalAuthors += result.authorsAdded || 0;
+          setImportedListNames((prev) => new Set([...prev, list.name]));
+        } else {
+          const err = await res.json().catch(() => ({}));
+          console.error(`Failed to import list ${list.name}:`, err);
+          toast.error(`Failed to import "${list.name}"`);
+        }
+      }
+
+      toast.success(
+        `Imported ${totalAuthors} authors from ${selectedImportLists.size} list(s)`,
+        { id: toastId },
+      );
+      setImportDialogOpen(false);
+    } catch (error) {
+      console.error("Failed to import lists:", error);
+      toast.error("Failed to import lists", { id: toastId });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   const [membersDialogList, setMembersDialogList] =
     useState<RecommendedList | null>(null);
   const [members, setMembers] = useState<ListMember[]>([]);
@@ -285,34 +388,47 @@ export function TwitterListsStep({
     );
   }
 
-  if (!hasLists) {
-    return (
-      <div className="text-center py-12 space-y-4">
-        <List className="h-12 w-12 mx-auto text-muted-foreground/50" />
-        <div>
-          <h3 className="font-medium text-lg">
-            No recommended lists available yet
-          </h3>
-          <p className="text-muted-foreground text-sm mt-1">
-            You can import Twitter lists later from the Authors tab in your
-            dashboard.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
-      {/* Header info */}
+      {/* Header with import button */}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-muted-foreground">
-          Select lists to import as author groups
+          {hasLists
+            ? "Select lists to import as author groups"
+            : "Import your own Twitter lists"}
         </h3>
-        <span className="text-sm text-primary font-medium">
-          {selectedIds.size} selected
-        </span>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={openImportDialog}
+            disabled={isSaving}
+          >
+            <Import className="h-4 w-4 mr-1.5" />
+            Import your Lists
+          </Button>
+          {hasLists && (
+            <span className="text-sm text-primary font-medium">
+              {selectedIds.size} selected
+            </span>
+          )}
+        </div>
       </div>
+
+      {!hasLists && (
+        <div className="text-center py-8 space-y-4">
+          <List className="h-12 w-12 mx-auto text-muted-foreground/50" />
+          <div>
+            <h3 className="font-medium text-lg">
+              No recommended lists available yet
+            </h3>
+            <p className="text-muted-foreground text-sm mt-1">
+              Use the button above to import your existing Twitter lists, or
+              skip this step.
+            </p>
+          </div>
+        </div>
+      )}
 
       {isSaving && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -322,7 +438,7 @@ export function TwitterListsStep({
       )}
 
       {/* Lists in 3-column grid — one column per topic */}
-      <div className="grid grid-cols-3 gap-5 max-h-[400px] overflow-y-auto py-1">
+      {hasLists && <div className="grid grid-cols-3 gap-5 max-h-[400px] overflow-y-auto py-1">
         {selectedTopics.map((topic) => (
           <div key={topic.id} className="space-y-3">
             <div className="flex items-center gap-2">
@@ -412,12 +528,14 @@ export function TwitterListsStep({
             )}
           </div>
         ))}
-      </div>
+      </div>}
 
-      <p className="text-xs text-muted-foreground text-center">
-        Selected lists will be imported as author groups. You can skip this step
-        if you prefer.
-      </p>
+      {hasLists && (
+        <p className="text-xs text-muted-foreground text-center">
+          Selected lists will be imported as author groups. You can skip this
+          step if you prefer.
+        </p>
+      )}
 
       {/* List Members Dialog */}
       <Dialog
@@ -471,6 +589,92 @@ export function TwitterListsStep({
               </div>
             </ScrollArea>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Import User's Own Lists Dialog */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Import from your X Lists</DialogTitle>
+          </DialogHeader>
+
+          {loadingUserLists ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)")).length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No lists found on your Twitter account.
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-[400px] overflow-y-auto">
+              {userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)")).map((list) => {
+                const alreadyImported = importedListNames.has(list.name);
+
+                return (
+                  <div
+                    key={list.id}
+                    onClick={() =>
+                      !alreadyImported && toggleImportList(list.id)
+                    }
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) =>
+                      !alreadyImported &&
+                      e.key === "Enter" &&
+                      toggleImportList(list.id)
+                    }
+                    className={cn(
+                      "flex items-center justify-between p-3 rounded-lg border transition-all",
+                      alreadyImported
+                        ? "border-border bg-muted/50 cursor-not-allowed opacity-60"
+                        : selectedImportLists.has(list.id)
+                          ? "border-primary ring-2 ring-primary/20 bg-primary/5 cursor-pointer"
+                          : "border-border hover:border-primary/50 cursor-pointer",
+                    )}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-medium text-sm">{list.name}</h4>
+                        {alreadyImported && (
+                          <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                            Imported
+                          </span>
+                        )}
+                      </div>
+                      {list.description && (
+                        <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                          {list.description}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {list.member_count} members
+                      </p>
+                    </div>
+                    {!alreadyImported && selectedImportLists.has(list.id) && (
+                      <Check className="h-5 w-5 text-primary flex-shrink-0 ml-2" />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between mt-4">
+            <span className="text-sm text-muted-foreground">
+              {selectedImportLists.size} lists selected
+            </span>
+            <Button
+              onClick={importSelectedLists}
+              disabled={isImporting || selectedImportLists.size === 0}
+            >
+              {isImporting && (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              )}
+              Import
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

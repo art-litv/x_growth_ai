@@ -9,6 +9,7 @@ import { TwitterSetupStep } from "@/components/onboarding/twitter-setup-step";
 import { KeywordsStep } from "@/components/onboarding/keywords-step";
 import { PreferencesStep } from "@/components/onboarding/preferences-step";
 import { CommunitiesStep } from "@/components/onboarding/communities-step";
+import { TwitterListsStep } from "@/components/onboarding/twitter-lists-step";
 import { TopicsStep, Topic } from "@/components/onboarding/topics-step";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,11 @@ const STEPS = [
     id: "topics",
     title: "Topics",
     description: "Select your areas of interest",
+  },
+  {
+    id: "twitter-lists",
+    title: "Twitter Lists",
+    description: "Import curated lists of authors to follow",
   },
   {
     id: "communities",
@@ -241,6 +247,13 @@ export default function OnboardingPage() {
             maxTopics={PLAN_LIMITS[userPlan].maxTopics}
           />
         );
+      case "twitter-lists":
+        return (
+          <TwitterListsStep
+            onNext={handleNext}
+            selectedTopics={selectedTopics}
+          />
+        );
       case "communities":
         return (
           <CommunitiesStep
@@ -338,6 +351,7 @@ export default function OnboardingPage() {
                   const win = window as unknown as {
                     twitterProfileData?: { description: string };
                     topicsSave?: () => Promise<void>;
+                    twitterListsSave?: () => Promise<void>;
                     communitiesSave?: () => Promise<void>;
                     keywordsSave?: () => Promise<void>;
                     preferencesSave?: () => Promise<void>;
@@ -352,6 +366,9 @@ export default function OnboardingPage() {
                     case "topics":
                       if (win.topicsSave) await win.topicsSave();
                       break;
+                    case "twitter-lists":
+                      if (win.twitterListsSave) await win.twitterListsSave();
+                      break;
                     case "communities":
                       if (win.communitiesSave) await win.communitiesSave();
                       break;
@@ -364,11 +381,11 @@ export default function OnboardingPage() {
                   }
                 }}
                 disabled={
-                  currentStep === 1
+                  STEPS[currentStep].id === "twitter-setup"
                     ? !canProceed
-                    : currentStep === 2
+                    : STEPS[currentStep].id === "topics"
                       ? topicsSelected === 0
-                      : currentStep === 3
+                      : STEPS[currentStep].id === "communities"
                         ? communitiesSelected === 0
                         : isLoading
                 }

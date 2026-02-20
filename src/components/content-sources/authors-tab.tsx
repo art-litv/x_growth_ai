@@ -935,13 +935,13 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-          ) : twitterLists.length === 0 ? (
+          ) : twitterLists.filter((l) => !l.name.endsWith("(Commeta Group)")).length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               No lists found on your Twitter account.
             </div>
           ) : (
             <div className="space-y-2 max-h-[400px] overflow-y-auto">
-              {twitterLists.map((list) => {
+              {twitterLists.filter((l) => !l.name.endsWith("(Commeta Group)")).map((list) => {
                 const existingGroup = groups.find(
                   (g) => g.name.toLowerCase() === list.name.toLowerCase(),
                 );
