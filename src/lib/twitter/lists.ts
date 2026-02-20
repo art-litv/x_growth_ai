@@ -10,7 +10,10 @@ export async function createPrivateTwitterList(
   description?: string,
 ): Promise<string> {
   const client = new TwitterApi(accessToken);
-  const listName = `${name} (Commeta Group)`;
+  const suffix = " (CG)";
+  const maxLen = 25;
+  const truncatedName = name.slice(0, maxLen - suffix.length);
+  const listName = `${truncatedName}${suffix}`;
   const result = await client.v2.createList({
     name: listName,
     description,
