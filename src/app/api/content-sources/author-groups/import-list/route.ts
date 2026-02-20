@@ -153,15 +153,17 @@ export async function POST(request: Request) {
         list_name: name.trim(),
       }));
 
-      const { data: inserted, error: insertError } = await supabase
+      const { data: upserted, error: upsertError } = await supabase
         .from("user_content_authors")
-        .insert(authorsToInsert)
+        .upsert(authorsToInsert, {
+          onConflict: "user_id,twitter_user_id",
+        })
         .select();
 
-      if (insertError) {
-        console.error("[import-list] Failed to insert authors:", insertError);
+      if (upsertError) {
+        console.error("[import-list] Failed to upsert authors:", upsertError);
       } else {
-        authorsAdded = inserted?.length || 0;
+        authorsAdded = upserted?.length || 0;
       }
     }
 
