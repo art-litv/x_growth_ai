@@ -167,9 +167,11 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ group, authorsAdded });
   } catch (error) {
-    console.error("[import-list] Error:", error);
+    const message =
+      error instanceof Error ? error.message : JSON.stringify(error);
+    console.error("[import-list] Error:", message, error);
     return NextResponse.json(
-      { error: "Failed to import list" },
+      { error: `Failed to import list: ${message}` },
       { status: 500 },
     );
   }

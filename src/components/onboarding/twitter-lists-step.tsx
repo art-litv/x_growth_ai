@@ -332,7 +332,7 @@ export function TwitterListsStep({
         } else {
           const err = await res.json().catch(() => ({}));
           console.error(`Failed to import list ${list.name}:`, err);
-          toast.error(`Failed to import "${list.name}"`);
+          toast.error(err?.error || `Failed to import "${list.name}"`);
         }
       }
 
