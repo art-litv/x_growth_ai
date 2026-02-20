@@ -264,7 +264,7 @@ export function TwitterListsStep({
     new Set(),
   );
   const [isImporting, setIsImporting] = useState(false);
-  const [importedListNames, setImportedListNames] = useState<Set<string>>(
+  const [importedListIds, setImportedListIds] = useState<Set<string>>(
     new Set(),
   );
 
@@ -328,7 +328,7 @@ export function TwitterListsStep({
         if (res.ok) {
           const result = await res.json();
           totalAuthors += result.authorsAdded || 0;
-          setImportedListNames((prev) => new Set([...prev, list.name]));
+          setImportedListIds((prev) => new Set([...prev, list.id]));
         } else {
           const err = await res.json().catch(() => ({}));
           console.error(`Failed to import list ${list.name}:`, err);
@@ -603,14 +603,14 @@ export function TwitterListsStep({
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-          ) : userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)")).length === 0 ? (
+          ) : userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)") && !l.name.endsWith("(CG)")).length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               No lists found on your Twitter account.
             </div>
           ) : (
             <div className="space-y-2 max-h-[400px] overflow-y-auto">
-              {userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)")).map((list) => {
-                const alreadyImported = importedListNames.has(list.name);
+              {userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)") && !l.name.endsWith("(CG)")).map((list) => {
+                const alreadyImported = importedListIds.has(list.id);
 
                 return (
                   <div
