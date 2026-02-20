@@ -1,5 +1,5 @@
 /**
- * Direct xAI Responses API client with built-in tool support (x_search, web_search).
+ * Direct xAI Responses API client with built-in tool support (x_search).
  * Tools are only supported via /v1/responses (not chat/completions).
  * This replicates the Grok widget workflow: reason → search X → generate.
  */
@@ -201,17 +201,6 @@ export const xSearchTool = (
   ...options,
 });
 
-export const webSearchTool = (
-  options: {
-    allowed_domains?: string[];
-    excluded_domains?: string[];
-  } = {},
-): XAIToolConfig => ({
-  type: "web_search",
-  ...options,
-});
-
 export const liveSearchTool = (): XAIToolConfig[] => [
   { type: "x_search" },
-  { type: "web_search" },
 ];
