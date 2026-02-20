@@ -6,8 +6,7 @@ import {
   addMembersToTwitterList,
   getUniqueListName,
 } from "@/lib/twitter/lists";
-
-const TWITTER_API_BASE = "https://api.twitterapi.io";
+import { TwitterApi } from "twitter-api-v2";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -56,46 +55,34 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch members from the source list via twitterapi.io
-    const apiKey = process.env.TWITTER_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "Twitter API key not configured" },
-        { status: 500 },
-      );
-    }
-
+    // Fetch members from the source list via official Twitter API v2 (supports private lists)
+    const client = new TwitterApi(accessToken);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const allMembers: any[] = [];
-    let cursor: string | null = null;
-    let hasMore = true;
 
-    while (hasMore) {
-      const url = new URL(`${TWITTER_API_BASE}/twitter/list/members`);
-      url.searchParams.set("list_id", sourceTwitterListId);
-      if (cursor) {
-        url.searchParams.set("cursor", cursor);
-      }
-
-      const response = await fetch(url.toString(), {
-        headers: { "X-API-Key": apiKey },
+    try {
+      const members = await client.v2.listMembers(sourceTwitterListId, {
+        "user.fields": [
+          "profile_image_url",
+          "description",
+          "public_metrics",
+          "username",
+        ],
+        max_results: 100,
       });
 
-      const data = await response.json();
-
-      if (!response.ok || data.status === "error") {
-        console.error(
-          "[import-list] twitterapi.io list members error:",
-          response.status,
-          data.msg,
-        );
-        break;
+      for (const member of members.data?.data || []) {
+        allMembers.push({
+          id: member.id,
+          userName: member.username,
+          name: member.name,
+          profilePicture: member.profile_image_url || null,
+          description: member.description || null,
+          followers: member.public_metrics?.followers_count || 0,
+        });
       }
-
-      allMembers.push(...(data.members || []));
-      cursor = data.next_cursor || null;
-      hasMore = !!data.has_next_page && !!cursor;
-      if (allMembers.length >= 200) break;
+    } catch (e) {
+      console.error("[import-list] Failed to fetch list members via v2:", e);
     }
 
     // Create a new private Twitter list as a Commeta clone
