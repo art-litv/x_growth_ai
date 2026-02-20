@@ -167,7 +167,11 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ group, authorsAdded });
+    return NextResponse.json({
+      group,
+      authorsAdded,
+      membersFetched: allMembers.length,
+    });
   } catch (error) {
     const message =
       error instanceof Error ? error.message : JSON.stringify(error);

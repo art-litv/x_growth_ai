@@ -327,6 +327,7 @@ export function TwitterListsStep({
 
         if (res.ok) {
           const result = await res.json();
+          console.log(`[import-list] ${list.name}: fetched=${result.membersFetched}, added=${result.authorsAdded}`);
           totalAuthors += result.authorsAdded || 0;
           setImportedListIds((prev) => new Set([...prev, list.id]));
         } else {
