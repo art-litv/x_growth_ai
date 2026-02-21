@@ -340,13 +340,21 @@ export async function fetchPostsForUser(
           );
 
           try {
-            const tweets = await fetchListTweets(
+            const allTweets = await fetchListTweets(
               accessToken,
               group.twitter_list_id,
             );
             apiCallsUsed++;
 
-            console.log(`    Raw tweets returned: ${tweets.length}`);
+            // Only keep tweets from the last hour
+            const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+            const tweets = allTweets.filter(
+              (t) => new Date(t.createdAt) >= oneHourAgo,
+            );
+
+            console.log(
+              `    Raw tweets: ${allTweets.length}, after 1h filter: ${tweets.length}`,
+            );
             const addedCount = processTweets(
               tweets,
               "author",
