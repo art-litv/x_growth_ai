@@ -48,6 +48,7 @@ interface TwitterListsStepProps {
   onNext: (selectedListIds: string[]) => void;
   selectedTopics: Topic[];
   onSelectionChange?: (count: number) => void;
+  maxAuthors?: number;
 }
 
 function formatMemberCount(count: number): string {
@@ -64,6 +65,7 @@ export function TwitterListsStep({
   onNext,
   selectedTopics,
   onSelectionChange,
+  maxAuthors = 30,
 }: TwitterListsStepProps) {
   const [listsByTopic, setListsByTopic] = useState<
     Record<string, RecommendedList[]>
@@ -129,6 +131,13 @@ export function TwitterListsStep({
     setSelectedIds(newSelected);
   };
 
+  // Calculate total members across all selected lists
+  const allListsFlat = Object.values(listsByTopic).flat();
+  const totalSelectedMembers = allListsFlat
+    .filter((l) => selectedIds.has(l.twitter_list_id))
+    .reduce((sum, l) => sum + l.member_count, 0);
+  const exceedsLimit = totalSelectedMembers > maxAuthors;
+
   const saveAndContinue = async () => {
     if (selectedIds.size === 0) {
       onNext([]);
@@ -153,6 +162,7 @@ export function TwitterListsStep({
       );
 
       let totalImported = 0;
+      let remainingSlots = maxAuthors;
 
       for (const list of selectedLists) {
         // Create author group with twitter_list_id from the recommended list
@@ -187,8 +197,9 @@ export function TwitterListsStep({
         const data = await response.json();
         const members = data.members || [];
 
-        if (members.length > 0) {
-          const authorsToInsert = members.map(
+        if (members.length > 0 && remainingSlots > 0) {
+          const cappedMembers = members.slice(0, remainingSlots);
+          const authorsToInsert = cappedMembers.map(
             (m: {
               twitter_user_id?: string;
               id?: string;
@@ -223,7 +234,9 @@ export function TwitterListsStep({
           if (insertError) {
             console.error("Failed to insert authors:", insertError);
           } else {
-            totalImported += inserted?.length || 0;
+            const count = inserted?.length || 0;
+            totalImported += count;
+            remainingSlots -= count;
           }
         }
       }
@@ -415,6 +428,14 @@ export function TwitterListsStep({
           )}
         </div>
       </div>
+
+      {exceedsLimit && (
+        <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-400">
+          Selected lists have {totalSelectedMembers} members total, but your
+          plan allows up to {maxAuthors} authors. Only the first{" "}
+          {maxAuthors} will be imported.
+        </div>
+      )}
 
       {!hasLists && (
         <div className="text-center py-8 space-y-4">
