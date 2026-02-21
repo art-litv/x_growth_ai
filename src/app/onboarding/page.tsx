@@ -244,7 +244,7 @@ export default function OnboardingPage() {
           <TopicsStep
             onNext={handleTopicsComplete}
             onSelectionChange={setTopicsSelected}
-            maxTopics={PLAN_LIMITS[userPlan].maxTopics}
+            maxTopics={3}
           />
         );
       case "twitter-lists":
