@@ -7,6 +7,11 @@ import {
   getUniqueListName,
 } from "@/lib/twitter/lists";
 import { TwitterApi } from "twitter-api-v2";
+import {
+  getUserPlan,
+  getEffectiveLimits,
+  ADMIN_LIMITS,
+} from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -85,6 +90,40 @@ export async function POST(request: Request) {
       console.error("[import-list] Failed to fetch list members via v2:", e);
     }
 
+    // Enforce plan author limit
+    const userPlan = await getUserPlan(supabase, user.id);
+    const limits = userPlan.isAdmin
+      ? ADMIN_LIMITS
+      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+    const { count: currentAuthorCount, error: countError } = await supabase
+      .from("user_content_authors")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id);
+
+    if (countError) {
+      console.error("[import-list] Failed to check author count:", countError);
+      return NextResponse.json(
+        { error: "Failed to check author limit" },
+        { status: 500 },
+      );
+    }
+
+    const remaining = Math.max(0, limits.maxAuthors - (currentAuthorCount ?? 0));
+
+    if (remaining === 0) {
+      return NextResponse.json(
+        {
+          error: `Author limit reached (${limits.maxAuthors}). Remove some authors to add new ones.`,
+          code: "LIMIT_REACHED",
+        },
+        { status: 403 },
+      );
+    }
+
+    // Cap members to remaining slots
+    const cappedMembers = allMembers.slice(0, remaining);
+
     // Create a new private Twitter list as a Commeta clone
     const uniqueName = await getUniqueListName(
       accessToken,
@@ -94,8 +133,8 @@ export async function POST(request: Request) {
 
     const newListId = await createPrivateTwitterList(accessToken, uniqueName);
 
-    // Add members to the new private list
-    const memberTwitterIds = allMembers
+    // Add capped members to the new private list
+    const memberTwitterIds = cappedMembers
       .map((m) => m.id)
       .filter(Boolean) as string[];
 
@@ -125,8 +164,8 @@ export async function POST(request: Request) {
 
     // Insert authors into user_content_authors
     let authorsAdded = 0;
-    if (allMembers.length > 0) {
-      const authorsToInsert = allMembers.map((m) => ({
+    if (cappedMembers.length > 0) {
+      const authorsToInsert = cappedMembers.map((m) => ({
         user_id: user.id,
         twitter_user_id: m.id || "",
         username: m.userName || "",
@@ -154,10 +193,15 @@ export async function POST(request: Request) {
       }
     }
 
+    const skipped = allMembers.length - cappedMembers.length;
+
     return NextResponse.json({
       group,
       authorsAdded,
       membersFetched: allMembers.length,
+      ...(skipped > 0 && {
+        warning: `Only ${cappedMembers.length} of ${allMembers.length} members added — author limit is ${limits.maxAuthors}.`,
+      }),
     });
   } catch (error) {
     const message =
