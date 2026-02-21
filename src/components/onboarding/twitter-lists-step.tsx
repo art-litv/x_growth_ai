@@ -199,6 +199,7 @@ export function TwitterListsStep({
               followers_count: number;
               profile_url: string | null;
             }) => ({
+              user_id: user.id,
               twitter_user_id: m.twitter_user_id || m.id,
               username: m.username,
               name: m.name,
@@ -212,18 +213,17 @@ export function TwitterListsStep({
             }),
           );
 
-          const res = await fetch("/api/content-sources/authors", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ authors: authorsToInsert }),
-          });
+          const { data: inserted, error: insertError } = await supabase
+            .from("user_content_authors")
+            .upsert(authorsToInsert, {
+              onConflict: "user_id,twitter_user_id",
+            })
+            .select();
 
-          if (res.ok) {
-            const result = await res.json();
-            totalImported += result.added || 0;
-            if (result.warning) {
-              toast.warning(result.warning);
-            }
+          if (insertError) {
+            console.error("Failed to insert authors:", insertError);
+          } else {
+            totalImported += inserted?.length || 0;
           }
         }
       }
