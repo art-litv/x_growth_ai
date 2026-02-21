@@ -150,11 +150,6 @@ export function TwitterListsStep({
     );
 
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
       // Gather all selected lists
       const allLists = Object.values(listsByTopic).flat();
       const selectedLists = allLists.filter((l) =>
@@ -162,82 +157,28 @@ export function TwitterListsStep({
       );
 
       let totalImported = 0;
-      let remainingSlots = maxAuthors;
 
       for (const list of selectedLists) {
-        // Create author group with twitter_list_id from the recommended list
-        const { data: groupData, error: groupError } = await supabase
-          .from("author_groups")
-          .insert({
-            user_id: user.id,
-            name: list.name,
-            twitter_list_id: list.twitter_list_id,
-          })
-          .select()
-          .single();
-
-        if (groupError) {
-          console.error("Failed to create group for list:", list.name);
-          continue;
-        }
-
-        // Fetch list members
-        const response = await fetch(
-          `/api/twitter/lists/${list.twitter_list_id}/members`,
-        );
-        if (!response.ok) {
-          console.error(
-            "Failed to fetch list members:",
-            list.twitter_list_id,
-            response.status,
-          );
-          continue;
-        }
-
-        const data = await response.json();
-        const members = data.members || [];
-
-        if (members.length > 0 && remainingSlots > 0) {
-          const cappedMembers = members.slice(0, remainingSlots);
-          const authorsToInsert = cappedMembers.map(
-            (m: {
-              twitter_user_id?: string;
-              id?: string;
-              username: string;
-              name: string;
-              avatar_url: string | null;
-              description: string | null;
-              followers_count: number;
-              profile_url: string | null;
-            }) => ({
-              user_id: user.id,
-              twitter_user_id: m.twitter_user_id || m.id,
-              username: m.username,
-              name: m.name,
-              avatar_url: m.avatar_url,
-              description: m.description,
-              followers_count: m.followers_count,
-              profile_url: m.profile_url,
-              source: "list_import",
-              group_id: groupData.id,
-              list_name: list.name,
+        const res = await fetch(
+          "/api/content-sources/author-groups/import-list",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sourceTwitterListId: list.twitter_list_id,
+              name: list.name,
             }),
-          );
+          },
+        );
 
-          const { data: inserted, error: insertError } = await supabase
-            .from("user_content_authors")
-            .upsert(authorsToInsert, {
-              onConflict: "user_id,twitter_user_id",
-            })
-            .select();
-
-          if (insertError) {
-            console.error("Failed to insert authors:", insertError);
-          } else {
-            const count = inserted?.length || 0;
-            totalImported += count;
-            remainingSlots -= count;
-          }
+        if (res.ok) {
+          const result = await res.json();
+          console.log(`[import-list] ${list.name}: fetched=${result.membersFetched}, added=${result.authorsAdded}`);
+          totalImported += result.authorsAdded || 0;
+        } else {
+          const err = await res.json().catch(() => ({}));
+          console.error(`Failed to import list ${list.name}:`, err);
+          toast.error(err?.error || `Failed to import "${list.name}"`);
         }
       }
 

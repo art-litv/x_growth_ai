@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getUserPlan, getPlanLimits, ADMIN_LIMITS } from "@/lib/plans/limits";
+import {
+  getUserPlan,
+  getEffectiveLimits,
+  ADMIN_LIMITS,
+} from "@/lib/plans/limits";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -21,7 +25,7 @@ export async function PUT(request: Request) {
     const userPlan = await getUserPlan(supabase, user.id);
     const limits = userPlan.isAdmin
       ? ADMIN_LIMITS
-      : getPlanLimits(userPlan.plan);
+      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
 
     const maxDailyPosts = Math.max(1, Math.floor(limits.maxPostsPerMonth / 30));
     const LIMITS = {

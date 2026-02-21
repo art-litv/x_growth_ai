@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
-import { getUserPlan, getPlanLimits } from "@/lib/plans/limits";
+import { getUserPlan, getEffectiveLimits } from "@/lib/plans/limits";
 import { fetchPostsForUser } from "@/lib/twitter/fetch-posts-for-user";
 
 export async function GET() {
@@ -15,13 +15,13 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { plan, isAdmin } = await getUserPlan(
+    const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
       supabase,
       user.id,
     );
     const limits = isAdmin
       ? { allowForceRefresh: true, maxDailyForceRefreshes: Infinity }
-      : getPlanLimits(plan);
+      : getEffectiveLimits(plan, planLimitsOverride);
 
     if (!limits.allowForceRefresh) {
       return NextResponse.json({
@@ -79,7 +79,7 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { plan, isAdmin } = await getUserPlan(
+    const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
       supabase,
       user.id,
     );
@@ -88,7 +88,7 @@ export async function POST() {
           allowForceRefresh: true,
           maxDailyForceRefreshes: Infinity,
         }
-      : getPlanLimits(plan);
+      : getEffectiveLimits(plan, planLimitsOverride);
 
     if (!limits.allowForceRefresh) {
       return NextResponse.json(

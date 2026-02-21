@@ -5,7 +5,7 @@ import { getUser } from "@/lib/supabase/queries/users";
 import { RepliesPageClient } from "@/components/replies/replies-page-client";
 import {
   getUserPlan,
-  getPlanLimits,
+  getEffectiveLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 
@@ -25,7 +25,7 @@ export default async function RepliesPage() {
 
   const limits = planData.isAdmin
     ? ADMIN_LIMITS
-    : getPlanLimits(planData.plan);
+    : getEffectiveLimits(planData.plan, planData.planLimitsOverride);
 
   // Calculate force refresh status
   let refreshCount = userData.daily_force_refresh_count ?? 0;

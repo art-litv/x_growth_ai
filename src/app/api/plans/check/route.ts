@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getUserPlan, getPlanLimits } from "@/lib/plans/limits";
+import { getUserPlan, getEffectiveLimits } from "@/lib/plans/limits";
 
 export async function GET(request: Request) {
   try {
@@ -17,7 +17,10 @@ export async function GET(request: Request) {
     const feature = url.searchParams.get("feature");
 
     const userPlan = await getUserPlan(supabase, user.id);
-    const limits = getPlanLimits(userPlan.plan);
+    const limits = getEffectiveLimits(
+      userPlan.plan,
+      userPlan.planLimitsOverride,
+    );
 
     // If a specific feature is requested, check it
     if (feature) {
