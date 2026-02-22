@@ -43,17 +43,45 @@ export function ReplyGuyTabs() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between">
-        <PageTitle
-          title="Reply Guy"
-          description={activeTab.description}
-          infoTooltip="Engage with posts and manage replies to grow your audience"
-        />
+      <div className="flex items-start justify-end md:justify-between">
+        <div className="hidden md:block">
+          <PageTitle
+            title="Reply Guy"
+            description={activeTab.description}
+            infoTooltip="Engage with posts and manage replies to grow your audience"
+          />
+        </div>
         <div className="flex gap-2">
+          {/* Mobile: icon-only buttons */}
+          <Button
+            variant="outline"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setNotificationDialogOpen(true)}
+          >
+            <Bell className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setPriorityDialogOpen(true)}
+          >
+            <Settings2 className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="md:hidden"
+            onClick={() => setBlacklistDialogOpen(true)}
+          >
+            <Ban className="h-4 w-4" />
+          </Button>
+          {/* Desktop: all buttons with labels */}
           <Button
             variant="outline"
             size="sm"
-            className="gap-2"
+            className="hidden md:flex gap-2"
             onClick={() => setNotificationDialogOpen(true)}
           >
             <Bell className="h-4 w-4" />
@@ -62,7 +90,7 @@ export function ReplyGuyTabs() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-2"
+            className="hidden md:flex gap-2"
             onClick={() => setPriorityDialogOpen(true)}
           >
             <Settings2 className="h-4 w-4" />
@@ -71,7 +99,7 @@ export function ReplyGuyTabs() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-2"
+            className="hidden md:flex gap-2"
             onClick={() => setBlacklistDialogOpen(true)}
           >
             <Ban className="h-4 w-4" />
@@ -79,7 +107,7 @@ export function ReplyGuyTabs() {
           </Button>
         </div>
       </div>
-      <div className="flex border-b">
+      <div className="hidden md:flex border-b">
         {tabs.map((tab) => {
           const isActive =
             pathname === tab.href || pathname.startsWith(tab.href + "/");

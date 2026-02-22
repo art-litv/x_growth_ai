@@ -1,5 +1,7 @@
 import { Sidebar } from "./sidebar";
 import { FeedbackWidget } from "@/components/feedback-widget";
+import { MobileReplyGuyRedirect } from "./mobile-reply-guy-redirect";
+import { MobileWelcomeDialog } from "./mobile-welcome-dialog";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -8,9 +10,11 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <div className="flex h-screen bg-background">
+      <MobileReplyGuyRedirect />
+      <MobileWelcomeDialog />
       <Sidebar />
       <main className="flex-1 overflow-auto">{children}</main>
-      <FeedbackWidget />
+      <div className="hidden md:block"><FeedbackWidget /></div>
     </div>
   );
 }

@@ -94,5 +94,23 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Mobile redirect: send mobile users directly to reply-guy before any page renders
+  if (user && !isPublicRoute && !isApiRoute) {
+    const ua = request.headers.get("user-agent") ?? "";
+    const isMobile = /Android.*Mobile|iPhone|iPod|IEMobile|Opera Mini/i.test(ua);
+    const pathname = request.nextUrl.pathname;
+    const isMobileExcluded =
+      pathname.startsWith("/reply-guy") ||
+      pathname.startsWith("/onboarding") ||
+      pathname.startsWith("/pricing") ||
+      pathname.startsWith("/beta-expired");
+
+    if (isMobile && !isMobileExcluded) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/reply-guy/new-posts";
+      return NextResponse.redirect(url);
+    }
+  }
+
   return supabaseResponse;
 }

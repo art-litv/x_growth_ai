@@ -10,8 +10,6 @@ import {
   Settings,
   LogOut,
   PenTool,
-  Menu,
-  X,
   ChevronDown,
   BookSearch,
   FlaskConical,
@@ -88,7 +86,6 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = createClient();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -156,8 +153,6 @@ export function Sidebar() {
     router.push("/login");
   };
 
-  const closeMobile = () => setMobileOpen(false);
-
   const toggleGroup = (groupName: string) => {
     setExpandedGroups((prev) =>
       prev.includes(groupName)
@@ -188,10 +183,7 @@ export function Sidebar() {
     );
   };
 
-  const renderNavItem = (
-    item: (typeof navigation)[number],
-    isMobile: boolean = false,
-  ) => {
+  const renderNavItem = (item: (typeof navigation)[number]) => {
     if ("children" in item && item.children) {
       const isExpanded = expandedGroups.includes(item.name);
       const isActive = isGroupActive(item.children);
@@ -228,7 +220,6 @@ export function Sidebar() {
                   <Link
                     key={child.name}
                     href={child.href}
-                    onClick={isMobile ? closeMobile : undefined}
                     className={cn(
                       "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
                       isChildActive
@@ -252,7 +243,6 @@ export function Sidebar() {
       <Link
         key={item.name}
         href={item.href!}
-        onClick={isMobile ? closeMobile : undefined}
         className={cn(
           "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
           isActive
@@ -293,158 +283,8 @@ export function Sidebar() {
     );
   };
 
-  const renderMobileNavItem = (item: (typeof navigation)[number]) => {
-    if ("children" in item && item.children) {
-      const isActive = isGroupActive(item.children);
-      return (
-        <Link
-          key={item.name}
-          href={item.children[0].href}
-          className={cn(
-            "flex items-center justify-center p-3 rounded-lg transition-colors",
-            isActive
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-          )}
-          title={item.name}
-        >
-          <item.icon className="h-5 w-5" />
-        </Link>
-      );
-    }
-
-    const isActive = isItemActive(item);
-    return (
-      <Link
-        key={item.name}
-        href={item.href!}
-        className={cn(
-          "flex items-center justify-center p-3 rounded-lg transition-colors",
-          isActive
-            ? "bg-primary text-primary-foreground"
-            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        )}
-        title={item.name}
-      >
-        <item.icon className="h-5 w-5" />
-      </Link>
-    );
-  };
-
   return (
     <>
-      {/* Mobile collapsed sidebar - icons only */}
-      <div className="md:hidden flex flex-col h-full w-16 bg-card border-r">
-        <div className="p-2 flex flex-col items-center gap-1">
-          <ThemeLogo iconOnly width={128} height={32} />
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setMobileOpen(true)}
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-        </div>
-        <nav className="flex-1 px-2 space-y-1">
-          {navigation.map((item) => renderMobileNavItem(item))}
-        </nav>
-        <div className="p-2 border-t space-y-1">
-          <div className="flex justify-center py-2">
-            <ThemeToggle />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="w-full"
-            onClick={handleLogout}
-            title="Logout"
-          >
-            <LogOut className="h-5 w-5" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Mobile drawer overlay */}
-      {mobileOpen && (
-        <div
-          className="md:hidden fixed inset-0 bg-black/50 z-40"
-          onClick={closeMobile}
-        />
-      )}
-
-      {/* Mobile drawer - absolutely positioned */}
-      <div
-        className={cn(
-          "md:hidden fixed top-0 left-0 h-full w-64 bg-card border-r z-50 transform transition-transform duration-200 ease-in-out",
-          mobileOpen ? "translate-x-0" : "-translate-x-full",
-        )}
-      >
-        <div className="px-3 py-3 flex items-center justify-between">
-          <Button variant="ghost" size="icon" onClick={closeMobile}>
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
-        <div className="px-3 pb-3 flex items-center gap-3">
-          <Avatar className="h-10 w-10">
-            <AvatarImage
-              src={userInfo?.avatarUrl || undefined}
-              alt={userInfo?.fullName}
-            />
-            <AvatarFallback className="bg-primary text-primary-foreground">
-              {userInfo ? getInitials(userInfo.fullName) : "U"}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col">
-            <span className="text-sm font-semibold truncate max-w-[120px] flex items-center gap-1">
-              {userInfo?.fullName || "User"}
-              {userInfo?.isBlueVerified && (
-                <BadgeCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-              )}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
-                "Open Beta"}
-            </span>
-          </div>
-          <StreakStatus />
-        </div>
-        <nav className="flex-1 px-3 space-y-1">
-          {navigation.map((item) => renderNavItem(item, true))}
-          {userInfo?.isAdmin && (
-            <Link
-              href="/admin"
-              onClick={closeMobile}
-              className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                pathname.startsWith("/admin")
-                  ? "bg-destructive text-destructive-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-              )}
-            >
-              <Shield className="h-5 w-5" />
-              Admin Panel
-            </Link>
-          )}
-        </nav>
-        {/* Mobile drawer footer */}
-        <div className="absolute bottom-0 left-0 right-0 p-3 bg-card">
-          <div className="border-t pt-1 mt-1 space-y-1">
-            <div className="flex items-center justify-between px-3 py-2">
-              <span className="text-sm text-muted-foreground">Theme</span>
-              <ThemeToggle />
-            </div>
-            <Button
-              variant="ghost"
-              className="w-full justify-start gap-3"
-              onClick={handleLogout}
-            >
-              <LogOut className="h-5 w-5" />
-              Logout
-            </Button>
-          </div>
-        </div>
-      </div>
-
       {/* Desktop sidebar */}
       <div
         className={cn(

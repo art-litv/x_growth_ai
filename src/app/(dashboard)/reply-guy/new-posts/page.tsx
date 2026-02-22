@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { getPostQueue } from "@/lib/supabase/queries/queue";
 import { getUser } from "@/lib/supabase/queries/users";
-import { RepliesPageClient } from "@/components/replies/replies-page-client";
+import { RepliesViewSwitcher } from "@/components/replies/replies-view-switcher";
 import {
   getUserPlan,
   getEffectiveLimits,
@@ -35,7 +35,7 @@ export default async function NewPostsPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <RepliesPageClient
+      <RepliesViewSwitcher
         initialQueue={queue}
         userTimezone={userData.timezone || "UTC"}
         activeHoursStart={userData.active_hours_start ?? 9}
