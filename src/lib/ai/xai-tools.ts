@@ -185,6 +185,9 @@ export async function callXAIWithTools({
     );
   }
 
+  // Strip Grok citation/render artifacts like <grok:render type="...">...</grok:render>
+  content = content.replace(/<grok:[^>]*>[\s\S]*?<\/grok:[^>]*>/g, "").trim();
+
   return { content, reasoning };
 }
 
