@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { FeedbackSubmittedEmail } from "@/lib/email/feedback-submitted";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -64,6 +65,55 @@ export async function sendNewPostEmail({
     return { success: true };
   } catch (error) {
     console.error("Failed to send email:", error);
+    return { success: false, error };
+  }
+}
+
+interface SendFeedbackNotificationParams {
+  adminEmails: string[];
+  type: "bug" | "feature" | "other";
+  title: string;
+  description: string | null;
+  userName: string | null;
+  userEmail: string;
+  pageUrl: string | null;
+}
+
+export async function sendFeedbackNotification({
+  adminEmails,
+  type,
+  title,
+  description,
+  userName,
+  userEmail,
+  pageUrl,
+}: SendFeedbackNotificationParams) {
+  const feedbackUrl = `${APP_URL}/admin/feedback`;
+  const typeLabels: Record<string, string> = {
+    bug: "Bug Report",
+    feature: "Feature Request",
+    other: "Feedback",
+  };
+  const label = typeLabels[type] || "Feedback";
+
+  try {
+    await resend.emails.send({
+      from: "Commeta <notifications@aisosupport.space>",
+      to: adminEmails,
+      subject: `[${label}] ${title}`,
+      react: FeedbackSubmittedEmail({
+        type,
+        title,
+        description,
+        userName,
+        userEmail,
+        pageUrl,
+        feedbackUrl,
+      }),
+    });
+    return { success: true };
+  } catch (error) {
+    console.error("[feedback] Failed to send admin notification:", error);
     return { success: false, error };
   }
 }

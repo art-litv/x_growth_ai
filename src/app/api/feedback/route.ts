@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { sendFeedbackNotification } from "@/lib/resend/client";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -43,6 +44,35 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
+
+    // Send email notification to admin users (fire-and-forget)
+    (async () => {
+      try {
+        const serviceClient = await createServiceClient();
+        const { data: admins } = await serviceClient
+          .from("users")
+          .select("email")
+          .eq("is_admin", true);
+
+        const adminEmails = (admins || [])
+          .map((a) => a.email)
+          .filter(Boolean) as string[];
+
+        if (adminEmails.length > 0) {
+          await sendFeedbackNotification({
+            adminEmails,
+            type,
+            title: title.trim(),
+            description: description?.trim() || null,
+            userName: user.user_metadata?.full_name || null,
+            userEmail: user.email || "",
+            pageUrl: pageUrl || null,
+          });
+        }
+      } catch (err) {
+        console.error("[feedback] Failed to notify admins:", err);
+      }
+    })();
 
     return NextResponse.json({ success: true, id: data.id });
   } catch (err) {
