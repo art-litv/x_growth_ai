@@ -279,7 +279,7 @@ export function ContentSourcePriorityDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="max-w-xl!"
+        className="max-w-xl! max-h-[90svh] flex flex-col"
         showCloseButton={!required || hasEnabledSources}
       >
         <DialogHeader>
@@ -294,11 +294,11 @@ export function ContentSourcePriorityDialog({
         </DialogHeader>
 
         {isLoading ? (
-          <div className="flex items-center justify-center py-8">
+          <div className="flex items-center justify-center py-8 flex-1">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-4 overflow-y-auto flex-1 min-h-0">
             {sources.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground">
                 No content sources configured. Add sources below to start
