@@ -26,6 +26,27 @@ interface TwitterReply {
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
+// Only check posts published in the last 7 days
+const POST_AGE_LIMIT_DAYS = 7;
+// Only ingest replies created in the last 48 hours
+const REPLY_AGE_LIMIT_HOURS = 48;
+
+/**
+ * Returns true if the reply's createdAt is within REPLY_AGE_LIMIT_HOURS of now.
+ */
+function isReplyRecent(reply: TwitterReply): boolean {
+  const createdAt = reply.createdAt;
+  if (!createdAt) return true; // if no date, allow it (conservative)
+
+  const replyDate = new Date(createdAt);
+  if (isNaN(replyDate.getTime())) return true; // unparseable date, allow
+
+  const cutoff = new Date(
+    Date.now() - REPLY_AGE_LIMIT_HOURS * 60 * 60 * 1000,
+  );
+  return replyDate >= cutoff;
+}
+
 export async function GET() {
   const runId = await logCronJobStart("check-post-replies");
 
@@ -146,12 +167,18 @@ async function checkRepliesForUser(
   user: { id: string; twitter_username: string | null },
   apiKey: string,
 ): Promise<number> {
+  // Only check posts published in the last N days
+  const postAgeCutoff = new Date(
+    Date.now() - POST_AGE_LIMIT_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
+
   const { data: publishedPosts, error: postsError } = await supabase
     .from("generated_posts")
     .select("id, twitter_post_id, replies_count")
     .eq("user_id", user.id)
     .eq("status", "published")
-    .not("twitter_post_id", "is", null);
+    .not("twitter_post_id", "is", null)
+    .gte("published_at", postAgeCutoff);
 
   if (postsError) throw postsError;
   if (!publishedPosts || publishedPosts.length === 0) return 0;
@@ -296,6 +323,13 @@ async function checkRepliesForUser(
         const replyId = reply.id || reply.tweetId || reply.id_str;
         if (!replyId || existingReplyIds.has(replyId)) continue;
 
+        // Only accept direct replies to this post (not deeper thread replies)
+        const inReplyToId = reply.inReplyToId;
+        if (inReplyToId && inReplyToId !== post.twitter_post_id) continue;
+
+        // Skip old replies
+        if (!isReplyRecent(reply)) continue;
+
         const authorUsername =
           reply.author?.userName ||
           reply.author?.username ||
@@ -362,25 +396,35 @@ async function checkRepliesToUserReplies(
   console.log(`Searching for replies to @${user.twitter_username}'s comments`);
 
   let newRepliesCount = 0;
-  const allReplies: TwitterReply[] = [];
+
+  // Only check posts from the last N days
+  const postAgeCutoff = new Date(
+    Date.now() - POST_AGE_LIMIT_DAYS * 24 * 60 * 60 * 1000,
+  ).toISOString();
 
   try {
-    // Fetch replies to user's comments on post_queue posts (Commeta reply-guy posts only)
+    // Fetch replies to user's comments on post_queue posts (reply-guy posts only)
     const { data: userPosts } = await supabase
       .from("post_queue")
       .select("id, twitter_post_id, user_reply_tweet_id")
       .eq("user_id", user.id)
       .eq("status", "liked")
+      .gte("created_at", postAgeCutoff)
       .order("created_at", { ascending: false })
       .limit(30);
+
+    // Collect replies per-post (with the user_reply_tweet_id they belong to)
+    interface ReplyWithContext extends TwitterReply {
+      _userReplyTweetId: string;
+    }
+    const allReplies: ReplyWithContext[] = [];
 
     for (const post of userPosts || []) {
       if (!post.twitter_post_id) continue;
 
       try {
         if (post.user_reply_tweet_id) {
-          // --- Optimization: user_reply_tweet_id already known ---
-          // Fetch replies to user's reply directly (1 call instead of 2-3)
+          // user_reply_tweet_id already known — fetch replies to it directly
           const directUrl = `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${post.user_reply_tweet_id}`;
           const directRes = await fetch(directUrl, {
             headers: { "X-API-Key": apiKey },
@@ -388,7 +432,16 @@ async function checkRepliesToUserReplies(
 
           if (directRes.ok) {
             const directData = await directRes.json();
-            allReplies.push(...(directData.replies || []));
+            const replies: TwitterReply[] = directData.replies || [];
+            // Only keep direct replies to the user's tweet
+            for (const r of replies) {
+              if (r.inReplyToId === post.user_reply_tweet_id) {
+                allReplies.push({
+                  ...r,
+                  _userReplyTweetId: post.user_reply_tweet_id,
+                });
+              }
+            }
           }
         } else {
           // user_reply_tweet_id not yet known — fetch parent post replies to discover it
@@ -400,24 +453,31 @@ async function checkRepliesToUserReplies(
           if (!repliesRes.ok) continue;
 
           const repliesData = await repliesRes.json();
-          const postReplies = repliesData.replies || [];
+          const postReplies: TwitterReply[] = repliesData.replies || [];
 
           // Find user's reply in this thread
           const userReply = postReplies.find(
-            (r: TwitterReply) =>
+            (r) =>
               r.author?.userName?.toLowerCase() ===
               user.twitter_username?.toLowerCase(),
           );
 
-          if (userReply) {
+          if (userReply && userReply.id) {
             // Persist the discovered user_reply_tweet_id for future runs
             await supabase
               .from("post_queue")
               .update({ user_reply_tweet_id: userReply.id })
               .eq("id", post.id);
 
-            // Fetch replies to the user's reply
-            if (userReply.replyCount > 0) {
+            // Collect direct replies to the user's reply from the parent thread
+            for (const r of postReplies) {
+              if (r.inReplyToId === userReply.id) {
+                allReplies.push({ ...r, _userReplyTweetId: userReply.id });
+              }
+            }
+
+            // Also fetch dedicated replies if the user's reply has a reply count
+            if (userReply.replyCount && userReply.replyCount > 0) {
               const userReplyRepliesUrl = `${TWITTER_API_BASE}/twitter/tweet/replies?tweetId=${userReply.id}`;
               const userReplyRepliesRes = await fetch(userReplyRepliesUrl, {
                 headers: { "X-API-Key": apiKey },
@@ -425,15 +485,16 @@ async function checkRepliesToUserReplies(
 
               if (userReplyRepliesRes.ok) {
                 const userReplyRepliesData = await userReplyRepliesRes.json();
-                allReplies.push(...(userReplyRepliesData.replies || []));
+                const nestedReplies: TwitterReply[] =
+                  userReplyRepliesData.replies || [];
+                // Only direct replies to user's tweet
+                for (const r of nestedReplies) {
+                  if (r.inReplyToId === userReply.id) {
+                    allReplies.push({ ...r, _userReplyTweetId: userReply.id });
+                  }
+                }
               }
             }
-
-            // Also check inReplyToId in the parent thread
-            const repliesToUserReply = postReplies.filter(
-              (r: TwitterReply) => r.inReplyToId === userReply.id,
-            );
-            allReplies.push(...repliesToUserReply);
           }
         }
       } catch (e) {
@@ -446,7 +507,7 @@ async function checkRepliesToUserReplies(
 
     // Deduplicate replies
     const seenIds = new Set<string>();
-    const replies = allReplies.filter((r: TwitterReply) => {
+    const replies = allReplies.filter((r) => {
       const id = r.id || r.tweetId;
       if (!id || seenIds.has(id)) return false;
       seenIds.add(id);
@@ -454,9 +515,6 @@ async function checkRepliesToUserReplies(
     });
 
     console.log(`Found ${replies.length} replies to @${user.twitter_username}`);
-    if (replies.length > 0) {
-      console.log(`First reply inReplyToId: ${replies[0].inReplyToId}`);
-    }
 
     if (replies.length === 0) return 0;
 
@@ -465,8 +523,6 @@ async function checkRepliesToUserReplies(
       .from("post_replies")
       .select("twitter_reply_id")
       .eq("user_id", user.id);
-
-    // Note: This includes ALL existing replies (answered or not) to prevent re-fetching
 
     const existingReplyIds = new Set(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -496,13 +552,12 @@ async function checkRepliesToUserReplies(
       if (authorUsername.toLowerCase() === user.twitter_username?.toLowerCase())
         continue;
 
-      // Find matching post_queue entry by inReplyToId (optional)
-      const inReplyToId = reply.inReplyToId;
-      const postQueueId = inReplyToId
-        ? postByReplyId.get(inReplyToId) ||
-          postByTwitterId.get(inReplyToId) ||
-          null
-        : null;
+      // Skip old replies
+      if (!isReplyRecent(reply)) continue;
+
+      // Find matching post_queue entry
+      const postQueueId =
+        postByReplyId.get(reply._userReplyTweetId) || null;
 
       console.log(`Inserting reply ${replyId} from @${authorUsername}`);
 
