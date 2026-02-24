@@ -188,7 +188,7 @@ export async function getUserPlan(
 
   const plan = isPlanName(data.subscription_plan)
     ? data.subscription_plan
-    : "basic";
+    : "open_beta";
 
   // Auto-reset monthly post count if past the reset date
   let monthlyPostCount = data.monthly_post_count ?? 0;
