@@ -34,7 +34,7 @@ export async function GET() {
     const { data: userData } = await supabase
       .from("users")
       .select(
-        "notification_frequency, active_hours_start, active_hours_end",
+        "notification_frequency",
       )
       .eq("id", user.id)
       .single();
@@ -90,7 +90,6 @@ export async function GET() {
       dailyGoal,
       currentPending,
       minPostsPerFetch,
-      fetchesPerDay,
       frequency,
     });
   } catch (error) {

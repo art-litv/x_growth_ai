@@ -9,7 +9,6 @@ interface GoalsCheckResponse {
   dailyGoal?: number;
   currentPending?: number;
   minPostsPerFetch?: number;
-  fetchesPerDay?: number;
   frequency?: string;
 }
 
