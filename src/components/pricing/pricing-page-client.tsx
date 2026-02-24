@@ -136,15 +136,13 @@ export function PricingPageClient({
   const [loadingPortal, setLoadingPortal] = useState(false);
 
   const isOnboarding = mode === "onboarding";
-  // Normalize open_beta to basic for comparison
-  const effectivePlan =
-    currentPlan === "open_beta" ? "basic" : currentPlan;
-  const currentPlanIndex = effectivePlan
-    ? planOrder.indexOf(effectivePlan as "basic" | "pro" | "max")
+  // open_beta users have no paid plan index (treated as below basic)
+  const currentPlanIndex = currentPlan && currentPlan !== "open_beta"
+    ? planOrder.indexOf(currentPlan as "basic" | "pro" | "max")
     : -1;
 
   async function handleSubscribe(targetPlan: "basic" | "pro" | "max") {
-    if (!isOnboarding && targetPlan === effectivePlan) return;
+    if (!isOnboarding && targetPlan === currentPlan) return;
     setLoadingPlan(targetPlan);
     try {
       const res = await fetch("/api/stripe/checkout", {
@@ -256,7 +254,7 @@ export function PricingPageClient({
         {planOrder.map((p, index) => {
           const display = PLAN_DISPLAY[p];
           const features = PLAN_FEATURES[p];
-          const isCurrent = !isOnboarding && p === effectivePlan;
+          const isCurrent = !isOnboarding && p === currentPlan;
           const isDowngrade = !isOnboarding && index < currentPlanIndex;
           const isPopular = p === "pro";
           const price =

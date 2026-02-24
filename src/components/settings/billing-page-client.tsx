@@ -45,6 +45,12 @@ const PLAN_DISPLAY: Record<
     icon: React.ReactNode;
   }
 > = {
+  open_beta: {
+    name: "Open Beta",
+    price: 0,
+    description: "Full access during the open beta period.",
+    icon: <Zap className="h-5 w-5" />,
+  },
   basic: {
     name: "Basic",
     price: 29,
@@ -66,6 +72,16 @@ const PLAN_DISPLAY: Record<
 };
 
 const PLAN_FEATURES: Record<string, string[]> = {
+  open_beta: [
+    "Up to 30 tracked accounts",
+    "Up to 10 communities",
+    "Up to 10 topics",
+    "Up to 300 posts / month",
+    "AI-generated images",
+    "Autoposting",
+    "Multiple content sources",
+    "All features unlocked",
+  ],
   basic: [
     "Up to 10 tracked accounts",
     "1 AI re-generation per reply",
@@ -124,11 +140,9 @@ export function BillingPageClient({
     }
   }, [success, canceled, router]);
 
-  // Normalize open_beta to basic for display
-  const effectivePlan = plan === "open_beta" ? "basic" : plan;
-  const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
-  const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
-  const currentFeatures = PLAN_FEATURES[effectivePlan] ?? PLAN_FEATURES.basic;
+  const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.open_beta;
+  const currentDisplay = PLAN_DISPLAY[plan] ?? PLAN_DISPLAY.open_beta;
+  const currentFeatures = PLAN_FEATURES[plan] ?? PLAN_FEATURES.open_beta;
 
   async function handleManageBilling() {
     setLoadingPortal(true);
@@ -217,7 +231,7 @@ export function BillingPageClient({
                     Change Plan
                     <ArrowRight className="h-4 w-4 ml-1.5" />
                   </Button>
-                  {effectivePlan !== "basic" && (
+                  {plan !== "basic" && plan !== "open_beta" && (
                     <button
                       onClick={handleManageBilling}
                       className="text-sm text-muted-foreground hover:text-primary transition-colors cursor-pointer"
@@ -336,7 +350,7 @@ export function BillingPageClient({
           </Card>
 
           {/* Cancel subscription */}
-          {effectivePlan !== "basic" && subscriptionStatus !== "canceled" && (
+          {plan !== "basic" && plan !== "open_beta" && subscriptionStatus !== "canceled" && (
             <div className="flex justify-center pt-2">
               <button
                 onClick={handleManageBilling}
@@ -389,7 +403,7 @@ export function BillingPageClient({
             <CardContent className="px-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Payment Method</h3>
-                {effectivePlan !== "basic" && (
+                {plan !== "basic" && plan !== "open_beta" && (
                   <button
                     onClick={handleManageBilling}
                     className="text-sm text-primary hover:underline cursor-pointer"
@@ -398,7 +412,7 @@ export function BillingPageClient({
                   </button>
                 )}
               </div>
-              {effectivePlan !== "basic" ? (
+              {plan !== "basic" && plan !== "open_beta" ? (
                 <div className="flex items-center gap-3">
                   <div className="rounded-lg border bg-muted/50 p-2">
                     <CreditCard className="h-4 w-4 text-muted-foreground" />
