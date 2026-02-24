@@ -59,6 +59,16 @@ export async function GET() {
     // Formula: daily_goal / frequency_hours = min posts per fetch
     const minPostsPerFetch = Math.ceil(dailyGoal / frequencyHours);
 
+    // Only warn after at least one fetch has happened
+    const { count: totalEver } = await supabase
+      .from("post_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id);
+
+    if (!totalEver) {
+      return NextResponse.json({ shouldWarn: false });
+    }
+
     // Count current pending posts in queue
     const { count: pendingCount } = await supabase
       .from("post_queue")
