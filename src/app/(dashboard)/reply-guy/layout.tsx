@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { RequiredSourcesOverlay } from "@/components/reply-guy/required-sources-overlay";
+import { GoalsWarningOverlay } from "@/components/reply-guy/goals-warning-overlay";
 
 export default async function ReplyGuyLayout({
   children,
@@ -57,6 +58,7 @@ export default async function ReplyGuyLayout({
           {children}
         </Suspense>
         {!hasEnabledSources && <RequiredSourcesOverlay />}
+        {hasEnabledSources && <GoalsWarningOverlay />}
       </div>
     </ReplyGuyProvider>
   );
