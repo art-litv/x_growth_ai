@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
-import { type PlanName, PLAN_LIMITS } from "@/lib/plans/limits";
+import { type PlanName, PLAN_LIMITS, isPlanName } from "@/lib/plans/limits";
 
 const STEPS = [
   {
@@ -60,12 +60,12 @@ export default function OnboardingPage() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [canProceed, setCanProceed] = useState(false);
   const [communitiesSelected, setCommunitiesSelected] = useState(0);
-  const [userPlan] = useState<PlanName>("open_beta");
+  const [userPlan, setUserPlan] = useState<PlanName>("open_beta");
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
 
-  // Load saved step on mount
+  // Load saved step on mount and fetch actual plan
   useEffect(() => {
     const savedProfile = localStorage.getItem(PROFILE_STORAGE_KEY);
     if (savedProfile) {
@@ -76,6 +76,23 @@ export default function OnboardingPage() {
     if (savedStep) {
       setCurrentStep(parseInt(savedStep, 10));
     }
+
+    // Fetch user's actual plan
+    (async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        const { data } = await supabase
+          .from("users")
+          .select("subscription_plan")
+          .eq("id", user.id)
+          .single();
+        if (data && isPlanName(data.subscription_plan)) {
+          setUserPlan(data.subscription_plan);
+        }
+      }
+    })();
 
     setIsHydrated(true);
   }, []);
