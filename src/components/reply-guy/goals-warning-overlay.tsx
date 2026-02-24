@@ -8,6 +8,7 @@ interface GoalsCheckResponse {
   shouldWarn: boolean;
   dailyGoal?: number;
   currentPending?: number;
+  minPostsNeeded?: number;
 }
 
 export function GoalsWarningOverlay() {
@@ -67,11 +68,11 @@ export function GoalsWarningOverlay() {
                   {data.currentPending} pending{" "}
                   {data.currentPending === 1 ? "post" : "posts"}
                 </span>{" "}
-                but your daily goal is{" "}
+                but need at least{" "}
                 <span className="font-medium text-foreground">
-                  {data.dailyGoal}
-                </span>
-                .
+                  {data.minPostsNeeded}
+                </span>{" "}
+                to hit your daily goals.
               </p>
             </div>
           </div>
