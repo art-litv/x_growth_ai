@@ -405,6 +405,19 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         if (error) throw error;
 
         onAuthorsChange([...userAuthors, ...(data as ContentAuthor[])]);
+
+        // Sync each author to the group's Twitter list in background
+        for (const a of authorsToAdd) {
+          fetch("/api/content-sources/author-groups/sync-members", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              groupId: a.group_id,
+              authorTwitterUserId: a.twitter_user_id,
+              action: "add",
+            }),
+          }).catch(console.error);
+        }
       }
 
       setDialogOpen(false);
