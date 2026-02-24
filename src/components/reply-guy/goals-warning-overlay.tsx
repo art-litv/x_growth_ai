@@ -8,8 +8,6 @@ interface GoalsCheckResponse {
   shouldWarn: boolean;
   dailyGoal?: number;
   currentPending?: number;
-  minPostsPerFetch?: number;
-  frequency?: string;
 }
 
 export function GoalsWarningOverlay() {
@@ -61,7 +59,7 @@ export function GoalsWarningOverlay() {
             </div>
             <div>
               <h2 className="text-lg font-semibold">
-                Not enough posts to meet your daily goal
+                Not enough posts to meet your daily goals
               </h2>
               <p className="text-sm text-muted-foreground mt-1">
                 You have{" "}
@@ -69,11 +67,11 @@ export function GoalsWarningOverlay() {
                   {data.currentPending} pending{" "}
                   {data.currentPending === 1 ? "post" : "posts"}
                 </span>{" "}
-                but need at least{" "}
+                but your daily goal is{" "}
                 <span className="font-medium text-foreground">
-                  {data.minPostsPerFetch} per fetch
-                </span>{" "}
-                to hit your daily goals.
+                  {data.dailyGoal}
+                </span>
+                .
               </p>
             </div>
           </div>
@@ -84,8 +82,7 @@ export function GoalsWarningOverlay() {
             </p>
             <ul className="text-muted-foreground space-y-1 list-disc list-inside">
               <li>Add more content sources (communities, authors, keywords)</li>
-              <li>Increase notification frequency for more fetch cycles</li>
-              <li>Lower your daily reply goal to match available posts</li>
+              <li>Lower your daily goal to match available posts</li>
             </ul>
           </div>
 
