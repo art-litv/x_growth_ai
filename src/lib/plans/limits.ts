@@ -137,7 +137,7 @@ export const ADMIN_LIMITS: PlanLimits = {
 };
 
 export function getPlanLimits(plan: PlanName): PlanLimits {
-  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.open_beta;
+  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
 }
 
 /**
@@ -165,9 +165,6 @@ export function isPlanName(value: string): value is PlanName {
  * Fetch the user's current plan from the `users` table.
  * Also resets `monthly_post_count` if the reset date has passed.
  */
-/** Open Beta trial duration in days */
-const OPEN_BETA_DURATION_DAYS = 7;
-
 export async function getUserPlan(
   supabase: SupabaseClient,
   userId: string,
@@ -177,27 +174,21 @@ export async function getUserPlan(
   monthlyPostCount: number;
   subscriptionPeriodEnd: string | null;
   isAdmin: boolean;
-  betaExpiresAt: string | null;
   planLimitsOverride: Partial<PlanLimits> | null;
 }> {
   const { data, error } = await supabase
     .from("users")
     .select(
-      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin, created_at, plan_limits_override",
+      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin, plan_limits_override",
     )
     .eq("id", userId)
     .single();
 
   if (error) throw error;
 
-  // Open Beta: expires 7 days after registration
-  const createdAt = data.created_at ? new Date(data.created_at) : new Date();
-  const betaExpiry = new Date(
-    createdAt.getTime() + OPEN_BETA_DURATION_DAYS * 24 * 60 * 60 * 1000,
-  );
-  const isBetaExpired = new Date() >= betaExpiry;
-  const plan: PlanName = isBetaExpired ? "basic" : "open_beta";
-  const betaExpiresAt = betaExpiry.toISOString();
+  const plan = isPlanName(data.subscription_plan)
+    ? data.subscription_plan
+    : "basic";
 
   // Auto-reset monthly post count if past the reset date
   let monthlyPostCount = data.monthly_post_count ?? 0;
@@ -221,11 +212,10 @@ export async function getUserPlan(
 
   return {
     plan,
-    subscriptionStatus: "active",
+    subscriptionStatus: data.subscription_status ?? "active",
     monthlyPostCount,
-    subscriptionPeriodEnd: null,
+    subscriptionPeriodEnd: data.subscription_period_end ?? null,
     isAdmin: data.is_admin ?? false,
-    betaExpiresAt,
     planLimitsOverride: data.plan_limits_override ?? null,
   };
 }

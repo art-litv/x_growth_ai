@@ -1,10 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import {
-  getUserPlan,
-  getEffectiveLimits,
-  ADMIN_LIMITS,
-} from "@/lib/plans/limits";
+import { getUserPlan } from "@/lib/plans/limits";
 import { BillingPageClient } from "@/components/settings/billing-page-client";
 
 export const dynamic = "force-dynamic";
@@ -35,15 +31,12 @@ export default async function BillingPage() {
       .eq("user_id", user.id),
   ]);
 
-  const limits = userPlan.isAdmin
-    ? ADMIN_LIMITS
-    : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
-
   return (
     <BillingPageClient
       plan={userPlan.plan}
-      betaExpiresAt={userPlan.betaExpiresAt}
-      limits={limits}
+      subscriptionStatus={userPlan.subscriptionStatus}
+      subscriptionPeriodEnd={userPlan.subscriptionPeriodEnd}
+      monthlyPostCount={userPlan.monthlyPostCount}
       usage={{
         authors: authorsResult.count ?? 0,
         communities: communitiesResult.count ?? 0,
