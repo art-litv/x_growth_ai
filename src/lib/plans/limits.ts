@@ -319,6 +319,7 @@ export async function checkNumericLimit(
 /**
  * Check if the user can perform `opsCount` more author add/delete operations today.
  * The daily limit equals maxAuthors from their plan.
+ * Skipped entirely during onboarding (onboarding_completed = false).
  */
 export async function checkDailyAuthorOps(
   supabase: SupabaseClient,
@@ -331,21 +332,26 @@ export async function checkDailyAuthorOps(
   );
   if (isAdmin) return { allowed: true, remaining: Infinity };
 
-  const limits = getEffectiveLimits(plan, planLimitsOverride);
-  const dailyLimit = limits.maxAuthors;
-
-  const { data, error } = await supabase
+  // Skip daily limit during onboarding
+  const { data: userData, error: userError } = await supabase
     .from("users")
-    .select("daily_author_ops_count, daily_author_ops_date")
+    .select("daily_author_ops_count, daily_author_ops_date, onboarding_completed")
     .eq("id", userId)
     .single();
 
-  if (error) throw error;
+  if (userError) throw userError;
+
+  if (!userData.onboarding_completed) {
+    return { allowed: true, remaining: Infinity };
+  }
+
+  const limits = getEffectiveLimits(plan, planLimitsOverride);
+  const dailyLimit = limits.maxAuthors;
 
   const today = new Date().toISOString().slice(0, 10);
   const currentCount =
-    data.daily_author_ops_date === today
-      ? (data.daily_author_ops_count ?? 0)
+    userData.daily_author_ops_date === today
+      ? (userData.daily_author_ops_count ?? 0)
       : 0;
 
   const remaining = Math.max(0, dailyLimit - currentCount);
@@ -357,6 +363,7 @@ export async function checkDailyAuthorOps(
 
 /**
  * Increment the daily author ops counter. Resets if the stored date is not today.
+ * Skipped during onboarding so the counter starts fresh after onboarding.
  */
 export async function incrementDailyAuthorOps(
   supabase: SupabaseClient,
@@ -365,11 +372,14 @@ export async function incrementDailyAuthorOps(
 ): Promise<void> {
   const { data, error: fetchError } = await supabase
     .from("users")
-    .select("daily_author_ops_count, daily_author_ops_date")
+    .select("daily_author_ops_count, daily_author_ops_date, onboarding_completed")
     .eq("id", userId)
     .single();
 
   if (fetchError) throw fetchError;
+
+  // Don't count ops during onboarding
+  if (!data.onboarding_completed) return;
 
   const today = new Date().toISOString().slice(0, 10);
   const currentCount =
