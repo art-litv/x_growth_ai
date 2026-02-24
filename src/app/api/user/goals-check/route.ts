@@ -43,20 +43,21 @@ export async function GET() {
       return NextResponse.json({ shouldWarn: false });
     }
 
-    const dailyGoal = settings.daily_comments_goal || 5;
-    const frequency = userData.notification_frequency || "default";
-    const activeStart = userData.active_hours_start ?? 7;
-    const activeEnd = userData.active_hours_end ?? 23;
-    const activeHours = activeEnd - activeStart;
+    // Use the bigger of likes/comments goal as the target
+    const dailyGoal = Math.max(
+      settings.daily_likes_goal || 0,
+      settings.daily_comments_goal || 0,
+    ) || 5;
 
-    if (frequency === "disabled" || activeHours <= 0) {
+    const frequency = userData.notification_frequency || "default";
+
+    if (frequency === "disabled") {
       return NextResponse.json({ shouldWarn: false });
     }
 
     const frequencyHours = FREQUENCY_HOURS[frequency] || 1;
-    const fetchesPerDay = Math.floor(activeHours / frequencyHours);
-    const minPostsPerFetch =
-      fetchesPerDay > 0 ? Math.ceil(dailyGoal / fetchesPerDay) : dailyGoal;
+    // Formula: daily_goal / frequency_hours = min posts per fetch
+    const minPostsPerFetch = Math.ceil(dailyGoal / frequencyHours);
 
     // Count current pending posts in queue
     const { count: pendingCount } = await supabase

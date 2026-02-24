@@ -10,6 +10,7 @@ interface Community {
   description: string | null;
   member_count: number | null;
   banner_url: string | null;
+  topic_id: string | null;
 }
 
 interface CommunitiesPageProps {
