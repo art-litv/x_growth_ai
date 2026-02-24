@@ -315,3 +315,75 @@ export async function checkNumericLimit(
     max,
   };
 }
+
+/**
+ * Check if the user can perform `opsCount` more author add/delete operations today.
+ * The daily limit equals maxAuthors from their plan.
+ */
+export async function checkDailyAuthorOps(
+  supabase: SupabaseClient,
+  userId: string,
+  opsCount: number,
+): Promise<{ allowed: boolean; remaining: number }> {
+  const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
+    supabase,
+    userId,
+  );
+  if (isAdmin) return { allowed: true, remaining: Infinity };
+
+  const limits = getEffectiveLimits(plan, planLimitsOverride);
+  const dailyLimit = limits.maxAuthors;
+
+  const { data, error } = await supabase
+    .from("users")
+    .select("daily_author_ops_count, daily_author_ops_date")
+    .eq("id", userId)
+    .single();
+
+  if (error) throw error;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const currentCount =
+    data.daily_author_ops_date === today
+      ? (data.daily_author_ops_count ?? 0)
+      : 0;
+
+  const remaining = Math.max(0, dailyLimit - currentCount);
+  return {
+    allowed: currentCount + opsCount <= dailyLimit,
+    remaining,
+  };
+}
+
+/**
+ * Increment the daily author ops counter. Resets if the stored date is not today.
+ */
+export async function incrementDailyAuthorOps(
+  supabase: SupabaseClient,
+  userId: string,
+  count: number,
+): Promise<void> {
+  const { data, error: fetchError } = await supabase
+    .from("users")
+    .select("daily_author_ops_count, daily_author_ops_date")
+    .eq("id", userId)
+    .single();
+
+  if (fetchError) throw fetchError;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const currentCount =
+    data.daily_author_ops_date === today
+      ? (data.daily_author_ops_count ?? 0)
+      : 0;
+
+  const { error: updateError } = await supabase
+    .from("users")
+    .update({
+      daily_author_ops_count: currentCount + count,
+      daily_author_ops_date: today,
+    })
+    .eq("id", userId);
+
+  if (updateError) throw updateError;
+}

@@ -11,6 +11,8 @@ import {
   getUserPlan,
   getEffectiveLimits,
   ADMIN_LIMITS,
+  checkDailyAuthorOps,
+  incrementDailyAuthorOps,
 } from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
@@ -124,6 +126,19 @@ export async function POST(request: Request) {
     // Cap members to remaining slots
     const cappedMembers = allMembers.slice(0, remaining);
 
+    // Check daily ops limit
+    const dailyCheck = await checkDailyAuthorOps(
+      supabase,
+      user.id,
+      cappedMembers.length,
+    );
+    if (!dailyCheck.allowed) {
+      return NextResponse.json(
+        { error: "Daily limit reached. Please try again tomorrow." },
+        { status: 429 },
+      );
+    }
+
     // Create a new private Twitter list as a Commeta clone
     const uniqueName = await getUniqueListName(
       accessToken,
@@ -190,6 +205,9 @@ export async function POST(request: Request) {
         console.error("[import-list] Failed to upsert authors:", upsertError);
       } else {
         authorsAdded = upserted?.length || 0;
+        if (authorsAdded > 0) {
+          await incrementDailyAuthorOps(supabase, user.id, authorsAdded);
+        }
       }
     }
 

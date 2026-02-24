@@ -16,22 +16,25 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Loader2,
   Plus,
   Search,
-  Minus,
   UserPlus,
   Users,
-  List,
   Check,
   Import,
   MoreVertical,
   FolderPlus,
   Trash2,
-  GripVertical,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
@@ -42,6 +45,7 @@ interface AuthorGroup {
   id: string;
   name: string;
   created_at: string;
+  twitter_list_is_own: boolean | null;
 }
 
 interface ContentAuthor {
@@ -118,6 +122,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     Map<string, TwitterFollowing | RecommendedAuthor>
   >(new Map());
   const [isSaving, setIsSaving] = useState(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [twitterLists, setTwitterLists] = useState<TwitterList[]>([]);
   const [loadingLists, setLoadingLists] = useState(false);
@@ -129,15 +134,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
-  const [draggedAuthor, setDraggedAuthor] = useState<ContentAuthor | null>(
-    null,
-  );
-  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null);
-  const [moveToGroupDialogOpen, setMoveToGroupDialogOpen] = useState(false);
-  const [authorToMove, setAuthorToMove] = useState<ContentAuthor | null>(null);
-  const [selectedTargetGroupId, setSelectedTargetGroupId] = useState<
-    string | null
-  >(null);
 
   // Delete group confirmation dialog state
   const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
@@ -147,6 +143,13 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const supabase = createClient();
 
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
+
+  // Helper: check if a group is imported (has any list_import authors)
+  const isImportedGroup = (groupId: string) => {
+    return userAuthors.some(
+      (a) => a.group_id === groupId && a.source === "list_import",
+    );
+  };
 
   useEffect(() => {
     loadGroups();
@@ -213,20 +216,24 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         { method: "DELETE" },
       );
 
-      if (!response.ok) throw new Error("Failed to delete group");
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to delete group");
+      }
 
       setGroups(groups.filter((g) => g.id !== groupToDelete.id));
 
-      // Update authors in this group to unassigned
-      const updatedAuthors = userAuthors.map((a) =>
-        a.group_id === groupToDelete.id ? { ...a, group_id: null } : a,
+      // Remove authors that were in the deleted group
+      onAuthorsChange(
+        userAuthors.filter((a) => a.group_id !== groupToDelete.id),
       );
-      onAuthorsChange(updatedAuthors);
 
       toast.success("Group deleted");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to delete group");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete group",
+      );
     } finally {
       setIsDeletingGroup(false);
       setDeleteGroupDialogOpen(false);
@@ -234,89 +241,17 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     }
   };
 
-  const moveAuthorToGroup = async (
-    authorId: string,
-    groupId: string | null,
-  ) => {
-    try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      const author = userAuthors.find((a) => a.id === authorId);
-      const oldGroupId = author?.group_id || null;
-
-      // Update in database - set group_id to the new group or null for unassigned
-      const { error } = await supabase
-        .from("user_content_authors")
-        .update({ group_id: groupId })
-        .eq("id", authorId)
-        .eq("user_id", user.id);
-
-      if (error) {
-        console.error("Supabase update error:", error);
-        throw error;
-      }
-
-      // Update local state
-      const updatedAuthors = userAuthors.map((a) =>
-        a.id === authorId ? { ...a, group_id: groupId } : a,
-      );
-      onAuthorsChange(updatedAuthors);
-
-      // Sync Twitter list membership in background
-      if (author?.twitter_user_id) {
-        if (oldGroupId) {
-          fetch("/api/content-sources/author-groups/sync-members", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              groupId: oldGroupId,
-              authorTwitterUserId: author.twitter_user_id,
-              action: "remove",
-            }),
-          }).catch(console.error);
-        }
-        if (groupId) {
-          fetch("/api/content-sources/author-groups/sync-members", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              groupId,
-              authorTwitterUserId: author.twitter_user_id,
-              action: "add",
-            }),
-          }).catch(console.error);
-        }
-      }
-
-      const groupName = groupId
-        ? groups.find((g) => g.id === groupId)?.name || "group"
-        : "Unassigned";
-      toast.success(`Author moved to ${groupName}`);
-    } catch (error) {
-      console.error("Error moving author:", error);
-      toast.error("Failed to move author");
-    }
-  };
-
   // Group authors by their group_id
   const groupedAuthors = useMemo(() => {
     const grouped: Record<string, ContentAuthor[]> = {};
 
-    // Initialize with all groups (including unassigned)
-    grouped["unassigned"] = [];
     groups.forEach((group) => {
       grouped[group.id] = [];
     });
 
-    // Sort authors into groups
+    // Sort authors into groups (skip authors with no group)
     userAuthors.forEach((author) => {
-      const groupId = author.group_id || "unassigned";
-      if (!grouped[groupId]) {
-        grouped[groupId] = [];
-      }
+      if (!author.group_id || !grouped[author.group_id]) return;
 
       // Filter by search
       if (searchQuery) {
@@ -329,14 +264,18 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         }
       }
 
-      grouped[groupId].push(author);
+      grouped[author.group_id].push(author);
     });
 
     return grouped;
   }, [userAuthors, groups, searchQuery]);
 
+  // Non-imported groups that the user can add authors to
+  const selectableGroups = groups.filter((g) => !isImportedGroup(g.id));
+
   const openDialog = async () => {
     setPendingAuthors(new Map());
+    setSelectedGroupId(selectableGroups.length === 1 ? selectableGroups[0].id : null);
     setDialogOpen(true);
     setDialogTab("following");
     await loadFollowing();
@@ -406,6 +345,11 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       return;
     }
 
+    if (!selectedGroupId) {
+      toast.error("Please select a group");
+      return;
+    }
+
     setIsSaving(true);
     try {
       const {
@@ -423,7 +367,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         followers_count: number;
         profile_url: string | null;
         source: string;
-        group_id: null;
+        group_id: string;
       }[] = [];
 
       pendingAuthors.forEach((author, twitterId) => {
@@ -448,7 +392,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             ? (author as RecommendedAuthor).profile_url
             : `https://twitter.com/${author.username}`,
           source: isRecommended ? "recommended" : "following",
-          group_id: null,
+          group_id: selectedGroupId,
         });
       });
 
@@ -475,39 +419,28 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
   const removeAuthor = async (authorId: string) => {
     try {
-      const { error } = await supabase
-        .from("user_content_authors")
-        .delete()
-        .eq("id", authorId);
+      const response = await fetch(
+        `/api/content-sources/authors?authorId=${authorId}`,
+        { method: "DELETE" },
+      );
 
-      if (error) throw error;
+      if (response.status === 429) {
+        toast.error("Daily limit reached. Please try again tomorrow.");
+        return;
+      }
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to remove author");
+      }
 
       onAuthorsChange(userAuthors.filter((a) => a.id !== authorId));
       toast.success("Author removed");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to remove author");
-    }
-  };
-
-  const clearUnassignedAuthors = async () => {
-    const unassigned = userAuthors.filter((a) => !a.group_id);
-    if (unassigned.length === 0) return;
-
-    try {
-      const ids = unassigned.map((a) => a.id);
-      const { error } = await supabase
-        .from("user_content_authors")
-        .delete()
-        .in("id", ids);
-
-      if (error) throw error;
-
-      onAuthorsChange(userAuthors.filter((a) => a.group_id));
-      toast.success(`Removed ${unassigned.length} unassigned authors`);
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to clear unassigned authors");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to remove author",
+      );
     }
   };
 
@@ -679,49 +612,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     }
   };
 
-  // Drag and drop handlers
-  const handleDragStart = (author: ContentAuthor) => {
-    setDraggedAuthor(author);
-  };
-
-  const handleDragOver = (e: React.DragEvent, groupId: string | null) => {
-    e.preventDefault();
-    setDragOverGroupId(groupId);
-  };
-
-  const handleDragLeave = () => {
-    setDragOverGroupId(null);
-  };
-
-  const handleDrop = async (
-    e: React.DragEvent,
-    targetGroupId: string | null,
-  ) => {
-    e.preventDefault();
-    setDragOverGroupId(null);
-
-    if (!draggedAuthor) return;
-    if (draggedAuthor.group_id === targetGroupId) return;
-
-    await moveAuthorToGroup(draggedAuthor.id, targetGroupId);
-    setDraggedAuthor(null);
-  };
-
-  const openMoveToGroupDialog = (author: ContentAuthor) => {
-    setAuthorToMove(author);
-    setSelectedTargetGroupId(author.group_id);
-    setMoveToGroupDialogOpen(true);
-  };
-
-  const confirmMoveToGroup = async () => {
-    if (!authorToMove) return;
-
-    await moveAuthorToGroup(authorToMove.id, selectedTargetGroupId);
-    setMoveToGroupDialogOpen(false);
-    setAuthorToMove(null);
-    setSelectedTargetGroupId(null);
-  };
-
   const totalAuthors = Object.values(groupedAuthors).flat().length;
 
   return (
@@ -758,38 +648,16 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
         {/* Groups Display */}
         <div className="space-y-6">
-          {/* Unassigned Group */}
-          <AuthorGroupSection
-            groupId={null}
-            groupName="Unassigned"
-            authors={groupedAuthors["unassigned"] || []}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            isDragOver={dragOverGroupId === "unassigned"}
-            onRemoveAuthor={removeAuthor}
-            onMoveToGroup={openMoveToGroupDialog}
-            onDragStart={handleDragStart}
-            onClearAll={clearUnassignedAuthors}
-            showClear
-          />
-
-          {/* Custom Groups */}
           {groups.map((group) => (
             <AuthorGroupSection
               key={group.id}
               groupId={group.id}
               groupName={group.name}
               authors={groupedAuthors[group.id] || []}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              isDragOver={dragOverGroupId === group.id}
               onRemoveAuthor={removeAuthor}
-              onMoveToGroup={openMoveToGroupDialog}
-              onDragStart={handleDragStart}
               onDeleteGroup={() => deleteGroup(group.id)}
               showDelete
+              isImported={isImportedGroup(group.id)}
             />
           ))}
 
@@ -909,17 +777,40 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           </Tabs>
 
           <DialogFooter className="mt-4">
-            <div className="flex items-center justify-between w-full">
-              <span className="text-sm text-muted-foreground">
-                {pendingAuthors.size} authors selected
+            <div className="flex items-center justify-between w-full gap-3">
+              <span className="text-sm text-muted-foreground whitespace-nowrap">
+                {pendingAuthors.size} selected
               </span>
-              <Button
-                onClick={saveSelections}
-                disabled={isSaving || pendingAuthors.size === 0}
-              >
-                {isSaving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                Add {pendingAuthors.size} Authors
-              </Button>
+              <div className="flex items-center gap-2">
+                <Select
+                  value={selectedGroupId ?? ""}
+                  onValueChange={(v) => setSelectedGroupId(v)}
+                >
+                  <SelectTrigger className="w-[180px]">
+                    <SelectValue placeholder="Select group..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectableGroups.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  onClick={saveSelections}
+                  disabled={
+                    isSaving ||
+                    pendingAuthors.size === 0 ||
+                    !selectedGroupId
+                  }
+                >
+                  {isSaving && (
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  )}
+                  Add {pendingAuthors.size} Authors
+                </Button>
+              </div>
             </div>
           </DialogFooter>
         </DialogContent>
@@ -1053,60 +944,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Move to Group Dialog */}
-      <Dialog
-        open={moveToGroupDialogOpen}
-        onOpenChange={setMoveToGroupDialogOpen}
-      >
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Move to Group</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-2">
-            <button
-              onClick={() => setSelectedTargetGroupId(null)}
-              className={cn(
-                "w-full flex items-center justify-between p-3 rounded-lg border transition-all text-left",
-                selectedTargetGroupId === null
-                  ? "border-primary ring-2 ring-primary/20 bg-primary/5"
-                  : "border-border hover:border-primary/50",
-              )}
-            >
-              <span className="font-medium">Unassigned</span>
-              {selectedTargetGroupId === null && (
-                <Check className="h-4 w-4 text-primary" />
-              )}
-            </button>
-            {groups.map((group) => (
-              <button
-                key={group.id}
-                onClick={() => setSelectedTargetGroupId(group.id)}
-                className={cn(
-                  "w-full flex items-center justify-between p-3 rounded-lg border transition-all text-left",
-                  selectedTargetGroupId === group.id
-                    ? "border-primary ring-2 ring-primary/20 bg-primary/5"
-                    : "border-border hover:border-primary/50",
-                )}
-              >
-                <span className="font-medium">{group.name}</span>
-                {selectedTargetGroupId === group.id && (
-                  <Check className="h-4 w-4 text-primary" />
-                )}
-              </button>
-            ))}
-          </div>
-          <DialogFooter className="mt-4">
-            <Button
-              variant="outline"
-              onClick={() => setMoveToGroupDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button onClick={confirmMoveToGroup}>Move</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* Delete Group Confirmation Dialog */}
       <Dialog
         open={deleteGroupDialogOpen}
@@ -1122,7 +959,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
               <strong>{groupToDelete?.name}</strong>?
             </p>
             <p className="text-sm text-muted-foreground mt-2">
-              Authors in this group will be moved to Unassigned.
+              All authors in this group will be removed.
             </p>
           </div>
           <DialogFooter>
@@ -1156,103 +993,30 @@ interface AuthorGroupSectionProps {
   groupId: string | null;
   groupName: string;
   authors: ContentAuthor[];
-  onDragOver: (e: React.DragEvent, groupId: string | null) => void;
-  onDragLeave: () => void;
-  onDrop: (e: React.DragEvent, groupId: string | null) => void;
-  isDragOver: boolean;
   onRemoveAuthor: (authorId: string) => void;
-  onMoveToGroup: (author: ContentAuthor) => void;
-  onDragStart: (author: ContentAuthor) => void;
   onDeleteGroup?: () => void;
-  onClearAll?: () => void;
   showDelete?: boolean;
-  showClear?: boolean;
+  isImported: boolean;
 }
 
 function AuthorGroupSection({
-  groupId,
   groupName,
   authors,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  isDragOver,
   onRemoveAuthor,
-  onMoveToGroup,
-  onDragStart,
   onDeleteGroup,
-  onClearAll,
   showDelete,
-  showClear,
+  isImported,
 }: AuthorGroupSectionProps) {
-  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
-
   return (
-    <div
-      className={cn(
-        "border rounded-xl p-4 transition-all",
-        isDragOver
-          ? "border-primary ring-2 ring-primary/20 bg-primary/5"
-          : "border-border",
-      )}
-      onDragOver={(e) => onDragOver(e, groupId)}
-      onDragLeave={onDragLeave}
-      onDrop={(e) => onDrop(e, groupId)}
-    >
+    <div className="border rounded-xl p-4 transition-all border-border">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <GripVertical className="h-4 w-4 text-muted-foreground" />
           <h3 className="font-semibold">{groupName}</h3>
           <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
             {authors.length}
           </span>
         </div>
         <div className="flex items-center gap-1">
-          {showClear && onClearAll && authors.length > 0 && (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setClearConfirmOpen(true)}
-                className="text-destructive hover:text-destructive text-xs h-8 px-2"
-              >
-                <Trash2 className="h-3.5 w-3.5 mr-1" />
-                Clear all
-              </Button>
-              <Dialog
-                open={clearConfirmOpen}
-                onOpenChange={setClearConfirmOpen}
-              >
-                <DialogContent className="max-w-sm">
-                  <DialogHeader>
-                    <DialogTitle>Clear all unassigned authors?</DialogTitle>
-                  </DialogHeader>
-                  <p className="text-sm text-muted-foreground">
-                    This will remove all {authors.length} unassigned author
-                    {authors.length !== 1 ? "s" : ""}. This action cannot be
-                    undone.
-                  </p>
-                  <DialogFooter>
-                    <Button
-                      variant="outline"
-                      onClick={() => setClearConfirmOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      onClick={() => {
-                        setClearConfirmOpen(false);
-                        onClearAll();
-                      }}
-                    >
-                      Remove all
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            </>
-          )}
           {showDelete && onDeleteGroup && (
             <Button
               variant="ghost"
@@ -1268,17 +1032,16 @@ function AuthorGroupSection({
 
       {authors.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center py-4">
-          Drag authors here
+          No authors in this group
         </p>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
           {authors.map((author) => (
-            <DraggableAuthorCard
+            <StaticAuthorCard
               key={author.id}
               author={author}
               onRemove={() => onRemoveAuthor(author.id)}
-              onMoveToGroup={() => onMoveToGroup(author)}
-              onDragStart={() => onDragStart(author)}
+              isImported={isImported}
             />
           ))}
         </div>
@@ -1287,47 +1050,38 @@ function AuthorGroupSection({
   );
 }
 
-interface DraggableAuthorCardProps {
+interface StaticAuthorCardProps {
   author: ContentAuthor;
   onRemove: () => void;
-  onMoveToGroup: () => void;
-  onDragStart: () => void;
+  isImported: boolean;
 }
 
-function DraggableAuthorCard({
+function StaticAuthorCard({
   author,
   onRemove,
-  onMoveToGroup,
-  onDragStart,
-}: DraggableAuthorCardProps) {
+  isImported,
+}: StaticAuthorCardProps) {
   return (
-    <div
-      draggable
-      onDragStart={onDragStart}
-      className="relative flex flex-col rounded-xl border p-3 transition-all text-left w-full border-border hover:border-primary/50 cursor-move group"
-    >
-      {/* 3-dots menu */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            onClick={(e) => e.stopPropagation()}
-            className="absolute top-2 right-2 h-6 w-6 flex items-center justify-center rounded-md hover:bg-muted opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <MoreVertical className="h-3.5 w-3.5 text-muted-foreground" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          <DropdownMenuItem onClick={onMoveToGroup}>
-            <FolderPlus className="h-4 w-4 mr-2" />
-            Move to group
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onRemove} className="text-destructive">
-            <Trash2 className="h-4 w-4 mr-2" />
-            Remove
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <div className="relative flex flex-col rounded-xl border p-3 transition-all text-left w-full border-border hover:border-primary/50 group">
+      {/* 3-dots menu — hidden for imported group authors */}
+      {!isImported && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-2 right-2 h-6 w-6 flex items-center justify-center rounded-md hover:bg-muted opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <MoreVertical className="h-3.5 w-3.5 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuItem onClick={onRemove} className="text-destructive">
+              <Trash2 className="h-4 w-4 mr-2" />
+              Remove
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
 
       <div className="flex items-center gap-3">
         <div className="relative h-10 w-10 rounded-full overflow-hidden bg-muted shrink-0">
