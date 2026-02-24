@@ -26,6 +26,7 @@ import {
   BookOpen,
   Minus,
   User,
+  UserPen,
   Loader2,
   UserPlus,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AuthorCard } from "@/components/ui/author-card";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  UserPen,
   Sparkles,
   Briefcase,
   Coffee,
@@ -113,6 +115,7 @@ export function ToneOfVoicePicker({
 
   const currentStyle = VOICE_STYLES.find((s) => s.id === selectedStyleId);
   const isAuthorStyle = currentStyle?.isAuthorStyle;
+  const isMyStyle = currentStyle?.isMyStyle;
 
   const filteredStyles = showAuthorStyle
     ? VOICE_STYLES
@@ -203,7 +206,10 @@ export function ToneOfVoicePicker({
                 <SelectItem
                   key={style.id}
                   value={style.id}
-                  className={cn(style.isAuthorStyle && "font-semibold")}
+                  className={cn(
+                    (style.isAuthorStyle || style.isMyStyle) && "font-semibold",
+                    style.isMyStyle && "text-white",
+                  )}
                 >
                   <div className="flex items-center gap-2">
                     {Icon && (
@@ -211,6 +217,7 @@ export function ToneOfVoicePicker({
                         className={cn(
                           "h-4 w-4",
                           style.isAuthorStyle && "text-amber-500",
+                          style.isMyStyle && "text-violet-500",
                         )}
                       />
                     )}
@@ -258,6 +265,13 @@ export function ToneOfVoicePicker({
         <p className="text-xs text-amber-600">
           By selecting a specific author, our tool will generate content with a
           similar tone of voice and writing style as the selected author.
+        </p>
+      )}
+
+      {isMyStyle && (
+        <p className="text-xs text-violet-600">
+          Content will be generated to match your own writing style based on
+          your recent posts.
         </p>
       )}
 

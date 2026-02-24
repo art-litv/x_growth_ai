@@ -108,6 +108,7 @@ export async function POST(request: Request) {
     const scheduleRunCache = new Map<
       string,
       {
+        voiceStyleId: string | null;
         voiceStylePrompt: string | null;
         authorUsername: string | null;
       }
@@ -146,16 +147,18 @@ export async function POST(request: Request) {
 
           interface ScheduleRunWithExtras {
             voice_style_prompt?: string | null;
+            voice_style_id?: string | null;
             author_username?: string | null;
             community_id?: string | null;
           }
           const runData = scheduleRun as ScheduleRunWithExtras | null;
 
           console.log(
-            `[generate-posts] Schedule run data: voice_style_prompt=${runData?.voice_style_prompt}, author_username=${runData?.author_username}, community_id=${runData?.community_id}`,
+            `[generate-posts] Schedule run data: voice_style_id=${runData?.voice_style_id}, voice_style_prompt=${runData?.voice_style_prompt}, author_username=${runData?.author_username}, community_id=${runData?.community_id}`,
           );
 
           scheduleRunData = {
+            voiceStyleId: runData?.voice_style_id || null,
             voiceStylePrompt: runData?.voice_style_prompt || null,
             authorUsername: runData?.author_username || null,
           };
@@ -299,7 +302,7 @@ export async function POST(request: Request) {
 
         const { data: userData } = await supabase
           .from("users")
-          .select("is_blue_verified")
+          .select("is_blue_verified, twitter_username")
           .eq("id", post.user_id)
           .single();
 
@@ -319,10 +322,31 @@ export async function POST(request: Request) {
           voiceStylePrompt = vs?.prompt || "";
         }
 
-        const examplePostsToUse = categoryData.examplePosts;
+        let examplePostsToUse = [...categoryData.examplePosts];
         let styleInstruction = "";
 
-        if (scheduleRunData?.authorUsername) {
+        // "My Style" — fetch user's own tweets as style examples
+        if (
+          scheduleRunData?.voiceStyleId === "my-style" &&
+          userData?.twitter_username
+        ) {
+          try {
+            const myTweets = await twitter.getUserTimeline(
+              userData.twitter_username,
+              15,
+            );
+            examplePostsToUse = [
+              ...myTweets.map((p: { text: string }) => p.text),
+              ...examplePostsToUse,
+            ];
+            styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from posts by @${userData.twitter_username}. Your generated post should closely match their unique voice and style.`;
+          } catch (e) {
+            console.error(
+              `[cron/generate] Failed to fetch user timeline for my-style:`,
+              e,
+            );
+          }
+        } else if (scheduleRunData?.authorUsername) {
           styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from the example posts by @${scheduleRunData.authorUsername}. Your generated post should closely match their unique voice and style.`;
         }
 

@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-/**
- * Notification frequency → hours between fetches
- */
 const FREQUENCY_HOURS: Record<string, number> = {
   default: 1,
   occasionally: 2,
@@ -33,9 +30,7 @@ export async function GET() {
     // Get notification frequency from users table
     const { data: userData } = await supabase
       .from("users")
-      .select(
-        "notification_frequency, active_hours_start, active_hours_end",
-      )
+      .select("notification_frequency")
       .eq("id", user.id)
       .single();
 
@@ -43,20 +38,32 @@ export async function GET() {
       return NextResponse.json({ shouldWarn: false });
     }
 
-    const dailyGoal = settings.daily_comments_goal || 5;
-    const frequency = userData.notification_frequency || "default";
-    const activeStart = userData.active_hours_start ?? 7;
-    const activeEnd = userData.active_hours_end ?? 23;
-    const activeHours = activeEnd - activeStart;
+    // Use the bigger of likes/comments goal as the target
+    const dailyGoal =
+      Math.max(
+        settings.daily_likes_goal || 0,
+        settings.daily_comments_goal || 0,
+      ) || 5;
 
-    if (frequency === "disabled" || activeHours <= 0) {
+    const frequency = userData.notification_frequency || "default";
+
+    if (frequency === "disabled") {
       return NextResponse.json({ shouldWarn: false });
     }
 
     const frequencyHours = FREQUENCY_HOURS[frequency] || 1;
-    const fetchesPerDay = Math.floor(activeHours / frequencyHours);
-    const minPostsPerFetch =
-      fetchesPerDay > 0 ? Math.ceil(dailyGoal / fetchesPerDay) : dailyGoal;
+    // Formula: daily_goal / frequency_hours = min posts needed
+    const minPostsNeeded = Math.ceil(dailyGoal / frequencyHours);
+
+    // Only warn after at least one fetch has happened
+    const { count: totalEver } = await supabase
+      .from("post_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id);
+
+    if (!totalEver) {
+      return NextResponse.json({ shouldWarn: false });
+    }
 
     // Count current pending posts in queue
     const { count: pendingCount } = await supabase
@@ -67,7 +74,7 @@ export async function GET() {
       .gt("expires_at", new Date().toISOString());
 
     const currentPending = pendingCount ?? 0;
-    const shouldWarn = currentPending < minPostsPerFetch;
+    const shouldWarn = currentPending < minPostsNeeded;
 
     // Check dismissal — only show every 3 days
     const { data: dismissal } = await supabase
@@ -88,9 +95,7 @@ export async function GET() {
       shouldWarn,
       dailyGoal,
       currentPending,
-      minPostsPerFetch,
-      fetchesPerDay,
-      frequency,
+      minPostsNeeded,
     });
   } catch (error) {
     console.error("[goals-check] Error:", error);

@@ -89,10 +89,10 @@ export async function POST(request: Request) {
           return;
         }
 
-        // Get user's premium status
+        // Get user's premium status and twitter username
         const { data: userData } = await supabase
           .from("users")
-          .select("is_blue_verified")
+          .select("is_blue_verified, twitter_username")
           .eq("id", user.id)
           .single();
 
@@ -300,10 +300,31 @@ export async function POST(request: Request) {
             generatedByCategory.get(postRequest.categoryId) || [];
 
           // Determine which example posts to use based on voice style
-          const postsToUse = examplePosts;
+          let postsToUse = [...examplePosts];
           let styleInstruction = "";
 
-          if (postRequest.authorUsername) {
+          // "My Style" — fetch user's own tweets as style examples
+          if (
+            postRequest.voiceStyleId === "my-style" &&
+            userData?.twitter_username
+          ) {
+            try {
+              const myTweets = await twitter.getUserTimeline(
+                userData.twitter_username,
+                15,
+              );
+              postsToUse = [
+                ...myTweets.map((p) => p.text),
+                ...postsToUse,
+              ];
+              styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from posts by @${userData.twitter_username}. Your generated post should closely match their unique voice and style.`;
+            } catch (e) {
+              console.error(
+                `[scheduled] Failed to fetch user timeline for my-style:`,
+                e,
+              );
+            }
+          } else if (postRequest.authorUsername) {
             styleInstruction = `\n\nIMPORTANT: Study the writing style, tone, and patterns from posts by @${postRequest.authorUsername}. Your generated post should closely match their unique voice and style.`;
           }
 

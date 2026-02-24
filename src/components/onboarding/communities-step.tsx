@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { type Topic, TOPICS } from "./topics-step";
+import { TOPIC_MAP } from "@/lib/topics";
 
 interface CommunitiesStepProps {
   onNext: () => void;
@@ -23,6 +24,7 @@ interface Community {
   description: string | null;
   member_count: number | null;
   banner_url: string | null;
+  topic_id: string | null;
   primary_topic?: string;
   matchScore?: number;
   keywords?: string[];
@@ -71,18 +73,24 @@ function calculateMatchScore(
   return score;
 }
 
-// Derive primary topic from the 12 predefined TOPICS by matching community keywords
+// Derive primary topic: use stored topic_id if available, fall back to keyword matching
 function derivePrimaryTopic(
   community: Community,
   allTopics: Topic[],
 ): string | undefined {
+  // Use the stored topic_id directly if available
+  if (community.topic_id) {
+    const topicData = TOPIC_MAP.get(community.topic_id);
+    if (topicData) return topicData.name;
+  }
+
+  // Fall back to keyword-based matching for legacy communities without topic_id
   const communityKeywords = (community.keywords || []).map((k) =>
     k.toLowerCase(),
   );
 
   if (communityKeywords.length === 0) return undefined;
 
-  // Find the best matching topic from the 12 predefined topics
   let bestMatch: { topic: Topic; score: number } | null = null;
 
   for (const topic of allTopics) {
@@ -161,7 +169,7 @@ export function CommunitiesStep({
         }
       }
 
-      // Fetch all communities from DB with their keywords
+      // Fetch all communities from DB with their keywords and topic_id
       const { data: communities } = await supabase
         .from("twitter_communities")
         .select("*")
@@ -181,13 +189,22 @@ export function CommunitiesStep({
         keywordsByCommmunity[ck.community_id].push(ck.keyword);
       });
 
+      const selectedTopicIds = new Set(topicsToUse.map((t) => t.id));
+
       const validCommunities = (communities || [])
         .map((c) => {
           const keywords = keywordsByCommmunity[c.id] || [];
           const communityWithKeywords = { ...c, keywords } as Community;
+          const keywordScore = calculateMatchScore(
+            communityWithKeywords,
+            topicsToUse,
+          );
+          // Boost score if community's topic_id directly matches a selected topic
+          const topicBoost =
+            c.topic_id && selectedTopicIds.has(c.topic_id) ? 10 : 0;
           return {
             ...communityWithKeywords,
-            matchScore: calculateMatchScore(communityWithKeywords, topicsToUse),
+            matchScore: keywordScore + topicBoost,
             primary_topic: derivePrimaryTopic(communityWithKeywords, TOPICS),
           };
         })

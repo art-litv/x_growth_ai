@@ -5,9 +5,19 @@ export interface VoiceStyle {
   prompt: string;
   icon: string;
   isAuthorStyle?: boolean;
+  isMyStyle?: boolean;
 }
 
 export const VOICE_STYLES: VoiceStyle[] = [
+  {
+    id: "my-style",
+    name: "My Style",
+    description: "Generate content in your own writing style",
+    prompt:
+      "Mimic the selected author's unique writing style, tone, vocabulary, and patterns from the example posts provided. Do NOT use any other tone - match the author exactly.",
+    icon: "UserPen",
+    isMyStyle: true,
+  },
   {
     id: "author",
     name: "Author Style",
