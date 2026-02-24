@@ -14,7 +14,7 @@ import {
   BookSearch,
   FlaskConical,
   Shield,
-  CreditCard,
+  BadgePlus,
   BadgeCheck,
   PanelLeftClose,
   PanelLeftOpen,
@@ -61,7 +61,7 @@ const navigation: NavItem[] = [
     icon: BookSearch,
   },
   { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
-  { name: "My Subscription", href: "/settings/billing", icon: CreditCard },
+  { name: "My Open Beta", href: "/settings/billing", icon: BadgePlus },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -72,13 +72,6 @@ interface UserInfo {
   subscriptionPlan: string;
   isBlueVerified: boolean;
 }
-
-const PLAN_LABELS: Record<string, string> = {
-  open_beta: "Open Beta",
-  basic: "Basic Plan",
-  pro: "Pro Plan",
-  max: "Max Plan",
-};
 
 const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
 
@@ -309,10 +302,7 @@ export function Sidebar() {
               </TooltipTrigger>
               <TooltipContent side="right">
                 <p className="font-semibold">{userInfo?.fullName || "User"}</p>
-                <p className="text-xs opacity-75">
-                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
-                    "Open Beta"}
-                </p>
+                <p className="text-xs opacity-75">Open Beta</p>
               </TooltipContent>
             </Tooltip>
           </div>
@@ -336,10 +326,7 @@ export function Sidebar() {
                       <BadgeCheck className="h-3.5 w-3.5 text-blue-500 shrink-0" />
                     )}
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                      "Basic Plan"}
-                  </span>
+                  <span className="text-xs text-muted-foreground">Open Beta</span>
                 </div>
               </div>
               <StreakStatus />
