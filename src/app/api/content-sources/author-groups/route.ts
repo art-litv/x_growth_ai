@@ -7,6 +7,10 @@ import {
   deleteTwitterList,
   getUniqueListName,
 } from "@/lib/twitter/lists";
+import {
+  checkDailyAuthorOps,
+  incrementDailyAuthorOps,
+} from "@/lib/plans/limits";
 
 export async function GET() {
   const supabase = await createClient();
@@ -62,6 +66,15 @@ export async function POST(request: Request) {
       );
     }
 
+    // Check daily ops limit
+    const dailyCheck = await checkDailyAuthorOps(supabase, user.id, 1);
+    if (!dailyCheck.allowed) {
+      return NextResponse.json(
+        { error: "Daily limit reached. Please try again tomorrow." },
+        { status: 429 },
+      );
+    }
+
     // Create the group in DB
     const { data: group, error: groupError } = await supabase
       .from("author_groups")
@@ -80,6 +93,9 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
+
+    // Increment daily ops after successful group creation
+    await incrementDailyAuthorOps(supabase, user.id, 1);
 
     // If a twitter_list_id was provided (e.g. importing existing list), we're done
     if (twitterListId) {
@@ -174,6 +190,15 @@ export async function DELETE(request: Request) {
       );
     }
 
+    // Check daily ops limit
+    const dailyCheck = await checkDailyAuthorOps(supabase, user.id, 1);
+    if (!dailyCheck.allowed) {
+      return NextResponse.json(
+        { error: "Daily limit reached. Please try again tomorrow." },
+        { status: 429 },
+      );
+    }
+
     // Get group to find twitter_list_id and ownership
     const { data: group } = await supabase
       .from("author_groups")
@@ -216,6 +241,9 @@ export async function DELETE(request: Request) {
         { status: 500 },
       );
     }
+
+    // Increment daily ops after successful deletion
+    await incrementDailyAuthorOps(supabase, user.id, 1);
 
     return NextResponse.json({ success: true });
   } catch (error) {
