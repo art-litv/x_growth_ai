@@ -183,6 +183,11 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         body: JSON.stringify({ name: newGroupName.trim() }),
       });
 
+      if (response.status === 429) {
+        toast.error("Daily limit reached. Please try again tomorrow.");
+        return;
+      }
+
       if (!response.ok) throw new Error("Failed to create group");
 
       const { group } = await response.json();
@@ -215,6 +220,11 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         `/api/content-sources/author-groups?groupId=${groupToDelete.id}`,
         { method: "DELETE" },
       );
+
+      if (response.status === 429) {
+        toast.error("Daily limit reached. Please try again tomorrow.");
+        return;
+      }
 
       if (!response.ok) {
         const data = await response.json();
@@ -352,13 +362,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
     setIsSaving(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      const authorsToAdd: {
-        user_id: string;
+      const authors: {
         twitter_user_id: string;
         username: string;
         name: string;
@@ -374,8 +378,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         if (followedTwitterIds.has(twitterId)) return;
 
         const isRecommended = "twitter_user_id" in author;
-        authorsToAdd.push({
-          user_id: user.id,
+        authors.push({
           twitter_user_id: isRecommended
             ? (author as RecommendedAuthor).twitter_user_id
             : (author as TwitterFollowing).id,
@@ -396,18 +399,31 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         });
       });
 
-      if (authorsToAdd.length > 0) {
-        const { data, error } = await supabase
-          .from("user_content_authors")
-          .insert(authorsToAdd)
-          .select();
+      if (authors.length > 0) {
+        const response = await fetch("/api/content-sources/authors", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ authors }),
+        });
 
-        if (error) throw error;
+        if (response.status === 429) {
+          toast.error("Daily limit reached. Please try again tomorrow.");
+          return;
+        }
 
-        onAuthorsChange([...userAuthors, ...(data as ContentAuthor[])]);
+        if (!response.ok) {
+          const data = await response.json();
+          throw new Error(data.error || "Failed to add authors");
+        }
+
+        const result = await response.json();
+        onAuthorsChange([
+          ...userAuthors,
+          ...(result.authors as ContentAuthor[]),
+        ]);
 
         // Sync each author to the group's Twitter list in background
-        for (const a of authorsToAdd) {
+        for (const a of result.authors as ContentAuthor[]) {
           fetch("/api/content-sources/author-groups/sync-members", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -418,13 +434,19 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             }),
           }).catch(console.error);
         }
+
+        if (result.warning) {
+          toast.warning(result.warning);
+        }
       }
 
       setDialogOpen(false);
-      toast.success(`Added ${authorsToAdd.length} authors`);
+      toast.success(`Added ${authors.length} authors`);
     } catch (error) {
       console.error(error);
-      toast.error("Failed to add authors");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to add authors",
+      );
     } finally {
       setIsSaving(false);
     }
