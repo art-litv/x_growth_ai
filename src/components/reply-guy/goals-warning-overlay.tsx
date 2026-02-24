@@ -73,11 +73,7 @@ export function GoalsWarningOverlay() {
                 <span className="font-medium text-foreground">
                   {data.minPostsPerFetch} per fetch
                 </span>{" "}
-                to hit your daily goal of{" "}
-                <span className="font-medium text-foreground">
-                  {data.dailyGoal} replies
-                </span>
-                .
+                to hit your daily goals.
               </p>
             </div>
           </div>
