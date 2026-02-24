@@ -137,7 +137,7 @@ export const ADMIN_LIMITS: PlanLimits = {
 };
 
 export function getPlanLimits(plan: PlanName): PlanLimits {
-  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.open_beta;
+  return PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
 }
 
 /**
@@ -165,9 +165,6 @@ export function isPlanName(value: string): value is PlanName {
  * Fetch the user's current plan from the `users` table.
  * Also resets `monthly_post_count` if the reset date has passed.
  */
-/** Open Beta trial duration in days */
-const OPEN_BETA_DURATION_DAYS = 7;
-
 export async function getUserPlan(
   supabase: SupabaseClient,
   userId: string,
@@ -177,27 +174,21 @@ export async function getUserPlan(
   monthlyPostCount: number;
   subscriptionPeriodEnd: string | null;
   isAdmin: boolean;
-  betaExpiresAt: string | null;
   planLimitsOverride: Partial<PlanLimits> | null;
 }> {
   const { data, error } = await supabase
     .from("users")
     .select(
-      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin, created_at, plan_limits_override",
+      "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin, plan_limits_override",
     )
     .eq("id", userId)
     .single();
 
   if (error) throw error;
 
-  // Open Beta: expires 7 days after registration
-  const createdAt = data.created_at ? new Date(data.created_at) : new Date();
-  const betaExpiry = new Date(
-    createdAt.getTime() + OPEN_BETA_DURATION_DAYS * 24 * 60 * 60 * 1000,
-  );
-  const isBetaExpired = new Date() >= betaExpiry;
-  const plan: PlanName = isBetaExpired ? "basic" : "open_beta";
-  const betaExpiresAt = betaExpiry.toISOString();
+  const plan = isPlanName(data.subscription_plan)
+    ? data.subscription_plan
+    : "basic";
 
   // Auto-reset monthly post count if past the reset date
   let monthlyPostCount = data.monthly_post_count ?? 0;
@@ -221,11 +212,10 @@ export async function getUserPlan(
 
   return {
     plan,
-    subscriptionStatus: "active",
+    subscriptionStatus: data.subscription_status ?? "active",
     monthlyPostCount,
-    subscriptionPeriodEnd: null,
+    subscriptionPeriodEnd: data.subscription_period_end ?? null,
     isAdmin: data.is_admin ?? false,
-    betaExpiresAt,
     planLimitsOverride: data.plan_limits_override ?? null,
   };
 }
@@ -324,4 +314,76 @@ export async function checkNumericLimit(
     current: currentCount,
     max,
   };
+}
+
+/**
+ * Check if the user can perform `opsCount` more author add/delete operations today.
+ * The daily limit equals maxAuthors from their plan.
+ */
+export async function checkDailyAuthorOps(
+  supabase: SupabaseClient,
+  userId: string,
+  opsCount: number,
+): Promise<{ allowed: boolean; remaining: number }> {
+  const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
+    supabase,
+    userId,
+  );
+  if (isAdmin) return { allowed: true, remaining: Infinity };
+
+  const limits = getEffectiveLimits(plan, planLimitsOverride);
+  const dailyLimit = limits.maxAuthors;
+
+  const { data, error } = await supabase
+    .from("users")
+    .select("daily_author_ops_count, daily_author_ops_date")
+    .eq("id", userId)
+    .single();
+
+  if (error) throw error;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const currentCount =
+    data.daily_author_ops_date === today
+      ? (data.daily_author_ops_count ?? 0)
+      : 0;
+
+  const remaining = Math.max(0, dailyLimit - currentCount);
+  return {
+    allowed: currentCount + opsCount <= dailyLimit,
+    remaining,
+  };
+}
+
+/**
+ * Increment the daily author ops counter. Resets if the stored date is not today.
+ */
+export async function incrementDailyAuthorOps(
+  supabase: SupabaseClient,
+  userId: string,
+  count: number,
+): Promise<void> {
+  const { data, error: fetchError } = await supabase
+    .from("users")
+    .select("daily_author_ops_count, daily_author_ops_date")
+    .eq("id", userId)
+    .single();
+
+  if (fetchError) throw fetchError;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const currentCount =
+    data.daily_author_ops_date === today
+      ? (data.daily_author_ops_count ?? 0)
+      : 0;
+
+  const { error: updateError } = await supabase
+    .from("users")
+    .update({
+      daily_author_ops_count: currentCount + count,
+      daily_author_ops_date: today,
+    })
+    .eq("id", userId);
+
+  if (updateError) throw updateError;
 }

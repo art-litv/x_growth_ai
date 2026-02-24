@@ -16,7 +16,7 @@ interface PlanGateProps {
  * `usePlanLimit` hook or check at the API level.
  */
 export function PlanGate({ plan, feature, children, fallback }: PlanGateProps) {
-  const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.open_beta;
+  const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
   const value = limits[feature];
 
   if (typeof value === "boolean" && !value) {

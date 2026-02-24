@@ -14,7 +14,7 @@ import {
   BookSearch,
   FlaskConical,
   Shield,
-  BadgePlus,
+  CreditCard,
   BadgeCheck,
   PanelLeftClose,
   PanelLeftOpen,
@@ -61,7 +61,7 @@ const navigation: NavItem[] = [
     icon: BookSearch,
   },
   { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
-  { name: "My Open Beta", href: "/settings/billing", icon: BadgePlus },
+  { name: "My Subscription", href: "/settings/billing", icon: CreditCard },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -74,7 +74,6 @@ interface UserInfo {
 }
 
 const PLAN_LABELS: Record<string, string> = {
-  open_beta: "Open Beta",
   basic: "Basic Plan",
   pro: "Pro Plan",
   max: "Max Plan",
@@ -136,7 +135,7 @@ export function Sidebar() {
           fullName,
           avatarUrl,
           isAdmin: userData?.is_admin || false,
-          subscriptionPlan: userData?.subscription_plan || "open_beta",
+          subscriptionPlan: userData?.subscription_plan || "basic",
           isBlueVerified: userData?.is_blue_verified || false,
         });
       }
@@ -310,8 +309,8 @@ export function Sidebar() {
               <TooltipContent side="right">
                 <p className="font-semibold">{userInfo?.fullName || "User"}</p>
                 <p className="text-xs opacity-75">
-                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
-                    "Open Beta"}
+                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
+                    "Basic Plan"}
                 </p>
               </TooltipContent>
             </Tooltip>
@@ -337,8 +336,8 @@ export function Sidebar() {
                     )}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "open_beta"] ??
-                      "Open Beta"}
+                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
+                      "Basic Plan"}
                   </span>
                 </div>
               </div>

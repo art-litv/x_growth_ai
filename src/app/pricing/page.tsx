@@ -1,9 +1,22 @@
+import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { getUserPlan } from "@/lib/plans/limits";
+import { PricingPageClient } from "@/components/pricing/pricing-page-client";
 
-/**
- * Open Beta: pricing page redirects to billing.
- * All users receive the Open Beta plan automatically.
- */
-export default function PricingPage() {
-  redirect("/settings/billing");
+export default async function PricingPage() {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const userPlan = await getUserPlan(supabase, user.id);
+
+  return (
+    <PricingPageClient
+      currentPlan={userPlan.plan}
+      subscriptionStatus={userPlan.subscriptionStatus}
+    />
+  );
 }

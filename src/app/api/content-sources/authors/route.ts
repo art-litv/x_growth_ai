@@ -4,6 +4,8 @@ import {
   getUserPlan,
   getEffectiveLimits,
   ADMIN_LIMITS,
+  checkDailyAuthorOps,
+  incrementDailyAuthorOps,
 } from "@/lib/plans/limits";
 
 interface AuthorInput {
@@ -72,7 +74,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Trim to what's allowed
+    // Trim to what's allowed by total cap
     const authorsToInsert = authors.slice(0, remaining).map((a) => ({
       user_id: user.id,
       twitter_user_id: a.twitter_user_id,
@@ -87,6 +89,19 @@ export async function POST(request: Request) {
       list_name: a.list_name || null,
     }));
 
+    // Check daily ops limit
+    const dailyCheck = await checkDailyAuthorOps(
+      supabase,
+      user.id,
+      authorsToInsert.length,
+    );
+    if (!dailyCheck.allowed) {
+      return NextResponse.json(
+        { error: "Daily limit reached. Please try again tomorrow." },
+        { status: 429 },
+      );
+    }
+
     const { data, error: insertError } = await supabase
       .from("user_content_authors")
       .insert(authorsToInsert)
@@ -98,6 +113,9 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
+
+    // Increment daily ops after successful insert
+    await incrementDailyAuthorOps(supabase, user.id, authorsToInsert.length);
 
     const skipped = authors.length - authorsToInsert.length;
 
@@ -112,6 +130,83 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Failed to add authors" },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const authorId = searchParams.get("authorId");
+
+    if (!authorId) {
+      return NextResponse.json(
+        { error: "authorId is required" },
+        { status: 400 },
+      );
+    }
+
+    // Verify author belongs to user
+    const { data: author, error: fetchError } = await supabase
+      .from("user_content_authors")
+      .select("id, source, group_id")
+      .eq("id", authorId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (fetchError || !author) {
+      return NextResponse.json({ error: "Author not found" }, { status: 404 });
+    }
+
+    // Block deletion of authors in imported groups
+    if (author.source === "list_import") {
+      return NextResponse.json(
+        { error: "Cannot remove authors from imported lists." },
+        { status: 403 },
+      );
+    }
+
+    // Check daily ops limit
+    const dailyCheck = await checkDailyAuthorOps(supabase, user.id, 1);
+    if (!dailyCheck.allowed) {
+      return NextResponse.json(
+        { error: "Daily limit reached. Please try again tomorrow." },
+        { status: 429 },
+      );
+    }
+
+    // Delete the author
+    const { error: deleteError } = await supabase
+      .from("user_content_authors")
+      .delete()
+      .eq("id", authorId)
+      .eq("user_id", user.id);
+
+    if (deleteError) {
+      return NextResponse.json(
+        { error: "Failed to remove author" },
+        { status: 500 },
+      );
+    }
+
+    // Increment daily ops
+    await incrementDailyAuthorOps(supabase, user.id, 1);
+
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to remove author" },
       { status: 500 },
     );
   }
