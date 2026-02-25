@@ -187,12 +187,17 @@ export async function getUserPlan(
 
   if (error) throw error;
 
-  // Open Beta: expires 7 days after registration
+  // Open Beta: expires 7 days after registration, but no later than March 9, 2026
   const OPEN_BETA_DURATION_DAYS = 7;
+  const OPEN_BETA_HARD_CUTOFF = new Date("2026-03-09T00:00:00Z");
   const createdAt = data.created_at ? new Date(data.created_at) : new Date();
-  const betaExpiry = new Date(
+  const userBetaExpiry = new Date(
     createdAt.getTime() + OPEN_BETA_DURATION_DAYS * 24 * 60 * 60 * 1000,
   );
+  // Beta ends at the earlier of: 7 days after registration or hard cutoff
+  const betaExpiry = userBetaExpiry < OPEN_BETA_HARD_CUTOFF
+    ? userBetaExpiry
+    : OPEN_BETA_HARD_CUTOFF;
   const isBetaExpired = new Date() >= betaExpiry;
   const betaExpiresAt = betaExpiry.toISOString();
 
