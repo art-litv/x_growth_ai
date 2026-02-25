@@ -43,8 +43,12 @@ function shouldSendNotification(
 }
 
 // Cron job to fetch posts for all users with Twitter API keys
-export async function GET() {
-  const runId = await logCronJobStart("fetch-posts");
+// When called with ?boosted=true, only fetches for users with boosted priorities (15-min interval)
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const isBoostedRun = url.searchParams.get("boosted") === "true";
+
+  const runId = await logCronJobStart(isBoostedRun ? "fetch-posts-boosted" : "fetch-posts");
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -72,17 +76,46 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at, last_boosted_fetch_at",
       )
       .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
+
+    // Get user IDs that have boosted priorities
+    const { data: boostedPriorities } = await supabase
+      .from("content_source_priorities")
+      .select("user_id")
+      .eq("is_boosted", true);
+
+    const boostedUserIds = new Set(
+      (boostedPriorities || []).map((p) => p.user_id),
+    );
 
     let totalAdded = 0;
     let usersProcessed = 0;
     const now = new Date();
 
     for (const user of users || []) {
+      const isBoostedUser = boostedUserIds.has(user.id);
+
+      // Boosted run: only process boosted users
+      if (isBoostedRun && !isBoostedUser) continue;
+
+      // Regular run: skip boosted users if they were fetched recently (within 20 min)
+      // to avoid redundant fetches since the boosted cron handles them every 15 min
+      if (!isBoostedRun && isBoostedUser && user.last_boosted_fetch_at) {
+        const minutesSinceBoosted =
+          (now.getTime() - new Date(user.last_boosted_fetch_at).getTime()) /
+          60000;
+        if (minutesSinceBoosted < 20) {
+          console.log(
+            `Skipping boosted user ${user.id}: boosted fetch ${Math.round(minutesSinceBoosted)}min ago`,
+          );
+          continue;
+        }
+      }
+
       const timezone = user.timezone || "Europe/Kyiv";
       const activeStart = user.active_hours_start ?? 7;
       const activeEnd = user.active_hours_end ?? 23;
@@ -192,6 +225,14 @@ export async function GET() {
         });
         totalAdded += added;
         usersProcessed++;
+
+        // Update last_boosted_fetch_at for boosted users
+        if (isBoostedRun && isBoostedUser) {
+          await supabase
+            .from("users")
+            .update({ last_boosted_fetch_at: now.toISOString() })
+            .eq("id", user.id);
+        }
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
       }
