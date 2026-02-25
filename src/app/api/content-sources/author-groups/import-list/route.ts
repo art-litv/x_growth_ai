@@ -13,6 +13,7 @@ import {
   ADMIN_LIMITS,
   checkDailyAuthorOps,
   incrementDailyAuthorOps,
+  countLimitedAuthors,
 } from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
@@ -98,20 +99,18 @@ export async function POST(request: Request) {
       ? ADMIN_LIMITS
       : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
 
-    const { count: currentAuthorCount, error: countError } = await supabase
-      .from("user_content_authors")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id);
-
-    if (countError) {
-      console.error("[import-list] Failed to check author count:", countError);
+    let currentAuthorCount: number;
+    try {
+      currentAuthorCount = await countLimitedAuthors(supabase, user.id);
+    } catch {
+      console.error("[import-list] Failed to check author count");
       return NextResponse.json(
         { error: "Failed to check author limit" },
         { status: 500 },
       );
     }
 
-    const remaining = Math.max(0, limits.maxAuthors - (currentAuthorCount ?? 0));
+    const remaining = Math.max(0, limits.maxAuthors - currentAuthorCount);
 
     if (remaining === 0) {
       return NextResponse.json(

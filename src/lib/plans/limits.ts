@@ -397,3 +397,42 @@ export async function incrementDailyAuthorOps(
 
   if (updateError) throw updateError;
 }
+
+/**
+ * Count authors that count against the plan's maxAuthors limit.
+ * Only authors in self-created groups (not public references, not imported lists) are counted.
+ * Authors in groups with is_public_reference=true or source='list_import' are excluded.
+ */
+export async function countLimitedAuthors(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<number> {
+  // Get group IDs that are public references or imported lists
+  const { data: excludedGroups } = await supabase
+    .from("author_groups")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("is_public_reference", true);
+
+  const excludedGroupIds = (excludedGroups || []).map((g) => g.id);
+
+  // Count authors NOT in excluded groups and NOT from list_import source
+  let query = supabase
+    .from("user_content_authors")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .neq("source", "list_import");
+
+  if (excludedGroupIds.length > 0) {
+    // Also exclude authors directly in public reference groups (any source)
+    query = query.not("group_id", "in", `(${excludedGroupIds.join(",")})`);
+  }
+
+  const { count, error } = await query;
+  if (error) {
+    console.error("[countLimitedAuthors] Error:", error);
+    throw error;
+  }
+
+  return count ?? 0;
+}

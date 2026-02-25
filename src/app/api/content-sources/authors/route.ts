@@ -6,6 +6,7 @@ import {
   ADMIN_LIMITS,
   checkDailyAuthorOps,
   incrementDailyAuthorOps,
+  countLimitedAuthors,
 } from "@/lib/plans/limits";
 
 interface AuthorInput {
@@ -49,19 +50,15 @@ export async function POST(request: Request) {
       ? ADMIN_LIMITS
       : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
 
-    const { count, error: countError } = await supabase
-      .from("user_content_authors")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id);
-
-    if (countError) {
+    let currentCount: number;
+    try {
+      currentCount = await countLimitedAuthors(supabase, user.id);
+    } catch {
       return NextResponse.json(
         { error: "Failed to check author limit" },
         { status: 500 },
       );
     }
-
-    const currentCount = count ?? 0;
     const remaining = Math.max(0, limits.maxAuthors - currentCount);
 
     if (remaining === 0) {

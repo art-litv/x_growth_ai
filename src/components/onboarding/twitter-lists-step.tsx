@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { Loader2, Check, List, Users, Eye, Import } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +47,6 @@ interface TwitterListsStepProps {
   onNext: (selectedListIds: string[]) => void;
   selectedTopics: Topic[];
   onSelectionChange?: (count: number) => void;
-  maxAuthors?: number;
 }
 
 function formatMemberCount(count: number): string {
@@ -61,11 +59,12 @@ function formatMemberCount(count: number): string {
   return `${count}`;
 }
 
+const MAX_PUBLIC_LISTS = 5;
+
 export function TwitterListsStep({
   onNext,
   selectedTopics,
   onSelectionChange,
-  maxAuthors = 30,
 }: TwitterListsStepProps) {
   const [listsByTopic, setListsByTopic] = useState<
     Record<string, RecommendedList[]>
@@ -73,8 +72,6 @@ export function TwitterListsStep({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const supabase = createClient();
-
   useEffect(() => {
     loadRecommendedLists();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,17 +123,14 @@ export function TwitterListsStep({
     if (newSelected.has(listId)) {
       newSelected.delete(listId);
     } else {
+      if (newSelected.size >= MAX_PUBLIC_LISTS) {
+        toast.error(`You can select up to ${MAX_PUBLIC_LISTS} lists`);
+        return;
+      }
       newSelected.add(listId);
     }
     setSelectedIds(newSelected);
   };
-
-  // Calculate total members across all selected lists
-  const allListsFlat = Object.values(listsByTopic).flat();
-  const totalSelectedMembers = allListsFlat
-    .filter((l) => selectedIds.has(l.twitter_list_id))
-    .reduce((sum, l) => sum + l.member_count, 0);
-  const exceedsLimit = totalSelectedMembers > maxAuthors;
 
   const saveAndContinue = async () => {
     if (selectedIds.size === 0) {
@@ -146,7 +140,7 @@ export function TwitterListsStep({
 
     setIsSaving(true);
     const toastId = toast.loading(
-      `Importing authors from ${selectedIds.size} list(s)...`,
+      `Adding ${selectedIds.size} public list(s)...`,
     );
 
     try {
@@ -156,16 +150,17 @@ export function TwitterListsStep({
         selectedIds.has(l.twitter_list_id),
       );
 
-      let totalImported = 0;
+      let added = 0;
+      let totalAuthors = 0;
 
       for (const list of selectedLists) {
         const res = await fetch(
-          "/api/content-sources/author-groups/import-list",
+          "/api/content-sources/author-groups/add-public-list",
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              sourceTwitterListId: list.twitter_list_id,
+              twitterListId: list.twitter_list_id,
               name: list.name,
             }),
           },
@@ -173,25 +168,26 @@ export function TwitterListsStep({
 
         if (res.ok) {
           const result = await res.json();
-          console.log(`[import-list] ${list.name}: fetched=${result.membersFetched}, added=${result.authorsAdded}`);
-          totalImported += result.authorsAdded || 0;
+          added++;
+          totalAuthors += result.authorsAdded || 0;
         } else {
           const err = await res.json().catch(() => ({}));
-          console.error(`Failed to import list ${list.name}:`, err);
-          toast.error(err?.error || `Failed to import "${list.name}"`);
+          // Skip duplicates silently
+          if (res.status !== 409) {
+            console.error(`Failed to add public list ${list.name}:`, err);
+            toast.error(err?.error || `Failed to add "${list.name}"`);
+          }
         }
       }
 
       toast.success(
-        `Imported ${totalImported} authors from ${selectedLists.length} list(s)`,
-        {
-          id: toastId,
-        },
+        `Added ${added} list(s) with ${totalAuthors} authors`,
+        { id: toastId },
       );
       onNext(Array.from(selectedIds));
     } catch (error) {
-      console.error("Failed to import lists:", error);
-      toast.error("Failed to import list members", { id: toastId });
+      console.error("Failed to add public lists:", error);
+      toast.error("Failed to add public lists", { id: toastId });
     } finally {
       setIsSaving(false);
     }
@@ -370,14 +366,6 @@ export function TwitterListsStep({
         </div>
       </div>
 
-      {exceedsLimit && (
-        <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-700 dark:text-yellow-400">
-          Selected lists have {totalSelectedMembers} members total, but your
-          plan allows up to {maxAuthors} authors. Only the first{" "}
-          {maxAuthors} will be imported.
-        </div>
-      )}
-
       {!hasLists && (
         <div className="text-center py-8 space-y-4">
           <List className="h-12 w-12 mx-auto text-muted-foreground/50" />
@@ -396,7 +384,7 @@ export function TwitterListsStep({
       {isSaving && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Importing authors...
+          Adding public lists...
         </div>
       )}
 
@@ -425,7 +413,7 @@ export function TwitterListsStep({
                     <button
                       key={list.twitter_list_id}
                       onClick={() => toggleList(list.twitter_list_id)}
-                      disabled={isSaving}
+                      disabled={isSaving || (!isSelected && selectedIds.size >= MAX_PUBLIC_LISTS)}
                       className={cn(
                         "group relative flex flex-col rounded-xl border p-3.5 transition-all text-left w-full cursor-pointer",
                         isSelected
@@ -495,8 +483,7 @@ export function TwitterListsStep({
 
       {hasLists && (
         <p className="text-xs text-muted-foreground text-center">
-          Selected lists will be imported as author groups. You can skip this
-          step if you prefer.
+          Selected lists will be linked as public references (max {MAX_PUBLIC_LISTS}). No author limit applies. You can skip this step if you prefer.
         </p>
       )}
 
@@ -612,7 +599,7 @@ export function TwitterListsStep({
                         </p>
                       )}
                       <p className="text-xs text-muted-foreground mt-1">
-                        {list.member_count} members
+                        {list.member_count > 0 ? `${list.member_count} members` : "Members unknown"}
                       </p>
                     </div>
                     {!alreadyImported && selectedImportLists.has(list.id) && (
