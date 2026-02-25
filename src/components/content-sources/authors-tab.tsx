@@ -35,10 +35,18 @@ import {
   MoreVertical,
   FolderPlus,
   Trash2,
+  Globe,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { TOPIC_DATA } from "@/lib/topics";
+
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@/components/ui/tooltip";
 /* eslint-disable @next/next/no-img-element */
 
 interface AuthorGroup {
@@ -46,6 +54,19 @@ interface AuthorGroup {
   name: string;
   created_at: string;
   twitter_list_is_own: boolean | null;
+  is_public_reference?: boolean;
+  twitter_list_id?: string | null;
+}
+
+interface RecommendedListItem {
+  id: string;
+  topic_id: string;
+  twitter_list_id: string;
+  name: string;
+  description: string | null;
+  member_count: number;
+  curator_username: string | null;
+  display_order: number;
 }
 
 interface ContentAuthor {
@@ -139,6 +160,22 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<AuthorGroup | null>(null);
   const [isDeletingGroup, setIsDeletingGroup] = useState(false);
+
+  // Public list dialog state
+  const [publicListDialogOpen, setPublicListDialogOpen] = useState(false);
+  const [allRecommendedLists, setAllRecommendedLists] = useState<
+    RecommendedListItem[]
+  >([]);
+  const [loadingRecommendedLists, setLoadingRecommendedLists] = useState(false);
+  const [publicListTopicFilter, setPublicListTopicFilter] = useState<
+    string | null
+  >(null);
+  const [publicListSearch, setPublicListSearch] = useState("");
+  const [addingPublicListId, setAddingPublicListId] = useState<string | null>(
+    null,
+  );
+
+  const MAX_PUBLIC_LISTS = 5;
 
   const supabase = createClient();
 
@@ -251,6 +288,117 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     }
   };
 
+  const publicListCount = groups.filter((g) => g.is_public_reference).length;
+
+  const openPublicListDialog = async () => {
+    setPublicListSearch("");
+    setPublicListTopicFilter(null);
+    setPublicListDialogOpen(true);
+    setLoadingRecommendedLists(true);
+    try {
+      const response = await fetch("/api/twitter/recommended-lists/all");
+      if (!response.ok) throw new Error("Failed to fetch recommended lists");
+      const data = await response.json();
+      setAllRecommendedLists(data.lists || []);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to load public lists");
+    } finally {
+      setLoadingRecommendedLists(false);
+    }
+  };
+
+  const addPublicList = async (list: RecommendedListItem) => {
+    if (publicListCount >= MAX_PUBLIC_LISTS) {
+      toast.error(`You can add up to ${MAX_PUBLIC_LISTS} public lists`);
+      return;
+    }
+
+    setAddingPublicListId(list.twitter_list_id);
+    try {
+      const res = await fetch(
+        "/api/content-sources/author-groups/add-public-list",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            twitterListId: list.twitter_list_id,
+            name: list.name,
+          }),
+        },
+      );
+
+      if (res.ok) {
+        const { group } = await res.json();
+        setGroups([...groups, group]);
+
+        // Fetch the newly stored authors for this group
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          const { data: newAuthors } = await supabase
+            .from("user_content_authors")
+            .select("*")
+            .eq("user_id", user.id)
+            .eq("group_id", group.id);
+
+          if (newAuthors && newAuthors.length > 0) {
+            onAuthorsChange([
+              ...userAuthors,
+              ...(newAuthors as ContentAuthor[]),
+            ]);
+          }
+        }
+
+        setPublicListDialogOpen(false);
+        toast.success(`Added "${list.name}" with its members`);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err?.error || "Failed to add public list");
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to add public list");
+    } finally {
+      setAddingPublicListId(null);
+    }
+  };
+
+  // Get unique topic IDs from recommended lists for filter chips
+  const availableTopicIds = useMemo(() => {
+    const ids = new Set(allRecommendedLists.map((l) => l.topic_id));
+    return TOPIC_DATA.filter((t) => ids.has(t.id));
+  }, [allRecommendedLists]);
+
+  // Filter recommended lists by topic and search
+  const filteredRecommendedLists = useMemo(() => {
+    let filtered = allRecommendedLists;
+    if (publicListTopicFilter) {
+      filtered = filtered.filter((l) => l.topic_id === publicListTopicFilter);
+    }
+    if (publicListSearch) {
+      const q = publicListSearch.toLowerCase();
+      filtered = filtered.filter(
+        (l) =>
+          l.name.toLowerCase().includes(q) ||
+          (l.description?.toLowerCase().includes(q) ?? false),
+      );
+    }
+    return filtered;
+  }, [allRecommendedLists, publicListTopicFilter, publicListSearch]);
+
+  // Set of twitter_list_ids already added as public references
+  const addedPublicListIds = useMemo(
+    () =>
+      new Set(
+        groups
+          .filter((g) => g.is_public_reference && g.twitter_list_id)
+          .map((g) => g.twitter_list_id!),
+      ),
+    [groups],
+  );
+
   // Group authors by their group_id
   const groupedAuthors = useMemo(() => {
     const grouped: Record<string, ContentAuthor[]> = {};
@@ -283,9 +431,12 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   // Non-imported groups that the user can add authors to
   const selectableGroups = groups.filter((g) => !isImportedGroup(g.id));
 
-  const openDialog = async () => {
+  const openDialog = async (preselectedGroupId?: string) => {
     setPendingAuthors(new Map());
-    setSelectedGroupId(selectableGroups.length === 1 ? selectableGroups[0].id : null);
+    setSelectedGroupId(
+      preselectedGroupId ??
+        (selectableGroups.length === 1 ? selectableGroups[0].id : null),
+    );
     setDialogOpen(true);
     setDialogTab("following");
     await loadFollowing();
@@ -652,25 +803,25 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   return (
     <>
       <div className="space-y-6">
-        <div className="flex gap-2">
-          {userAuthors.length > 0 && (
-            <div className="relative w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search authors..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-          )}
+        {userAuthors.length > 0 && (
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search authors..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+        )}
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" onClick={openPublicListDialog}>
+            <Globe className="h-4 w-4 mr-2" />
+            Add Public List
+          </Button>
           <Button variant="outline" onClick={openImportDialog}>
             <Import className="h-4 w-4 mr-2" />
             Import List
-          </Button>
-          <Button onClick={openDialog}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Authors
           </Button>
           <Button
             variant="secondary"
@@ -683,18 +834,26 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
         {/* Groups Display */}
         <div className="space-y-6">
-          {groups.map((group) => (
-            <AuthorGroupSection
-              key={group.id}
-              groupId={group.id}
-              groupName={group.name}
-              authors={groupedAuthors[group.id] || []}
-              onRemoveAuthor={removeAuthor}
-              onDeleteGroup={() => deleteGroup(group.id)}
-              showDelete
-              isImported={isImportedGroup(group.id)}
-            />
-          ))}
+          {groups.map((group) => {
+            const imported = isImportedGroup(group.id);
+            const canAddAuthors = !group.is_public_reference && !imported;
+            return (
+              <AuthorGroupSection
+                key={group.id}
+                groupId={group.id}
+                groupName={group.name}
+                authors={groupedAuthors[group.id] || []}
+                onRemoveAuthor={removeAuthor}
+                onDeleteGroup={() => deleteGroup(group.id)}
+                onAddAuthors={
+                  canAddAuthors ? () => openDialog(group.id) : undefined
+                }
+                showDelete
+                isImported={imported}
+                isPublicReference={group.is_public_reference}
+              />
+            );
+          })}
 
           {totalAuthors === 0 && (
             <div className="text-center py-8 text-muted-foreground">
@@ -835,9 +994,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
                 <Button
                   onClick={saveSelections}
                   disabled={
-                    isSaving ||
-                    pendingAuthors.size === 0 ||
-                    !selectedGroupId
+                    isSaving || pendingAuthors.size === 0 || !selectedGroupId
                   }
                 >
                   {isSaving && (
@@ -861,62 +1018,73 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-          ) : twitterLists.filter((l) => !l.name.endsWith("(Commeta Group)") && !l.name.endsWith("(CG)")).length === 0 ? (
+          ) : twitterLists.filter(
+              (l) =>
+                !l.name.endsWith("(Commeta Group)") && !l.name.endsWith("(CG)"),
+            ).length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               No lists found on your Twitter account.
             </div>
           ) : (
             <div className="space-y-2 max-h-[400px] overflow-y-auto">
-              {twitterLists.filter((l) => !l.name.endsWith("(Commeta Group)") && !l.name.endsWith("(CG)")).map((list) => {
-                const existingGroup = groups.find(
-                  (g) => g.name.toLowerCase() === list.name.toLowerCase(),
-                );
-                const isDisabled = !!existingGroup;
+              {twitterLists
+                .filter(
+                  (l) =>
+                    !l.name.endsWith("(Commeta Group)") &&
+                    !l.name.endsWith("(CG)"),
+                )
+                .map((list) => {
+                  const existingGroup = groups.find(
+                    (g) => g.name.toLowerCase() === list.name.toLowerCase(),
+                  );
+                  const isDisabled = !!existingGroup;
 
-                return (
-                  <div
-                    key={list.id}
-                    onClick={() => !isDisabled && toggleListSelection(list.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) =>
-                      !isDisabled &&
-                      e.key === "Enter" &&
-                      toggleListSelection(list.id)
-                    }
-                    className={cn(
-                      "flex items-center justify-between p-3 rounded-lg border transition-all",
-                      isDisabled
-                        ? "border-border bg-muted/50 cursor-not-allowed opacity-60"
-                        : selectedLists.has(list.id)
-                          ? "border-primary ring-2 ring-primary/20 bg-primary/5 cursor-pointer"
-                          : "border-border hover:border-primary/50 cursor-pointer",
-                    )}
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-medium text-sm">{list.name}</h4>
-                        {isDisabled && (
-                          <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                            Imported
-                          </span>
-                        )}
-                      </div>
-                      {list.description && (
-                        <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                          {list.description}
-                        </p>
+                  return (
+                    <div
+                      key={list.id}
+                      onClick={() =>
+                        !isDisabled && toggleListSelection(list.id)
+                      }
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) =>
+                        !isDisabled &&
+                        e.key === "Enter" &&
+                        toggleListSelection(list.id)
+                      }
+                      className={cn(
+                        "flex items-center justify-between p-3 rounded-lg border transition-all",
+                        isDisabled
+                          ? "border-border bg-muted/50 cursor-not-allowed opacity-60"
+                          : selectedLists.has(list.id)
+                            ? "border-primary ring-2 ring-primary/20 bg-primary/5 cursor-pointer"
+                            : "border-border hover:border-primary/50 cursor-pointer",
                       )}
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {list.member_count} members
-                      </p>
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-medium text-sm">{list.name}</h4>
+                          {isDisabled && (
+                            <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                              Imported
+                            </span>
+                          )}
+                        </div>
+                        {list.description && (
+                          <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                            {list.description}
+                          </p>
+                        )}
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {list.member_count > 0 ? `${list.member_count} members` : "Members unknown"}
+                        </p>
+                      </div>
+                      {!isDisabled && selectedLists.has(list.id) && (
+                        <Check className="h-5 w-5 text-primary flex-shrink-0 ml-2" />
+                      )}
                     </div>
-                    {!isDisabled && selectedLists.has(list.id) && (
-                      <Check className="h-5 w-5 text-primary flex-shrink-0 ml-2" />
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           )}
 
@@ -1020,6 +1188,154 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Add Public List Dialog */}
+      <Dialog
+        open={publicListDialogOpen}
+        onOpenChange={setPublicListDialogOpen}
+      >
+        <DialogContent className="max-w-lg max-h-[80vh] flex flex-col overflow-hidden">
+          <DialogHeader className="shrink-0">
+            <DialogTitle>Add Public List</DialogTitle>
+          </DialogHeader>
+
+          {publicListCount >= MAX_PUBLIC_LISTS && (
+            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-700 dark:text-yellow-400">
+              You&apos;ve reached the maximum of {MAX_PUBLIC_LISTS} public
+              lists. Remove one to add another.
+            </div>
+          )}
+
+          {/* Topic filter chips */}
+          {availableTopicIds.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={() => setPublicListTopicFilter(null)}
+                className={cn(
+                  "px-2.5 py-1 rounded-full text-xs font-medium transition-colors",
+                  !publicListTopicFilter
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground hover:bg-muted/80",
+                )}
+              >
+                All
+              </button>
+              {availableTopicIds.map((topic) => (
+                <button
+                  key={topic.id}
+                  onClick={() =>
+                    setPublicListTopicFilter(
+                      publicListTopicFilter === topic.id ? null : topic.id,
+                    )
+                  }
+                  className={cn(
+                    "px-2.5 py-1 rounded-full text-xs font-medium transition-colors",
+                    publicListTopicFilter === topic.id
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground hover:bg-muted/80",
+                  )}
+                >
+                  {topic.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Search */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search lists..."
+              value={publicListSearch}
+              onChange={(e) => setPublicListSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+
+          {/* List of recommended lists */}
+          {loadingRecommendedLists ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : filteredRecommendedLists.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground text-sm">
+              No lists found.
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <div className="space-y-2">
+                {filteredRecommendedLists.map((list) => {
+                  const isAdded = addedPublicListIds.has(list.twitter_list_id);
+                  const isAdding = addingPublicListId === list.twitter_list_id;
+                  const topicName = TOPIC_DATA.find(
+                    (t) => t.id === list.topic_id,
+                  )?.name;
+
+                  return (
+                    <div
+                      key={list.id}
+                      className={cn(
+                        "flex items-center justify-between p-3 rounded-lg border transition-all",
+                        isAdded
+                          ? "border-border bg-muted/50 opacity-60"
+                          : "border-border hover:border-primary/50",
+                      )}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-medium text-sm">{list.name}</h4>
+                          {topicName && (
+                            <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                              {topicName}
+                            </span>
+                          )}
+                          {isAdded && (
+                            <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium">
+                              Added
+                            </span>
+                          )}
+                        </div>
+                        {list.description && (
+                          <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                            {list.description}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                          <span>{list.member_count > 0 ? `${list.member_count} members` : "Members unknown"}</span>
+                          {list.curator_username && (
+                            <span>@{list.curator_username}</span>
+                          )}
+                        </div>
+                      </div>
+                      {!isAdded && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => addPublicList(list)}
+                          disabled={
+                            isAdding || publicListCount >= MAX_PUBLIC_LISTS
+                          }
+                          className="ml-2 shrink-0"
+                        >
+                          {isAdding ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Plus className="h-3.5 w-3.5" />
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="text-xs text-muted-foreground text-center pt-2 shrink-0">
+            {publicListCount} of {MAX_PUBLIC_LISTS} public lists added
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -1030,8 +1346,10 @@ interface AuthorGroupSectionProps {
   authors: ContentAuthor[];
   onRemoveAuthor: (authorId: string) => void;
   onDeleteGroup?: () => void;
+  onAddAuthors?: () => void;
   showDelete?: boolean;
   isImported: boolean;
+  isPublicReference?: boolean;
 }
 
 function AuthorGroupSection({
@@ -1039,19 +1357,48 @@ function AuthorGroupSection({
   authors,
   onRemoveAuthor,
   onDeleteGroup,
+  onAddAuthors,
   showDelete,
   isImported,
+  isPublicReference,
 }: AuthorGroupSectionProps) {
   return (
     <div className="border rounded-xl p-4 transition-all border-border">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold">{groupName}</h3>
-          <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-            {authors.length}
-          </span>
+          {!isPublicReference && (
+            <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+              {authors.length}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1">
+          {isPublicReference && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2 py-1 rounded-full flex items-center gap-1 cursor-default">
+                  <Globe className="h-3 w-3" />
+                  Public List
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="left" className="max-w-[200px]">
+                Public lists are read-only references. Members cannot be added,
+                removed, or modified.
+              </TooltipContent>
+            </Tooltip>
+          )}
+          {onAddAuthors && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onAddAuthors}
+              className="h-8 px-2 text-muted-foreground hover:text-foreground"
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              <span className="text-xs">Add Authors</span>
+            </Button>
+          )}
           {showDelete && onDeleteGroup && (
             <Button
               variant="ghost"

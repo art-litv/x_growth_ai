@@ -4,6 +4,7 @@ import {
   getUserPlan,
   getEffectiveLimits,
   ADMIN_LIMITS,
+  countLimitedAuthors,
 } from "@/lib/plans/limits";
 import { BillingPageClient } from "@/components/settings/billing-page-client";
 
@@ -20,20 +21,18 @@ export default async function BillingPage() {
   const userPlan = await getUserPlan(supabase, user.id);
 
   // Get usage counts for meters
-  const [authorsResult, communitiesResult, topicsResult] = await Promise.all([
-    supabase
-      .from("user_content_authors")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id),
-    supabase
-      .from("user_communities")
-      .select("community_id", { count: "exact", head: true })
-      .eq("user_id", user.id),
-    supabase
-      .from("categories")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id),
-  ]);
+  const [limitedAuthorsCount, communitiesResult, topicsResult] =
+    await Promise.all([
+      countLimitedAuthors(supabase, user.id),
+      supabase
+        .from("user_communities")
+        .select("community_id", { count: "exact", head: true })
+        .eq("user_id", user.id),
+      supabase
+        .from("categories")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id),
+    ]);
 
   const limits = userPlan.isAdmin
     ? ADMIN_LIMITS
@@ -45,7 +44,7 @@ export default async function BillingPage() {
       betaExpiresAt={userPlan.betaExpiresAt}
       limits={limits}
       usage={{
-        authors: authorsResult.count ?? 0,
+        authors: limitedAuthorsCount,
         communities: communitiesResult.count ?? 0,
         topics: topicsResult.count ?? 0,
         postsThisMonth: userPlan.monthlyPostCount,

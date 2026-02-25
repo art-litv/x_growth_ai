@@ -207,7 +207,6 @@ export default function OnboardingPage() {
           <TwitterListsStep
             onNext={handleNext}
             selectedTopics={selectedTopics}
-            maxAuthors={PLAN_LIMITS[userPlan].maxAuthors}
           />
         );
       case "communities":

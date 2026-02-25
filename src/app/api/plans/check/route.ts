@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getUserPlan, getEffectiveLimits } from "@/lib/plans/limits";
+import { getUserPlan, getEffectiveLimits, countLimitedAuthors } from "@/lib/plans/limits";
 
 export async function GET(request: Request) {
   try {
@@ -37,11 +37,7 @@ export async function GET(request: Request) {
       let currentCount = 0;
       switch (feature) {
         case "maxAuthors": {
-          const { count } = await supabase
-            .from("user_content_authors")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id);
-          currentCount = count ?? 0;
+          currentCount = await countLimitedAuthors(supabase, user.id);
           break;
         }
         case "maxCommunities": {
