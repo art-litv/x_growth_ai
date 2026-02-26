@@ -71,7 +71,7 @@ type FeatureItem =
 const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
   basic: [
     { section: "Reply Guy" },
-    "Up to 10 tracked accounts",
+    "Up to 5 twitter lists & 100 authors",
     "1 AI re-generation per reply",
     "1 content source",
     "Twitter list support",
@@ -86,7 +86,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
     {
       limits: "Increased limits",
       details: [
-        "30 tracked accounts (from 10)",
+        "10 twitter lists & 350 authors (from 5 / 100)",
         "3 AI re-gens per reply (from 1)",
         "10 communities (from 5)",
         "Multiple content sources (from 1)",
@@ -110,7 +110,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
   max: [
     { section: "Reply Guy" },
     { includes: "Pro" },
-    "Up to 100 tracked accounts",
+    "Up to 30 twitter lists & 1,000 authors",
     "Up to 20 communities",
     { section: "Content Machine" },
     { includes: "Pro" },

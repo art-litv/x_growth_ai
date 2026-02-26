@@ -175,7 +175,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     null,
   );
 
-  const MAX_PUBLIC_LISTS = 5;
+  const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
 
   const supabase = createClient();
 
@@ -190,6 +190,12 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
   useEffect(() => {
     loadGroups();
+    fetch("/api/plans/check?feature=maxAuthorGroups")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d.max === "number") setMaxAuthorGroups(d.max);
+      })
+      .catch(() => {});
   }, []);
 
   const loadGroups = async () => {
@@ -222,6 +228,12 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
       if (response.status === 429) {
         toast.error("Daily limit reached. Please try again tomorrow.");
+        return;
+      }
+
+      if (response.status === 403) {
+        const err = await response.json().catch(() => ({}));
+        toast.error(err?.error || "Author group limit reached.");
         return;
       }
 
@@ -288,7 +300,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     }
   };
 
-  const publicListCount = groups.filter((g) => g.is_public_reference).length;
+  const totalGroupCount = groups.length;
 
   const openPublicListDialog = async () => {
     setPublicListSearch("");
@@ -309,8 +321,8 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   };
 
   const addPublicList = async (list: RecommendedListItem) => {
-    if (publicListCount >= MAX_PUBLIC_LISTS) {
-      toast.error(`You can add up to ${MAX_PUBLIC_LISTS} public lists`);
+    if (totalGroupCount >= maxAuthorGroups) {
+      toast.error(`Author group limit reached (${maxAuthorGroups}). Remove a group to add another.`);
       return;
     }
 
@@ -1199,10 +1211,10 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             <DialogTitle>Add Public List</DialogTitle>
           </DialogHeader>
 
-          {publicListCount >= MAX_PUBLIC_LISTS && (
+          {totalGroupCount >= maxAuthorGroups && (
             <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-700 dark:text-yellow-400">
-              You&apos;ve reached the maximum of {MAX_PUBLIC_LISTS} public
-              lists. Remove one to add another.
+              You&apos;ve reached the maximum of {maxAuthorGroups} author
+              groups. Remove one to add another.
             </div>
           )}
 
@@ -1313,7 +1325,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
                           variant="outline"
                           onClick={() => addPublicList(list)}
                           disabled={
-                            isAdding || publicListCount >= MAX_PUBLIC_LISTS
+                            isAdding || totalGroupCount >= maxAuthorGroups
                           }
                           className="ml-2 shrink-0"
                         >
@@ -1332,7 +1344,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           )}
 
           <div className="text-xs text-muted-foreground text-center pt-2 shrink-0">
-            {publicListCount} of {MAX_PUBLIC_LISTS} public lists added
+            {totalGroupCount} of {maxAuthorGroups} author groups used
           </div>
         </DialogContent>
       </Dialog>

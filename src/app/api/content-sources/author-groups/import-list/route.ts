@@ -14,6 +14,7 @@ import {
   checkDailyAuthorOps,
   incrementDailyAuthorOps,
   countLimitedAuthors,
+  countAuthorGroups,
 } from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
@@ -93,11 +94,23 @@ export async function POST(request: Request) {
       console.error("[import-list] Failed to fetch list members via v2:", e);
     }
 
-    // Enforce plan author limit
+    // Enforce plan limits
     const userPlan = await getUserPlan(supabase, user.id);
     const limits = userPlan.isAdmin
       ? ADMIN_LIMITS
       : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+    // Check author group limit
+    const currentGroupCount = await countAuthorGroups(supabase, user.id);
+    if (currentGroupCount >= limits.maxAuthorGroups) {
+      return NextResponse.json(
+        {
+          error: `Author group limit reached (${limits.maxAuthorGroups}). Remove a group to import a new one.`,
+          code: "LIMIT_REACHED",
+        },
+        { status: 403 },
+      );
+    }
 
     let currentAuthorCount: number;
     try {

@@ -5,6 +5,7 @@ export type PlanName = "basic" | "pro" | "max" | "open_beta";
 export interface PlanLimits {
   plan: PlanName;
   maxAuthors: number;
+  maxAuthorGroups: number;
   maxCommunities: number;
   maxTopics: number;
   maxPostsPerMonth: number;
@@ -32,7 +33,8 @@ export interface PlanLimits {
 export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   open_beta: {
     plan: "open_beta",
-    maxAuthors: 30,
+    maxAuthors: 200,
+    maxAuthorGroups: 5,
     maxCommunities: 10,
     maxTopics: 10,
     maxPostsPerMonth: 300,
@@ -52,7 +54,8 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   },
   basic: {
     plan: "basic",
-    maxAuthors: 10,
+    maxAuthors: 100,
+    maxAuthorGroups: 5,
     maxCommunities: 5,
     maxTopics: 3,
     maxPostsPerMonth: 60,
@@ -72,7 +75,8 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   },
   pro: {
     plan: "pro",
-    maxAuthors: 30,
+    maxAuthors: 350,
+    maxAuthorGroups: 10,
     maxCommunities: 10,
     maxTopics: 10,
     maxPostsPerMonth: 300,
@@ -92,7 +96,8 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   },
   max: {
     plan: "max",
-    maxAuthors: 100,
+    maxAuthors: 1000,
+    maxAuthorGroups: 30,
     maxCommunities: 20,
     maxTopics: 20,
     maxPostsPerMonth: 1000,
@@ -118,6 +123,7 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
 export const ADMIN_LIMITS: PlanLimits = {
   plan: "max",
   maxAuthors: Infinity,
+  maxAuthorGroups: Infinity,
   maxCommunities: Infinity,
   maxTopics: Infinity,
   maxPostsPerMonth: Infinity,
@@ -431,6 +437,27 @@ export async function countLimitedAuthors(
   const { count, error } = await query;
   if (error) {
     console.error("[countLimitedAuthors] Error:", error);
+    throw error;
+  }
+
+  return count ?? 0;
+}
+
+/**
+ * Count all author groups for the user (self-created, imported, and public reference).
+ * This counts against the plan's maxAuthorGroups limit.
+ */
+export async function countAuthorGroups(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<number> {
+  const { count, error } = await supabase
+    .from("author_groups")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+
+  if (error) {
+    console.error("[countAuthorGroups] Error:", error);
     throw error;
   }
 

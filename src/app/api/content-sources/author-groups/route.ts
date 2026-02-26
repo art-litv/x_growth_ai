@@ -10,6 +10,10 @@ import {
 import {
   checkDailyAuthorOps,
   incrementDailyAuthorOps,
+  getUserPlan,
+  getEffectiveLimits,
+  ADMIN_LIMITS,
+  countAuthorGroups,
 } from "@/lib/plans/limits";
 
 export async function GET() {
@@ -63,6 +67,23 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Group name is required" },
         { status: 400 },
+      );
+    }
+
+    // Check author group limit
+    const userPlan = await getUserPlan(supabase, user.id);
+    const limits = userPlan.isAdmin
+      ? ADMIN_LIMITS
+      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+    const currentGroupCount = await countAuthorGroups(supabase, user.id);
+    if (currentGroupCount >= limits.maxAuthorGroups) {
+      return NextResponse.json(
+        {
+          error: `Author group limit reached (${limits.maxAuthorGroups}). Remove a group to create a new one.`,
+          code: "LIMIT_REACHED",
+        },
+        { status: 403 },
       );
     }
 

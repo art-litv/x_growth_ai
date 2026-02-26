@@ -30,6 +30,7 @@ interface BillingPageClientProps {
   monthlyPostCount: number;
   usage: {
     authors: number;
+    authorGroups: number;
     communities: number;
     topics: number;
     postsThisMonth: number;
@@ -67,7 +68,7 @@ const PLAN_DISPLAY: Record<
 
 const PLAN_FEATURES: Record<string, string[]> = {
   basic: [
-    "Up to 10 tracked accounts",
+    "Up to 5 twitter lists & 100 authors",
     "1 AI re-generation per reply",
     "1 content source",
     "Twitter list support",
@@ -76,7 +77,7 @@ const PLAN_FEATURES: Record<string, string[]> = {
     "Up to 3 topics",
   ],
   pro: [
-    "Up to 30 tracked accounts",
+    "Up to 10 twitter lists & 350 authors",
     "Up to 3 AI re-gens per reply",
     "Force refresh post queue",
     "Respond to all posts",
@@ -91,7 +92,7 @@ const PLAN_FEATURES: Record<string, string[]> = {
     "AI Dashboard Insights",
   ],
   max: [
-    "Up to 100 tracked accounts",
+    "Up to 30 twitter lists & 1,000 authors",
     "Up to 20 communities",
     "Up to 1,000 posts / month",
     "Up to 20 topics",
@@ -315,11 +316,16 @@ export function BillingPageClient({
               </div>
 
               {/* Individual meters */}
-              <div className="grid grid-cols-3 gap-5 pt-4 border-t border-border">
+              <div className="grid grid-cols-4 gap-5 pt-4 border-t border-border">
                 <MiniMeter
                   label="Authors"
                   current={usage.authors}
                   max={limits.maxAuthors}
+                />
+                <MiniMeter
+                  label="Author Groups"
+                  current={usage.authorGroups}
+                  max={limits.maxAuthorGroups}
                 />
                 <MiniMeter
                   label="Communities"
