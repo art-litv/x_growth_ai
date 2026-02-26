@@ -40,15 +40,15 @@ function formatMemberCount(count: number): string {
   return `${count}+`;
 }
 
-// Calculate match score based on selected topics and community keywords
+// Calculate keyword match score (exact matches only — no substring matching)
 function calculateMatchScore(
   community: Community,
   selectedTopics: Topic[] | undefined,
 ): number {
   if (!selectedTopics || selectedTopics.length === 0) return 0;
 
-  const allTopicKeywords = selectedTopics.flatMap((t) =>
-    t.keywords.map((k) => k.toLowerCase()),
+  const allTopicKeywords = new Set(
+    selectedTopics.flatMap((t) => t.keywords.map((k) => k.toLowerCase())),
   );
 
   const communityKeywords = (community.keywords || []).map((k) =>
@@ -56,17 +56,9 @@ function calculateMatchScore(
   );
 
   let score = 0;
-
-  for (const topicKeyword of allTopicKeywords) {
-    for (const communityKeyword of communityKeywords) {
-      // Exact match or one contains the other
-      if (
-        topicKeyword === communityKeyword ||
-        communityKeyword.includes(topicKeyword) ||
-        topicKeyword.includes(communityKeyword)
-      ) {
-        score += 2;
-      }
+  for (const communityKeyword of communityKeywords) {
+    if (allTopicKeywords.has(communityKeyword)) {
+      score += 2;
     }
   }
 
@@ -94,18 +86,14 @@ function derivePrimaryTopic(
   let bestMatch: { topic: Topic; score: number } | null = null;
 
   for (const topic of allTopics) {
-    const topicKeywordsLower = topic.keywords.map((k) => k.toLowerCase());
+    const topicKeywordsSet = new Set(
+      topic.keywords.map((k) => k.toLowerCase()),
+    );
     let score = 0;
 
     for (const communityKeyword of communityKeywords) {
-      for (const topicKeyword of topicKeywordsLower) {
-        if (
-          communityKeyword === topicKeyword ||
-          communityKeyword.includes(topicKeyword) ||
-          topicKeyword.includes(communityKeyword)
-        ) {
-          score++;
-        }
+      if (topicKeywordsSet.has(communityKeyword)) {
+        score++;
       }
     }
 
@@ -199,12 +187,12 @@ export function CommunitiesStep({
             communityWithKeywords,
             topicsToUse,
           );
-          // Boost score if community's topic_id directly matches a selected topic
-          const topicBoost =
-            c.topic_id && selectedTopicIds.has(c.topic_id) ? 10 : 0;
+          // Only communities whose topic_id matches a selected topic are recommended
+          const topicMatch =
+            c.topic_id && selectedTopicIds.has(c.topic_id);
           return {
             ...communityWithKeywords,
-            matchScore: keywordScore + topicBoost,
+            matchScore: topicMatch ? 10 + keywordScore : 0,
             primary_topic: derivePrimaryTopic(communityWithKeywords, TOPICS),
           };
         })

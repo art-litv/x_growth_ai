@@ -48,10 +48,8 @@ export async function POST(request: Request) {
     }
 
     if (filterTopicIds && filterTopicIds.length > 0) {
-      // Include communities matching the topics OR communities with no topic_id (backward compat)
-      dbQuery = dbQuery.or(
-        `topic_id.in.(${filterTopicIds.join(",")}),topic_id.is.null`,
-      );
+      // Only include communities that match the selected topics
+      dbQuery = dbQuery.in("topic_id", filterTopicIds);
     }
 
     // Text search filter
