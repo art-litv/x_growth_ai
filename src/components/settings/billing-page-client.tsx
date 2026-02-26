@@ -18,6 +18,7 @@ interface BillingPageClientProps {
   limits: PlanLimits;
   usage: {
     authors: number;
+    authorGroups: number;
     communities: number;
     topics: number;
     postsThisMonth: number;
@@ -186,11 +187,16 @@ export function BillingPageClient({
           </div>
 
           {/* Individual meters */}
-          <div className="grid grid-cols-3 gap-5 pt-4 border-t border-border">
+          <div className="grid grid-cols-4 gap-5 pt-4 border-t border-border">
             <MiniMeter
               label="Authors"
               current={usage.authors}
               max={limits.maxAuthors}
+            />
+            <MiniMeter
+              label="Author Groups"
+              current={usage.authorGroups}
+              max={limits.maxAuthorGroups}
             />
             <MiniMeter
               label="Communities"

@@ -59,8 +59,6 @@ function formatMemberCount(count: number): string {
   return `${count}`;
 }
 
-const MAX_PUBLIC_LISTS = 5;
-
 export function TwitterListsStep({
   onNext,
   selectedTopics,
@@ -72,8 +70,16 @@ export function TwitterListsStep({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
+
   useEffect(() => {
     loadRecommendedLists();
+    fetch("/api/plans/check?feature=maxAuthorGroups")
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d.max === "number") setMaxAuthorGroups(d.max);
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTopics]);
 
@@ -123,8 +129,8 @@ export function TwitterListsStep({
     if (newSelected.has(listId)) {
       newSelected.delete(listId);
     } else {
-      if (newSelected.size >= MAX_PUBLIC_LISTS) {
-        toast.error(`You can select up to ${MAX_PUBLIC_LISTS} lists`);
+      if (newSelected.size >= maxAuthorGroups) {
+        toast.error(`You can select up to ${maxAuthorGroups} lists`);
         return;
       }
       newSelected.add(listId);
@@ -413,7 +419,7 @@ export function TwitterListsStep({
                     <button
                       key={list.twitter_list_id}
                       onClick={() => toggleList(list.twitter_list_id)}
-                      disabled={isSaving || (!isSelected && selectedIds.size >= MAX_PUBLIC_LISTS)}
+                      disabled={isSaving || (!isSelected && selectedIds.size >= maxAuthorGroups)}
                       className={cn(
                         "group relative flex flex-col rounded-xl border p-3.5 transition-all text-left w-full cursor-pointer",
                         isSelected
@@ -483,7 +489,7 @@ export function TwitterListsStep({
 
       {hasLists && (
         <p className="text-xs text-muted-foreground text-center">
-          Selected lists will be linked as public references (max {MAX_PUBLIC_LISTS}). No author limit applies. You can skip this step if you prefer.
+          Selected lists will be linked as public references (max {maxAuthorGroups}). No author limit applies. You can skip this step if you prefer.
         </p>
       )}
 

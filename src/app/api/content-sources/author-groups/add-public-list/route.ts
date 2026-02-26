@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 import { TwitterApi } from "twitter-api-v2";
-
-const MAX_PUBLIC_LISTS = 5;
+import {
+  getUserPlan,
+  getEffectiveLimits,
+  ADMIN_LIMITS,
+  countAuthorGroups,
+} from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -46,25 +50,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Enforce max 5 public list references
-    const { count, error: countError } = await supabase
-      .from("author_groups")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("is_public_reference", true);
+    // Enforce author group limit (counts all group types)
+    const userPlan = await getUserPlan(supabase, user.id);
+    const limits = userPlan.isAdmin
+      ? ADMIN_LIMITS
+      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
 
-    if (countError) {
-      console.error("[add-public-list] Failed to count public lists:", countError);
-      return NextResponse.json(
-        { error: "Failed to check public list limit" },
-        { status: 500 },
-      );
-    }
-
-    if ((count ?? 0) >= MAX_PUBLIC_LISTS) {
+    const currentGroupCount = await countAuthorGroups(supabase, user.id);
+    if (currentGroupCount >= limits.maxAuthorGroups) {
       return NextResponse.json(
         {
-          error: `You can add up to ${MAX_PUBLIC_LISTS} public lists. Remove one to add another.`,
+          error: `Author group limit reached (${limits.maxAuthorGroups}). Remove a group to add another.`,
           code: "LIMIT_REACHED",
         },
         { status: 403 },

@@ -5,6 +5,7 @@ import {
   getEffectiveLimits,
   ADMIN_LIMITS,
   countLimitedAuthors,
+  countAuthorGroups,
 } from "@/lib/plans/limits";
 import { BillingPageClient } from "@/components/settings/billing-page-client";
 
@@ -21,9 +22,10 @@ export default async function BillingPage() {
   const userPlan = await getUserPlan(supabase, user.id);
 
   // Get usage counts for meters
-  const [limitedAuthorsCount, communitiesResult, topicsResult] =
+  const [limitedAuthorsCount, authorGroupsCount, communitiesResult, topicsResult] =
     await Promise.all([
       countLimitedAuthors(supabase, user.id),
+      countAuthorGroups(supabase, user.id),
       supabase
         .from("user_communities")
         .select("community_id", { count: "exact", head: true })
@@ -45,6 +47,7 @@ export default async function BillingPage() {
       limits={limits}
       usage={{
         authors: limitedAuthorsCount,
+        authorGroups: authorGroupsCount,
         communities: communitiesResult.count ?? 0,
         topics: topicsResult.count ?? 0,
         postsThisMonth: userPlan.monthlyPostCount,
