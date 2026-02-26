@@ -92,6 +92,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
         "Multiple content sources (from 1)",
       ],
     },
+    "Boosted Authors Tracking",
     "Force refresh post queue",
     "Respond to all posts",
     "Post notifications",
