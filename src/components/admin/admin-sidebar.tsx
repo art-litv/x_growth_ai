@@ -13,6 +13,7 @@ import {
   Cog,
   MessageSquarePlus,
   Mail,
+  DollarSign,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeLogo } from "@/components/ui/theme-logo";
@@ -26,6 +27,7 @@ const adminNavigation = [
   { name: "Cron Jobs", href: "/admin/cron-jobs", icon: Cog },
   { name: "Feedback", href: "/admin/feedback", icon: MessageSquarePlus },
   { name: "Emails", href: "/admin/emails", icon: Mail },
+  { name: "Pricing", href: "/admin/pricing-benchmark", icon: DollarSign },
 ];
 
 export function AdminSidebar() {

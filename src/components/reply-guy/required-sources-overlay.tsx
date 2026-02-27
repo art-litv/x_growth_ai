@@ -33,10 +33,12 @@ import {
   Hash,
   FolderOpen,
   ChevronDown,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import type { PlanName } from "@/lib/plans/limits";
 
 type ContentSourceType = "communities" | "authors" | "topics" | "keywords";
 
@@ -44,6 +46,7 @@ interface SourcePriority {
   source_type: ContentSourceType;
   priority: number;
   is_enabled: boolean;
+  is_boosted: boolean;
   selected_topic_ids: string[] | null;
   selected_author_group_ids: string[] | null;
 }
@@ -84,8 +87,23 @@ const SOURCE_CONFIG: Record<
   },
 };
 
-export function RequiredSourcesOverlay() {
+type OverlayStep = "boost-question" | "setup-sources";
+
+interface RequiredSourcesOverlayProps {
+  userPlan: PlanName;
+}
+
+export function RequiredSourcesOverlay({
+  userPlan,
+}: RequiredSourcesOverlayProps) {
   const router = useRouter();
+  const canBoost =
+    userPlan === "pro" || userPlan === "max" || userPlan === "open_beta";
+
+  const [step, setStep] = useState<OverlayStep>(
+    canBoost ? "boost-question" : "setup-sources",
+  );
+  const [isBoostedMode, setIsBoostedMode] = useState(false);
   const [sources, setSources] = useState<SourcePriority[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [authorGroups, setAuthorGroups] = useState<AuthorGroup[]>([]);
@@ -114,6 +132,7 @@ export function RequiredSourcesOverlay() {
             source_type: p.source_type,
             priority: p.priority,
             is_enabled: p.is_enabled,
+            is_boosted: p.is_boosted ?? false,
             selected_topic_ids: p.selected_topic_ids,
             selected_author_group_ids: p.selected_author_group_ids,
           })),
@@ -137,6 +156,28 @@ export function RequiredSourcesOverlay() {
     }
   };
 
+  const handleBoostYes = () => {
+    setIsBoostedMode(true);
+    setSources([
+      {
+        source_type: "authors",
+        priority: 1,
+        is_enabled: true,
+        is_boosted: true,
+        selected_topic_ids: null,
+        selected_author_group_ids: [],
+      },
+    ]);
+    setStep("setup-sources");
+  };
+
+  const handleBoostNo = () => {
+    setIsBoostedMode(false);
+    // Clear any boosted sources so regular mode starts clean
+    setSources((prev) => (prev.some((s) => s.is_boosted) ? [] : prev));
+    setStep("setup-sources");
+  };
+
   const addSource = (type: ContentSourceType) => {
     const newPriority = sources.length + 1;
     setSources([
@@ -145,6 +186,7 @@ export function RequiredSourcesOverlay() {
         source_type: type,
         priority: newPriority,
         is_enabled: true,
+        is_boosted: false,
         selected_topic_ids: type === "topics" ? [] : null,
         selected_author_group_ids: type === "authors" ? [] : null,
       },
@@ -152,6 +194,9 @@ export function RequiredSourcesOverlay() {
   };
 
   const removeSource = (index: number) => {
+    // Prevent removing boosted source
+    if (sources[index]?.is_boosted) return;
+
     const newSources = sources.filter((_, i) => i !== index);
     setSources(
       newSources.map((s, i) => ({
@@ -162,6 +207,9 @@ export function RequiredSourcesOverlay() {
   };
 
   const toggleEnabled = (index: number) => {
+    // Prevent disabling boosted source
+    if (sources[index]?.is_boosted) return;
+
     setSources(
       sources.map((s, i) =>
         i === index ? { ...s, is_enabled: !s.is_enabled } : s,
@@ -240,16 +288,56 @@ export function RequiredSourcesOverlay() {
 
   const hasEnabledSources = sources.some((s) => s.is_enabled);
 
+  // Step 1: Boost question (Pro+ only)
+  if (step === "boost-question") {
+    return (
+      <>
+        <div className="absolute inset-0 rounded-sm bg-background/70 z-10" />
+        <div className="absolute inset-0 z-20 flex items-center justify-center">
+          <div className="text-center max-w-lg w-full p-6 bg-background border rounded-xl space-y-5">
+            <div className="mx-auto w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+              <Zap className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold">
+                Prioritize Author Posts?
+              </h2>
+              <p className="text-sm text-muted-foreground mt-2">
+                We&apos;ll frequently fetch new posts from your selected
+                authors so you can engage with fresh content right away.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Button onClick={handleBoostYes} className="gap-2">
+                <Zap className="h-4 w-4" />
+                Yes, boost authors
+              </Button>
+              <Button variant="outline" onClick={handleBoostNo}>
+                No, I&apos;ll configure manually
+              </Button>
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // Step 2: Setup sources
   return (
     <>
       <div className="absolute inset-0 rounded-sm bg-background/70 z-10" />
       <div className="absolute inset-0 z-20 flex items-center justify-center">
         <div className="text-center max-w-xl w-full p-6 bg-background border rounded-xl space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">Set Up Content Sources</h2>
+            <h2 className="text-lg font-semibold">
+              {isBoostedMode
+                ? "Select Author Groups to Boost"
+                : "Set Up Content Sources"}
+            </h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Add at least one content source to start receiving posts. Choose
-              where to fetch posts from and set their priority.
+              {isBoostedMode
+                ? "Choose which author groups to track."
+                : "Add at least one content source to start receiving posts. Choose where to fetch posts from and set their priority."}
             </p>
           </div>
 
@@ -273,7 +361,7 @@ export function RequiredSourcesOverlay() {
                     return (
                       <div
                         key={source.source_type}
-                        draggable
+                        draggable={!isBoostedMode}
                         onDragStart={() => handleDragStart(index)}
                         onDragOver={(e) => handleDragOver(e, index)}
                         onDragEnd={handleDragEnd}
@@ -285,9 +373,11 @@ export function RequiredSourcesOverlay() {
                           !source.is_enabled && "opacity-60",
                         )}
                       >
-                        <div className="cursor-grab active:cursor-grabbing">
-                          <GripVertical className="h-5 w-5 text-muted-foreground" />
-                        </div>
+                        {!isBoostedMode && (
+                          <div className="cursor-grab active:cursor-grabbing">
+                            <GripVertical className="h-5 w-5 text-muted-foreground" />
+                          </div>
+                        )}
 
                         <Badge variant="outline" className="w-6 justify-center">
                           {index + 1}
@@ -352,7 +442,7 @@ export function RequiredSourcesOverlay() {
                                   <PopoverTrigger asChild>
                                     <Button
                                       variant="outline"
-                                      className="h-8 text-xs w-full justify-between"
+                                      className="h-auto min-h-8 text-xs w-full justify-between py-1"
                                     >
                                       {(() => {
                                         const selectedCount =
@@ -376,7 +466,13 @@ export function RequiredSourcesOverlay() {
                                           return `${selectedCount} groups selected`;
                                         }
                                       })()}
-                                      <ChevronDown className="h-3 w-3 ml-2" />
+                                      {source.is_boosted && (
+                                        <Badge className="gap-1 bg-violet-500 hover:bg-violet-500 text-white text-[10px] px-1.5 py-0 h-5 ml-auto">
+                                          <Zap className="h-1.5 w-1.5" />
+                                          Boosted
+                                        </Badge>
+                                      )}
+                                      <ChevronDown className="h-3 w-3 ml-1 shrink-0" />
                                     </Button>
                                   </PopoverTrigger>
                                   <PopoverContent className="w-[200px] p-0">
@@ -457,70 +553,81 @@ export function RequiredSourcesOverlay() {
                             )}
                         </div>
 
-                        <Switch
-                          checked={source.is_enabled}
-                          onCheckedChange={() => toggleEnabled(index)}
-                        />
+                        {!source.is_boosted && (
+                          <>
+                            <Switch
+                              checked={source.is_enabled}
+                              onCheckedChange={() => toggleEnabled(index)}
+                            />
 
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                          onClick={() => removeSource(index)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => removeSource(index)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               )}
 
-              {availableTypes.length > 0 && sources.length < 4 && (
-                <div className="pt-2">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="w-full gap-2">
-                        <Plus className="h-4 w-4" />
-                        Add content source
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      align="start"
-                      className="w-(--radix-dropdown-menu-trigger-width)"
-                    >
-                      {availableTypes.map((type) => {
-                        const config = SOURCE_CONFIG[type];
-                        const Icon = config.icon;
-                        return (
-                          <DropdownMenuItem
-                            key={type}
-                            onClick={() => addSource(type)}
-                            className="cursor-pointer flex justify-center"
-                          >
-                            <div className="flex items-center gap-2">
-                              <Icon className="h-4 w-4" />
-                              <span>{config.label}</span>
-                              {type === "authors" && (
-                                <Badge
-                                  variant="secondary"
-                                  className="text-[10px] px-1.5 py-0 h-4 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-0"
-                                >
-                                  Best Source
-                                </Badge>
-                              )}
-                            </div>
-                          </DropdownMenuItem>
-                        );
-                      })}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              )}
+              {!isBoostedMode &&
+                availableTypes.length > 0 &&
+                sources.length < 4 && (
+                  <div className="pt-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" className="w-full gap-2">
+                          <Plus className="h-4 w-4" />
+                          Add content source
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        className="w-(--radix-dropdown-menu-trigger-width)"
+                      >
+                        {availableTypes.map((type) => {
+                          const config = SOURCE_CONFIG[type];
+                          const TypeIcon = config.icon;
+                          return (
+                            <DropdownMenuItem
+                              key={type}
+                              onClick={() => addSource(type)}
+                              className="cursor-pointer flex justify-center"
+                            >
+                              <div className="flex items-center gap-2">
+                                <TypeIcon className="h-4 w-4" />
+                                <span>{config.label}</span>
+                                {type === "authors" && (
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-[10px] px-1.5 py-0 h-4 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-0"
+                                  >
+                                    Best Source
+                                  </Badge>
+                                )}
+                              </div>
+                            </DropdownMenuItem>
+                          );
+                        })}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
             </div>
           )}
 
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end gap-2 pt-2">
+            {isBoostedMode && (
+              <Button variant="outline" onClick={handleBoostNo}>
+                Back
+              </Button>
+            )}
             <Button
               onClick={handleSave}
               disabled={isSaving || isLoading || !hasEnabledSources}

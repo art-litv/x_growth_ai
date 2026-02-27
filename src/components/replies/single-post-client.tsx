@@ -175,34 +175,15 @@ export function SinglePostClient({
     }
   };
 
-  const handleReply = async () => {
-    if (!selectedReply.trim() || isProcessing || isExpired) return;
+  const handleReply = () => {
+    if (!selectedReply.trim() || isExpired) return;
 
-    setIsProcessing(true);
-    try {
-      const response = await fetch("/api/queue/reply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          postId: post.id,
-          twitterPostId: post.twitter_post_id,
-          reply: selectedReply,
-        }),
-      });
+    const twitterUrl = `https://x.com/intent/post?in_reply_to=${post.twitter_post_id}&text=${encodeURIComponent(selectedReply)}`;
+    window.open(twitterUrl, "_blank");
 
-      if (!response.ok) throw new Error("Failed to reply");
-
-      // Reply posted via Twitter API
-      setReplyDialogOpen(false);
-      setSelectedReply("");
-      toast.success("Reply posted!");
-      router.push("/replies");
-    } catch (error) {
-      toast.error("Failed to post reply");
-      console.error(error);
-    } finally {
-      setIsProcessing(false);
-    }
+    setReplyDialogOpen(false);
+    setSelectedReply("");
+    toast.success("Opening X to post your reply...");
   };
 
   const confirmReplyDialog = async (confirmed: boolean) => {
@@ -485,11 +466,8 @@ export function SinglePostClient({
               </Button>
               <Button
                 onClick={handleReply}
-                disabled={!selectedReply.trim() || isProcessing}
+                disabled={!selectedReply.trim()}
               >
-                {isProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : null}
                 Reply
               </Button>
             </div>
