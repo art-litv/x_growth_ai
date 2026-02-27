@@ -248,6 +248,13 @@ export async function DELETE(request: Request) {
       }
     }
 
+    // Delete all authors in this group
+    await supabase
+      .from("user_content_authors")
+      .delete()
+      .eq("group_id", groupId)
+      .eq("user_id", user.id);
+
     // Delete the group from DB
     const { error } = await supabase
       .from("author_groups")
