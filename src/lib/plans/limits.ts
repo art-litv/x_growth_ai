@@ -429,7 +429,7 @@ export async function countLimitedAuthors(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<number> {
-  // Get group IDs that are public references or imported lists
+  // Get group IDs that are public references (from our DB)
   const { data: excludedGroups } = await supabase
     .from("author_groups")
     .select("id")
@@ -438,15 +438,13 @@ export async function countLimitedAuthors(
 
   const excludedGroupIds = (excludedGroups || []).map((g) => g.id);
 
-  // Count authors NOT in excluded groups and NOT from list_import source
+  // Count all authors EXCEPT those in public reference groups
   let query = supabase
     .from("user_content_authors")
     .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .neq("source", "list_import");
+    .eq("user_id", userId);
 
   if (excludedGroupIds.length > 0) {
-    // Also exclude authors directly in public reference groups (any source)
     query = query.not("group_id", "in", `(${excludedGroupIds.join(",")})`);
   }
 

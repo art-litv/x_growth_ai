@@ -8,6 +8,8 @@ import {
   incrementDailyAuthorOps,
   countLimitedAuthors,
 } from "@/lib/plans/limits";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import { removeMemberFromTwitterList } from "@/lib/twitter/lists";
 
 interface AuthorInput {
   twitter_user_id: string;
@@ -157,21 +159,13 @@ export async function DELETE(request: Request) {
     // Verify author belongs to user
     const { data: author, error: fetchError } = await supabase
       .from("user_content_authors")
-      .select("id, source, group_id")
+      .select("id, source, group_id, twitter_user_id")
       .eq("id", authorId)
       .eq("user_id", user.id)
       .single();
 
     if (fetchError || !author) {
       return NextResponse.json({ error: "Author not found" }, { status: 404 });
-    }
-
-    // Block deletion of authors in imported groups
-    if (author.source === "list_import") {
-      return NextResponse.json(
-        { error: "Cannot remove authors from imported lists." },
-        { status: 403 },
-      );
     }
 
     // Check daily ops limit
@@ -195,6 +189,32 @@ export async function DELETE(request: Request) {
         { error: "Failed to remove author" },
         { status: 500 },
       );
+    }
+
+    // If author was from an imported list, sync removal to the CG Twitter list
+    if (author.source === "list_import" && author.group_id) {
+      try {
+        const { data: group } = await supabase
+          .from("author_groups")
+          .select("twitter_list_id")
+          .eq("id", author.group_id)
+          .eq("user_id", user.id)
+          .single();
+
+        if (group?.twitter_list_id && author.twitter_user_id) {
+          const accessToken = await getValidTwitterToken(user.id);
+          if (accessToken) {
+            await removeMemberFromTwitterList(
+              accessToken,
+              group.twitter_list_id,
+              author.twitter_user_id,
+            );
+          }
+        }
+      } catch (syncErr) {
+        console.error("[authors/DELETE] Failed to sync removal to Twitter list:", syncErr);
+        // Don't fail the deletion — the DB row is already removed
+      }
     }
 
     // Increment daily ops
