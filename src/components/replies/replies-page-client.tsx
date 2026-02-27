@@ -287,51 +287,19 @@ export function RepliesPageClient({
     }
   };
 
-  const handleReply = async () => {
-    if (!currentPost || !selectedReply.trim() || isProcessing) return;
+  const handleReply = () => {
+    if (!currentPost || !selectedReply.trim()) return;
 
-    setIsProcessing(true);
-    try {
-      const response = await fetch("/api/queue/reply", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          postId: currentPost.id,
-          twitterPostId: currentPost.twitter_post_id,
-          reply: selectedReply,
-        }),
-      });
+    const twitterUrl = `https://x.com/intent/post?in_reply_to=${currentPost.twitter_post_id}&text=${encodeURIComponent(selectedReply)}`;
+    window.open(twitterUrl, "_blank");
 
-      if (!response.ok) {
-        const data = await response.json();
-        // Check if post is unavailable on X (403 from Twitter API)
-        if (
-          response.status === 403 ||
-          data.error?.includes("deleted") ||
-          data.error?.includes("not visible")
-        ) {
-          setUnavailablePostIds((prev) => new Set(prev).add(currentPost.id));
-          setReplyDialogOpen(false);
-          toast.error("This post is no longer available on X");
-          return;
-        }
-        throw new Error(data.error || "Failed to reply");
-      }
-
-      // Reply posted via Twitter API
-      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
-      setReplyDialogOpen(false);
-      setSelectedReply("");
-      toast.success("Reply posted!");
-      // Only move to next if also liked
-      if (likedPostIds.has(currentPost.id)) {
-        moveToNext();
-      }
-    } catch (error) {
-      toast.error("Failed to post reply");
-      console.error(error);
-    } finally {
-      setIsProcessing(false);
+    setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
+    setReplyDialogOpen(false);
+    setSelectedReply("");
+    toast.success("Opening X to post your reply...");
+    // Only move to next if also liked
+    if (likedPostIds.has(currentPost.id)) {
+      moveToNext();
     }
   };
 
@@ -925,11 +893,8 @@ export function RepliesPageClient({
               </Button>
               <Button
                 onClick={handleReply}
-                disabled={isProcessing || !selectedReply.trim()}
+                disabled={!selectedReply.trim()}
               >
-                {isProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : null}
                 Reply
               </Button>
             </div>
