@@ -713,98 +713,54 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
     setIsImporting(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
       for (const listId of selectedLists) {
         const list = twitterLists.find((l) => l.id === listId);
         if (!list) continue;
 
-        // Create a group for this list, storing the twitter_list_id
-        const { data: groupData, error: groupError } = await supabase
-          .from("author_groups")
-          .insert({
-            user_id: user.id,
-            name: list.name,
-            twitter_list_id: listId,
-          })
-          .select()
-          .single();
-
-        if (groupError) {
-          console.error("Failed to create group for list:", list.name);
-          continue;
-        }
-
-        // Fetch members
-        const response = await fetch(`/api/twitter/lists/${listId}/members`);
-        if (!response.ok) {
-          console.error(
-            "Failed to fetch list members:",
-            listId,
-            response.status,
-          );
-          continue;
-        }
+        const response = await fetch(
+          "/api/content-sources/author-groups/import-list",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sourceTwitterListId: listId,
+              name: list.name,
+            }),
+          },
+        );
 
         const data = await response.json();
-        const members = data.members || [];
-        const seenIds = new Set(followedTwitterIds);
-        const newAuthors: ContentAuthor[] = [];
 
-        for (const m of members) {
-          const twitterId = m.twitter_user_id || m.id;
-          if (!seenIds.has(twitterId)) {
-            seenIds.add(twitterId);
-            newAuthors.push({
-              ...m,
-              twitter_user_id: twitterId,
-              source: "list_import",
-              group_id: groupData.id,
-              list_name: list.name,
-            });
+        if (!response.ok) {
+          if (data.code === "LIMIT_REACHED") {
+            toast.error(data.error);
+            break;
           }
+          throw new Error(data.error || "Failed to import list");
         }
 
-        if (newAuthors.length > 0) {
-          const authorsToInsert = newAuthors.map((m) => ({
-            user_id: user.id,
-            twitter_user_id: m.twitter_user_id,
-            username: m.username,
-            name: m.name,
-            avatar_url: m.avatar_url,
-            description: m.description,
-            followers_count: m.followers_count,
-            profile_url: m.profile_url,
-            source: "list_import",
-            group_id: groupData.id,
-            list_name: list.name,
-          }));
-
-          const { data: insertedData, error } = await supabase
-            .from("user_content_authors")
-            .insert(authorsToInsert)
-            .select();
-
-          if (error) throw error;
-
-          onAuthorsChange([
-            ...userAuthors,
-            ...(insertedData as ContentAuthor[]),
-          ]);
-        }
+        toast.success(
+          `Imported ${data.authorsAdded} authors from "${list.name}"`,
+        );
       }
 
-      // Refresh groups
+      // Refresh groups and authors
       await loadGroups();
+      const { data: refreshedAuthors } = await supabase
+        .from("user_content_authors")
+        .select("*")
+        .eq("user_id", (await supabase.auth.getUser()).data.user!.id)
+        .order("created_at", { ascending: false });
+      if (refreshedAuthors) {
+        onAuthorsChange(refreshedAuthors as ContentAuthor[]);
+      }
 
-      toast.success(`Imported authors from ${selectedLists.size} list(s)`);
       setImportDialogOpen(false);
     } catch (error) {
       console.error(error);
-      toast.error("Failed to import list members");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to import list members",
+      );
     } finally {
       setIsImporting(false);
     }
