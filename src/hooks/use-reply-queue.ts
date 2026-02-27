@@ -260,52 +260,22 @@ export function useReplyQueue({
   );
 
   const handleReply = useCallback(
-    async (replyText: string) => {
-      if (!currentPost || !replyText.trim() || isProcessing) return false;
+    (replyText: string) => {
+      if (!currentPost || !replyText.trim()) return false;
 
-      setIsProcessing(true);
-      try {
-        const response = await fetch("/api/queue/reply", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            postId: currentPost.id,
-            twitterPostId: currentPost.twitter_post_id,
-            reply: replyText,
-          }),
-        });
+      const twitterUrl = `https://x.com/intent/post?in_reply_to=${currentPost.twitter_post_id}&text=${encodeURIComponent(replyText)}`;
+      window.open(twitterUrl, "_blank");
 
-        if (!response.ok) {
-          const data = await response.json();
-          if (
-            response.status === 403 ||
-            data.error?.includes("deleted") ||
-            data.error?.includes("not visible")
-          ) {
-            setUnavailablePostIds((prev) => new Set(prev).add(currentPost.id));
-            toast.error("This post is no longer available on X");
-            return false;
-          }
-          throw new Error(data.error || "Failed to reply");
-        }
+      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
+      toast.success("Opening X to post your reply...");
 
-        setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
-        toast.success("Reply posted!");
-
-        // In mobile mode, sheet controls advancement. In desktop mode, auto-advance if also liked.
-        if (!mobileMode && likedPostIds.has(currentPost.id)) {
-          moveToNext();
-        }
-        return true;
-      } catch (error) {
-        toast.error("Failed to post reply");
-        console.error(error);
-        return false;
-      } finally {
-        setIsProcessing(false);
+      // In mobile mode, sheet controls advancement. In desktop mode, auto-advance if also liked.
+      if (!mobileMode && likedPostIds.has(currentPost.id)) {
+        moveToNext();
       }
+      return true;
     },
-    [currentPost, isProcessing, mobileMode, likedPostIds, moveToNext],
+    [currentPost, mobileMode, likedPostIds, moveToNext],
   );
 
   const skipAllPosts = useCallback(async () => {
