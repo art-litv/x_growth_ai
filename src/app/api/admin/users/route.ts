@@ -61,13 +61,28 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json();
-  const { userId, subscription_plan, plan_limits_override } = body;
+  const { userId, subscription_plan, plan_limits_override, reset_onboarding } =
+    body;
 
   if (!userId) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
   }
 
   const serviceClient = await createServiceClient();
+
+  // Reset onboarding if requested
+  if (reset_onboarding) {
+    const { error } = await serviceClient
+      .from("users")
+      .update({ onboarding_completed: false })
+      .eq("id", userId);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, userId, reset_onboarding: true });
+  }
 
   // Update plan_limits_override if provided
   if (plan_limits_override !== undefined) {
