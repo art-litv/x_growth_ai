@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Loader2, Trash2 } from "lucide-react";
+import { Pencil, Loader2, Trash2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { PLAN_LIMITS } from "@/lib/plans/limits";
@@ -229,6 +229,24 @@ export default function AdminUsersPage() {
         value ? format(new Date(String(value)), "MMM d, yyyy HH:mm") : "-",
     },
     {
+      key: "onboarding_completed" as keyof User,
+      header: "",
+      width: 44,
+      minWidth: 44,
+      render: (_, row) => (
+        <ResetOnboardingButton
+          user={row}
+          onReset={() => {
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.id === row.id ? { ...u, onboarding_completed: false } : u,
+              ),
+            );
+          }}
+        />
+      ),
+    },
+    {
       key: "id",
       header: "",
       width: 50,
@@ -341,6 +359,72 @@ function DeleteUserButton({
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
             Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function ResetOnboardingButton({
+  user,
+  onReset,
+}: {
+  user: User;
+  onReset: () => void;
+}) {
+  const [loading, setLoading] = useState(false);
+
+  if (user.is_admin || !user.onboarding_completed) return null;
+
+  async function handleReset() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id, reset_onboarding: true }),
+      });
+      if (res.ok) {
+        onReset();
+        toast.success(`Onboarding reset for ${user.email}`);
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Failed to reset onboarding");
+      }
+    } catch {
+      toast.error("Failed to reset onboarding");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 text-muted-foreground hover:text-orange-500"
+          disabled={loading}
+          title="Reset onboarding"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Reset onboarding?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Reset onboarding for <strong>{user.email}</strong>
+            {user.full_name ? ` (${user.full_name})` : ""}? They will be
+            redirected to the onboarding flow on their next visit.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleReset}>
+            Reset Onboarding
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
