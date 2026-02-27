@@ -7,8 +7,7 @@ import { Loader2, Search, Check, Users } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
-import { type Topic, TOPICS } from "./topics-step";
-import { TOPIC_MAP } from "@/lib/topics";
+import { type Topic } from "./topics-step";
 
 interface CommunitiesStepProps {
   onNext: () => void;
@@ -25,7 +24,6 @@ interface Community {
   member_count: number | null;
   banner_url: string | null;
   topic_id: string | null;
-  primary_topic?: string;
   matchScore?: number;
   keywords?: string[];
 }
@@ -65,46 +63,6 @@ function calculateMatchScore(
   return score;
 }
 
-// Derive primary topic: use stored topic_id if available, fall back to keyword matching
-function derivePrimaryTopic(
-  community: Community,
-  allTopics: Topic[],
-): string | undefined {
-  // Use the stored topic_id directly if available
-  if (community.topic_id) {
-    const topicData = TOPIC_MAP.get(community.topic_id);
-    if (topicData) return topicData.name;
-  }
-
-  // Fall back to keyword-based matching for legacy communities without topic_id
-  const communityKeywords = (community.keywords || []).map((k) =>
-    k.toLowerCase(),
-  );
-
-  if (communityKeywords.length === 0) return undefined;
-
-  let bestMatch: { topic: Topic; score: number } | null = null;
-
-  for (const topic of allTopics) {
-    const topicKeywordsSet = new Set(
-      topic.keywords.map((k) => k.toLowerCase()),
-    );
-    let score = 0;
-
-    for (const communityKeyword of communityKeywords) {
-      if (topicKeywordsSet.has(communityKeyword)) {
-        score++;
-      }
-    }
-
-    if (score > 0 && (!bestMatch || score > bestMatch.score)) {
-      bestMatch = { topic, score };
-    }
-  }
-
-  return bestMatch?.topic.name;
-}
-
 export function CommunitiesStep({
   onNext,
   selectedTopics = [],
@@ -113,6 +71,9 @@ export function CommunitiesStep({
 }: CommunitiesStepProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [allCommunities, setAllCommunities] = useState<Community[]>([]);
+  const [communitiesByTopic, setCommunitiesByTopic] = useState<
+    Record<string, Community[]>
+  >({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [showSelectedOnly, setShowSelectedOnly] = useState(false);
@@ -193,12 +154,24 @@ export function CommunitiesStep({
           return {
             ...communityWithKeywords,
             matchScore: topicMatch ? 10 + keywordScore : 0,
-            primary_topic: derivePrimaryTopic(communityWithKeywords, TOPICS),
           };
         })
         .sort((a, b) => (b.matchScore || 0) - (a.matchScore || 0));
 
       setAllCommunities(validCommunities);
+
+      // Group communities by topic
+      const grouped: Record<string, Community[]> = {};
+      for (const c of validCommunities) {
+        const key = c.topic_id && selectedTopicIds.has(c.topic_id)
+          ? c.topic_id
+          : "__other__";
+        if (!grouped[key]) {
+          grouped[key] = [];
+        }
+        grouped[key].push(c);
+      }
+      setCommunitiesByTopic(grouped);
 
       // Load user's existing selections
       if (!user) return;
@@ -331,7 +304,7 @@ export function CommunitiesStep({
   }, [selectedIds.size]);
 
   // Filter communities based on search and selected only toggle
-  const filteredCommunities = allCommunities.filter((c) => {
+  const filterCommunity = (c: Community) => {
     if (showSelectedOnly && !selectedIds.has(c.twitter_community_id)) {
       return false;
     }
@@ -343,17 +316,21 @@ export function CommunitiesStep({
       );
     }
     return true;
-  });
+  };
+
+  const filteredByTopic: Record<string, Community[]> = {};
+  for (const [topicId, communities] of Object.entries(communitiesByTopic)) {
+    filteredByTopic[topicId] = communities.filter(filterCommunity);
+  }
 
   const CommunityCard = ({ community }: { community: Community }) => {
     const isSelected = selectedIds.has(community.twitter_community_id);
-    const isBestMatch = (community.matchScore || 0) > 0;
 
     return (
       <button
         onClick={() => toggleCommunity(community)}
         className={cn(
-          "relative flex flex-col rounded-xl border overflow-hidden transition-all text-left w-full cursor-pointer",
+          "relative flex flex-col rounded-xl border overflow-hidden transition-all text-left w-full cursor-pointer shrink-0",
           isSelected
             ? "border-primary ring-2 ring-primary/20"
             : "border-border hover:border-primary/50",
@@ -374,21 +351,6 @@ export function CommunitiesStep({
               <Users className="h-8 w-8 text-muted-foreground/50" />
             </div>
           )}
-          {/* Chips container - top left, stacked vertically */}
-          <div className="absolute top-2 left-2 flex flex-col gap-1">
-            {/* Recommended badge */}
-            {isBestMatch && (
-              <span className="px-2 py-0.5 bg-primary text-primary-foreground text-xs font-medium rounded-full">
-                ✨ Recommended
-              </span>
-            )}
-            {/* Category chip */}
-            {community.primary_topic && (
-              <span className="px-2 py-0.5 bg-black/60 text-white text-xs font-medium rounded-full w-fit">
-                {community.primary_topic}
-              </span>
-            )}
-          </div>
           {/* Selected checkmark */}
           {isSelected && (
             <div className="absolute top-2 right-2 h-6 w-6 bg-primary rounded-full flex items-center justify-center">
@@ -455,41 +417,66 @@ export function CommunitiesStep({
         </span>
       </div>
 
-      {/* Community cards */}
-      <div className="flex flex-col gap-2">
-        <button
-          onClick={() => setShowSelectedOnly(!showSelectedOnly)}
-          className={cn(
-            "text-xs px-2 py-1 rounded-full transition-colors cursor-pointer w-fit",
-            showSelectedOnly
-              ? "bg-primary text-primary-foreground"
-              : "bg-muted text-muted-foreground hover:bg-muted/80",
-            selectedIds.size === 0 && !showSelectedOnly && "opacity-50",
-          )}
-        >
-          Selected only
-        </button>
+      {/* Selected only toggle */}
+      <button
+        onClick={() => setShowSelectedOnly(!showSelectedOnly)}
+        className={cn(
+          "text-xs px-2 py-1 rounded-full transition-colors cursor-pointer w-fit",
+          showSelectedOnly
+            ? "bg-primary text-primary-foreground"
+            : "bg-muted text-muted-foreground hover:bg-muted/80",
+          selectedIds.size === 0 && !showSelectedOnly && "opacity-50",
+        )}
+      >
+        Selected only
+      </button>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-h-[400px] overflow-y-auto py-1">
-          {filteredCommunities.map((community) => (
-            <CommunityCard
-              key={community.twitter_community_id}
-              community={community}
-            />
-          ))}
-        </div>
-        <span className="text-xs text-muted-foreground">
-          * You can add more communities later in the dashboard
-        </span>
-      </div>
-
-      {filteredCommunities.length === 0 && (
+      {/* Topic columns */}
+      {allCommunities.length === 0 ? (
         <div className="text-center py-8 text-muted-foreground">
-          {allCommunities.length === 0
-            ? "No communities available. Please run the seed script first."
-            : "No communities found. Try a different search term."}
+          No communities available. Please run the seed script first.
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-5">
+          {selectedTopics.map((topic) => {
+            const filtered = filteredByTopic[topic.id] || [];
+            return (
+              <div key={topic.id} className="space-y-3">
+                {/* Topic header */}
+                <div className="flex items-center gap-2">
+                  <div className="h-6 w-6 rounded-md bg-muted flex items-center justify-center text-muted-foreground [&>svg]:h-3.5 [&>svg]:w-3.5">
+                    {topic.icon}
+                  </div>
+                  <h4 className="text-sm font-semibold text-foreground">
+                    {topic.name}
+                  </h4>
+                </div>
+
+                {/* Scrollable community list */}
+                {filtered.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No communities found
+                  </p>
+                ) : (
+                  <div className="overflow-y-auto max-h-[400px] flex flex-col gap-2.5 py-1">
+                    {filtered.map((community) => (
+                      <CommunityCard
+                        key={community.twitter_community_id}
+                        community={community}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
         </div>
       )}
+
+      <span className="text-xs text-muted-foreground">
+        * You can add more communities later in the dashboard
+      </span>
     </div>
   );
 }
