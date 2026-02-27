@@ -440,8 +440,8 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
     return grouped;
   }, [userAuthors, groups, searchQuery]);
 
-  // Non-imported groups that the user can add authors to
-  const selectableGroups = groups.filter((g) => !isImportedGroup(g.id));
+  // Groups the user can add authors to (all non-public groups)
+  const selectableGroups = groups.filter((g) => !g.is_public_reference);
 
   const openDialog = async (preselectedGroupId?: string) => {
     setPendingAuthors(new Map());
@@ -848,7 +848,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         <div className="space-y-6">
           {groups.map((group) => {
             const imported = isImportedGroup(group.id);
-            const canAddAuthors = !group.is_public_reference && !imported;
+            const canAddAuthors = !group.is_public_reference;
             return (
               <AuthorGroupSection
                 key={group.id}
@@ -861,7 +861,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
                   canAddAuthors ? () => openDialog(group.id) : undefined
                 }
                 showDelete
-                isImported={imported}
+                isImported={false}
                 isPublicReference={group.is_public_reference}
               />
             );

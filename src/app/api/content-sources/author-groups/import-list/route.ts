@@ -11,10 +11,8 @@ import {
   getUserPlan,
   getEffectiveLimits,
   ADMIN_LIMITS,
-  checkDailyAuthorOps,
-  incrementDailyAuthorOps,
-  countLimitedAuthors,
   countAuthorGroups,
+  countLimitedAuthors,
 } from "@/lib/plans/limits";
 
 export async function POST(request: Request) {
@@ -112,42 +110,15 @@ export async function POST(request: Request) {
       );
     }
 
-    let currentAuthorCount: number;
-    try {
-      currentAuthorCount = await countLimitedAuthors(supabase, user.id);
-    } catch {
-      console.error("[import-list] Failed to check author count");
-      return NextResponse.json(
-        { error: "Failed to check author limit" },
-        { status: 500 },
-      );
-    }
-
-    const remaining = Math.max(0, limits.maxAuthors - currentAuthorCount);
-
-    if (remaining === 0) {
+    // Check author limit (all-or-nothing — don't cap, reject if it would exceed)
+    const currentAuthorCount = await countLimitedAuthors(supabase, user.id);
+    if (currentAuthorCount + allMembers.length > limits.maxAuthors) {
       return NextResponse.json(
         {
-          error: `Author limit reached (${limits.maxAuthors}). Remove some authors to add new ones.`,
+          error: `Importing this list (${allMembers.length} members) would exceed your author limit (${limits.maxAuthors}). You currently have ${currentAuthorCount} authors. Remove some authors to make room.`,
           code: "LIMIT_REACHED",
         },
         { status: 403 },
-      );
-    }
-
-    // Cap members to remaining slots
-    const cappedMembers = allMembers.slice(0, remaining);
-
-    // Check daily ops limit
-    const dailyCheck = await checkDailyAuthorOps(
-      supabase,
-      user.id,
-      cappedMembers.length,
-    );
-    if (!dailyCheck.allowed) {
-      return NextResponse.json(
-        { error: "Daily limit reached. Please try again tomorrow." },
-        { status: 429 },
       );
     }
 
@@ -160,8 +131,8 @@ export async function POST(request: Request) {
 
     const newListId = await createPrivateTwitterList(accessToken, uniqueName);
 
-    // Add capped members to the new private list
-    const memberTwitterIds = cappedMembers
+    // Add all members to the new private list
+    const memberTwitterIds = allMembers
       .map((m) => m.id)
       .filter(Boolean) as string[];
 
@@ -191,8 +162,8 @@ export async function POST(request: Request) {
 
     // Insert authors into user_content_authors
     let authorsAdded = 0;
-    if (cappedMembers.length > 0) {
-      const authorsToInsert = cappedMembers.map((m) => ({
+    if (allMembers.length > 0) {
+      const authorsToInsert = allMembers.map((m) => ({
         user_id: user.id,
         twitter_user_id: m.id || "",
         username: m.userName || "",
@@ -217,21 +188,13 @@ export async function POST(request: Request) {
         console.error("[import-list] Failed to upsert authors:", upsertError);
       } else {
         authorsAdded = upserted?.length || 0;
-        if (authorsAdded > 0) {
-          await incrementDailyAuthorOps(supabase, user.id, authorsAdded);
-        }
       }
     }
-
-    const skipped = allMembers.length - cappedMembers.length;
 
     return NextResponse.json({
       group,
       authorsAdded,
       membersFetched: allMembers.length,
-      ...(skipped > 0 && {
-        warning: `Only ${cappedMembers.length} of ${allMembers.length} members added — author limit is ${limits.maxAuthors}.`,
-      }),
     });
   } catch (error) {
     const message =
