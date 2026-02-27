@@ -100,7 +100,7 @@ export async function callXAIWithTools({
   tools?: XAIToolConfig[];
   temperature?: number;
   fileIds?: string[];
-}): Promise<{ content: string; reasoning?: string }> {
+}): Promise<{ content: string; reasoning?: string; usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } }> {
   const apiKey = process.env.XAI_API_KEY;
   if (!apiKey) throw new Error("XAI_API_KEY not set");
 
@@ -188,7 +188,7 @@ export async function callXAIWithTools({
   // Strip Grok citation/render artifacts like <grok:render type="...">...</grok:render>
   content = content.replace(/<grok:[^>]*>[\s\S]*?<\/grok:[^>]*>/g, "").trim();
 
-  return { content, reasoning };
+  return { content, reasoning, usage: data.usage };
 }
 
 // Built-in tool configs for Responses API
