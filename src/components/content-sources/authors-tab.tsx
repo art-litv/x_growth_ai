@@ -182,8 +182,16 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
 
   // Collapsible & selection state
+  const EXPANDED_STORAGE_KEY = "authors-tab-expanded-groups";
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
-    {},
+    () => {
+      try {
+        const stored = localStorage.getItem(EXPANDED_STORAGE_KEY);
+        return stored ? JSON.parse(stored) : {};
+      } catch {
+        return {};
+      }
+    },
   );
   const [selectedAuthors, setSelectedAuthors] = useState<
     Record<string, Set<string>>
@@ -204,20 +212,23 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       .catch(() => {});
   }, []);
 
-  // Set collapsible defaults when groups change
+  // Set collapsible defaults for new groups; persist to localStorage
   useEffect(() => {
     if (groups.length === 0) return;
     setExpandedGroups((prev) => {
       const next: Record<string, boolean> = {};
+      let changed = false;
       groups.forEach((g, i) => {
         if (prev[g.id] !== undefined) {
           next[g.id] = prev[g.id];
-        } else if (i === 0) {
-          next[g.id] = true;
         } else {
-          next[g.id] = groups.length <= 3;
+          changed = true;
+          next[g.id] = i === 0 ? true : groups.length <= 3;
         }
       });
+      if (changed) {
+        try { localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify(next)); } catch {}
+      }
       return next;
     });
   }, [groups]);
@@ -325,7 +336,11 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   };
 
   const toggleGroupExpanded = (groupId: string) => {
-    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+    setExpandedGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try { localStorage.setItem(EXPANDED_STORAGE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
   };
 
   const toggleAuthorSelected = (groupId: string, authorId: string) => {
