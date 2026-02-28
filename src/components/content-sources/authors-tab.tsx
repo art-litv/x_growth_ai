@@ -12,12 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -32,11 +26,21 @@ import {
   Users,
   Check,
   Import,
-  MoreVertical,
   FolderPlus,
   Trash2,
   Globe,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -177,16 +181,18 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
   const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
 
+  // Collapsible & selection state
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [selectedAuthors, setSelectedAuthors] = useState<
+    Record<string, Set<string>>
+  >({});
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
   const supabase = createClient();
 
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
-
-  // Helper: check if a group is imported (has any list_import authors)
-  const isImportedGroup = (groupId: string) => {
-    return userAuthors.some(
-      (a) => a.group_id === groupId && a.source === "list_import",
-    );
-  };
 
   useEffect(() => {
     loadGroups();
@@ -197,6 +203,24 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       })
       .catch(() => {});
   }, []);
+
+  // Set collapsible defaults when groups change
+  useEffect(() => {
+    if (groups.length === 0) return;
+    setExpandedGroups((prev) => {
+      const next: Record<string, boolean> = {};
+      groups.forEach((g, i) => {
+        if (prev[g.id] !== undefined) {
+          next[g.id] = prev[g.id];
+        } else if (i === 0) {
+          next[g.id] = true;
+        } else {
+          next[g.id] = groups.length <= 3;
+        }
+      });
+      return next;
+    });
+  }, [groups]);
 
   const loadGroups = async () => {
     const {
@@ -297,6 +321,93 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       setIsDeletingGroup(false);
       setDeleteGroupDialogOpen(false);
       setGroupToDelete(null);
+    }
+  };
+
+  const toggleGroupExpanded = (groupId: string) => {
+    setExpandedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
+
+  const toggleAuthorSelected = (groupId: string, authorId: string) => {
+    setSelectedAuthors((prev) => {
+      const groupSet = new Set(prev[groupId] || []);
+      if (groupSet.has(authorId)) {
+        groupSet.delete(authorId);
+      } else {
+        groupSet.add(authorId);
+      }
+      return { ...prev, [groupId]: groupSet };
+    });
+  };
+
+  const toggleAllInGroup = (groupId: string, authors: ContentAuthor[]) => {
+    setSelectedAuthors((prev) => {
+      const groupSet = new Set(prev[groupId] || []);
+      const allSelected = authors.every((a) => groupSet.has(a.id));
+      if (allSelected) {
+        return { ...prev, [groupId]: new Set() };
+      } else {
+        return { ...prev, [groupId]: new Set(authors.map((a) => a.id)) };
+      }
+    });
+  };
+
+  const getSelectedCount = () => {
+    return Object.values(selectedAuthors).reduce(
+      (sum, set) => sum + set.size,
+      0,
+    );
+  };
+
+  const clearAllSelections = () => {
+    setSelectedAuthors({});
+  };
+
+  const bulkDeleteAuthors = async () => {
+    const allIds: string[] = [];
+    for (const set of Object.values(selectedAuthors)) {
+      for (const id of set) {
+        allIds.push(id);
+      }
+    }
+    if (allIds.length === 0) return;
+
+    setIsBulkDeleting(true);
+    try {
+      const response = await fetch("/api/content-sources/authors/bulk", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ authorIds: allIds }),
+      });
+
+      if (response.status === 429) {
+        toast.error("Daily limit reached. Please try again tomorrow.");
+        return;
+      }
+
+      if (response.status === 403) {
+        const data = await response.json();
+        toast.error(data.error || "Cannot delete these authors");
+        return;
+      }
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || "Failed to delete authors");
+      }
+
+      const result = await response.json();
+      const deletedSet = new Set(allIds);
+      onAuthorsChange(userAuthors.filter((a) => !deletedSet.has(a.id)));
+      clearAllSelections();
+      toast.success(`Deleted ${result.deleted} authors`);
+    } catch (error) {
+      console.error(error);
+      toast.error(
+        error instanceof Error ? error.message : "Failed to delete authors",
+      );
+    } finally {
+      setIsBulkDeleting(false);
     }
   };
 
@@ -800,24 +911,62 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           </Button>
         </div>
 
+        {/* Bulk Action Bar */}
+        {getSelectedCount() > 0 && (
+          <div className="flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2">
+            <span className="text-sm font-medium">
+              {getSelectedCount()} selected
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={clearAllSelections}
+              className="h-7 px-2 text-xs"
+            >
+              Clear
+            </Button>
+            <div className="flex-1" />
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={bulkDeleteAuthors}
+              disabled={isBulkDeleting}
+              className="h-7"
+            >
+              {isBulkDeleting && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              )}
+              Delete Selected
+            </Button>
+          </div>
+        )}
+
         {/* Groups Display */}
-        <div className="space-y-6">
+        <div className="space-y-4">
           {groups.map((group) => {
-            const imported = isImportedGroup(group.id);
             const canAddAuthors = !group.is_public_reference;
+            const groupAuthors = groupedAuthors[group.id] || [];
+            const isExpanded = expandedGroups[group.id] ?? false;
+            const groupSelected = selectedAuthors[group.id] || new Set();
+
             return (
               <AuthorGroupSection
                 key={group.id}
                 groupId={group.id}
                 groupName={group.name}
-                authors={groupedAuthors[group.id] || []}
+                authors={groupAuthors}
+                isExpanded={isExpanded}
+                onToggleExpanded={() => toggleGroupExpanded(group.id)}
+                selectedIds={groupSelected}
+                onToggleAuthor={(authorId) =>
+                  toggleAuthorSelected(group.id, authorId)
+                }
+                onToggleAll={() => toggleAllInGroup(group.id, groupAuthors)}
                 onRemoveAuthor={removeAuthor}
                 onDeleteGroup={() => deleteGroup(group.id)}
                 onAddAuthors={
                   canAddAuthors ? () => openDialog(group.id) : undefined
                 }
-                showDelete
-                isImported={false}
                 isPublicReference={group.is_public_reference}
               />
             );
@@ -1312,36 +1461,60 @@ interface AuthorGroupSectionProps {
   groupId: string | null;
   groupName: string;
   authors: ContentAuthor[];
+  isExpanded: boolean;
+  onToggleExpanded: () => void;
+  selectedIds: Set<string>;
+  onToggleAuthor: (authorId: string) => void;
+  onToggleAll: () => void;
   onRemoveAuthor: (authorId: string) => void;
   onDeleteGroup?: () => void;
   onAddAuthors?: () => void;
-  showDelete?: boolean;
-  isImported: boolean;
   isPublicReference?: boolean;
 }
 
 function AuthorGroupSection({
   groupName,
   authors,
+  isExpanded,
+  onToggleExpanded,
+  selectedIds,
+  onToggleAuthor,
+  onToggleAll,
   onRemoveAuthor,
   onDeleteGroup,
   onAddAuthors,
-  showDelete,
-  isImported,
   isPublicReference,
 }: AuthorGroupSectionProps) {
+  const allSelected =
+    authors.length > 0 && authors.every((a) => selectedIds.has(a.id));
+  const someSelected =
+    authors.some((a) => selectedIds.has(a.id)) && !allSelected;
+
   return (
-    <div className="border rounded-xl p-4 transition-all border-border">
-      <div className="flex items-center justify-between mb-3">
+    <div className="border rounded-xl transition-all border-border overflow-hidden">
+      {/* Collapsible header */}
+      <div
+        className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-muted/30 transition-colors"
+        onClick={onToggleExpanded}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => e.key === "Enter" && onToggleExpanded()}
+      >
         <div className="flex items-center gap-2">
-          <h3 className="font-semibold">{groupName}</h3>
-          {!isPublicReference && (
-            <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-              {authors.length}
-            </span>
+          {isExpanded ? (
+            <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
           )}
+          <h3 className="font-semibold">{groupName}</h3>
+          <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+            {authors.length}
+          </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div
+          className="flex items-center gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
           {isPublicReference && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1364,10 +1537,10 @@ function AuthorGroupSection({
               className="h-8 px-2 text-muted-foreground hover:text-foreground"
             >
               <Plus className="h-4 w-4 mr-1" />
-              <span className="text-xs">Add Authors</span>
+              <span className="text-xs">Add</span>
             </Button>
           )}
-          {showDelete && onDeleteGroup && (
+          {onDeleteGroup && (
             <Button
               variant="ghost"
               size="sm"
@@ -1380,98 +1553,128 @@ function AuthorGroupSection({
         </div>
       </div>
 
-      {authors.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-4">
-          No authors in this group
-        </p>
-      ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-          {authors.map((author) => (
-            <StaticAuthorCard
-              key={author.id}
-              author={author}
-              onRemove={() => onRemoveAuthor(author.id)}
-              isImported={isImported}
-            />
-          ))}
-        </div>
+      {/* Table body — shown when expanded */}
+      {isExpanded && (
+        <>
+          {authors.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4 border-t">
+              No authors in this group
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  {!isPublicReference && (
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={allSelected}
+                        {...(someSelected ? { "data-state": "indeterminate" as const } : {})}
+                        onCheckedChange={() => onToggleAll()}
+                      />
+                    </TableHead>
+                  )}
+                  <TableHead>Author</TableHead>
+                  <TableHead className="text-right w-24">Followers</TableHead>
+                  {!isPublicReference && (
+                    <TableHead className="w-12" />
+                  )}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {authors.map((author) => (
+                  <AuthorTableRow
+                    key={author.id}
+                    author={author}
+                    isSelected={selectedIds.has(author.id)}
+                    onToggleSelect={() => onToggleAuthor(author.id)}
+                    onRemove={() => onRemoveAuthor(author.id)}
+                    isPublicReference={isPublicReference}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-interface StaticAuthorCardProps {
+interface AuthorTableRowProps {
   author: ContentAuthor;
+  isSelected: boolean;
+  onToggleSelect: () => void;
   onRemove: () => void;
-  isImported: boolean;
+  isPublicReference?: boolean;
 }
 
-function StaticAuthorCard({
+function AuthorTableRow({
   author,
+  isSelected,
+  onToggleSelect,
   onRemove,
-  isImported,
-}: StaticAuthorCardProps) {
+  isPublicReference,
+}: AuthorTableRowProps) {
   return (
-    <div className="relative flex flex-col rounded-xl border p-3 transition-all text-left w-full border-border hover:border-primary/50 group">
-      {/* 3-dots menu — hidden for imported group authors */}
-      {!isImported && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              onClick={(e) => e.stopPropagation()}
-              className="absolute top-2 right-2 h-6 w-6 flex items-center justify-center rounded-md hover:bg-muted opacity-0 group-hover:opacity-100 transition-opacity"
-            >
-              <MoreVertical className="h-3.5 w-3.5 text-muted-foreground" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem onClick={onRemove} className="text-destructive">
-              <Trash2 className="h-4 w-4 mr-2" />
-              Remove
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <TableRow data-state={isSelected ? "selected" : undefined}>
+      {!isPublicReference && (
+        <TableCell className="w-10">
+          <Checkbox
+            checked={isSelected}
+            onCheckedChange={onToggleSelect}
+          />
+        </TableCell>
       )}
-
-      <div className="flex items-center gap-3">
-        <div className="relative h-10 w-10 rounded-full overflow-hidden bg-muted shrink-0">
-          {author.avatar_url ? (
-            <img
-              src={author.avatar_url}
-              alt=""
-              className="h-full w-full object-cover"
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-                e.currentTarget.nextElementSibling?.classList.remove("hidden");
-              }}
-            />
-          ) : null}
-          <div
-            className={cn(
-              "h-full w-full flex items-center justify-center text-muted-foreground text-sm font-medium absolute inset-0",
-              author.avatar_url && "hidden",
-            )}
-          >
-            {author.name[0]?.toUpperCase()}
+      <TableCell>
+        <div className="flex items-center gap-2.5">
+          <div className="relative h-7 w-7 rounded-full overflow-hidden bg-muted shrink-0">
+            {author.avatar_url ? (
+              <img
+                src={author.avatar_url}
+                alt=""
+                className="h-full w-full object-cover"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                  e.currentTarget.nextElementSibling?.classList.remove(
+                    "hidden",
+                  );
+                }}
+              />
+            ) : null}
+            <div
+              className={cn(
+                "h-full w-full flex items-center justify-center text-muted-foreground text-xs font-medium absolute inset-0",
+                author.avatar_url && "hidden",
+              )}
+            >
+              {author.name[0]?.toUpperCase()}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <span className="text-sm font-medium">{author.name}</span>
+            <span className="text-xs text-muted-foreground ml-1.5">
+              @{author.username}
+            </span>
           </div>
         </div>
-        <div className="min-w-0 flex-1 pr-6">
-          <h4 className="font-medium text-sm line-clamp-1">{author.name}</h4>
-          <p className="text-xs text-muted-foreground">@{author.username}</p>
-        </div>
-      </div>
-
-      {author.description && (
-        <p className="text-xs text-muted-foreground line-clamp-2 mt-2">
-          {author.description}
-        </p>
+      </TableCell>
+      <TableCell className="text-right text-muted-foreground">
+        {formatFollowerCount(author.followers_count)}
+      </TableCell>
+      {!isPublicReference && (
+        <TableCell className="w-12">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onRemove}
+            className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </TableCell>
       )}
-
-      <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-        <span>{formatFollowerCount(author.followers_count)} followers</span>
-      </div>
-    </div>
+    </TableRow>
   );
 }
 
