@@ -466,15 +466,18 @@ export async function generateImageWithGemini(
     : prompt;
 
   // Image generation stays on Google — no Grok equivalent via AI SDK
-  const interaction = await googleAi.interactions.create({
-    model: "gemini-3-pro-image-preview",
-    input: imagePrompt,
-    response_modalities: ["image"],
+  const response = await googleAi.models.generateContent({
+    model: "gemini-2.5-flash-image",
+    contents: imagePrompt,
+    config: {
+      responseModalities: ["IMAGE"],
+    },
   });
 
-  for (const output of interaction.outputs || []) {
-    if (output.type === "image" && output.data) {
-      return `data:${output.mime_type || "image/png"};base64,${output.data}`;
+  const parts = response.candidates?.[0]?.content?.parts || [];
+  for (const part of parts) {
+    if (part.inlineData?.data) {
+      return `data:${part.inlineData.mimeType || "image/png"};base64,${part.inlineData.data}`;
     }
   }
 

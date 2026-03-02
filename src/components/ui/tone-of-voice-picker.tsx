@@ -208,7 +208,7 @@ export function ToneOfVoicePicker({
                   value={style.id}
                   className={cn(
                     (style.isAuthorStyle || style.isMyStyle) && "font-semibold",
-                    style.isMyStyle && "text-white",
+                    style.isMyStyle && "text-violet-600 dark:text-violet-400",
                   )}
                 >
                   <div className="flex items-center gap-2">
