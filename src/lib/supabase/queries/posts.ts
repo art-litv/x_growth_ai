@@ -121,6 +121,7 @@ export async function createGeneratedPost(
       | "tags"
       | "image_url"
       | "category_id"
+      | "scheduled_date"
     >
   > & { user_id: string; content: string },
 ) {

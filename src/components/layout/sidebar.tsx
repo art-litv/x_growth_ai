@@ -13,6 +13,7 @@ import {
   ChevronDown,
   BookSearch,
   FlaskConical,
+  Brain,
   Shield,
   CreditCard,
   BadgeCheck,
@@ -60,6 +61,7 @@ const navigation: NavItem[] = [
     href: "/content-sources/authors",
     icon: BookSearch,
   },
+  { name: "Agentic Research", href: "/x-agent", icon: Brain },
   { name: "Post Analyzer", href: "/post-analyzer", icon: FlaskConical },
   { name: "My Subscription", href: "/settings/billing", icon: CreditCard },
   { name: "Settings", href: "/settings", icon: Settings },
@@ -178,7 +180,9 @@ export function Sidebar() {
       (item.href?.includes("/reply-guy") &&
         pathname.startsWith("/reply-guy")) ||
       (item.href?.includes("/post-analyzer") &&
-        pathname.startsWith("/post-analyzer"))
+        pathname.startsWith("/post-analyzer")) ||
+      (item.href?.includes("/x-agent") &&
+        pathname.startsWith("/x-agent"))
     );
   };
 
