@@ -408,6 +408,9 @@ export function PostEditDialog({
     isPublished ||
     !content ||
     content.length > characterLimit;
+  const voiceStyle = VOICE_STYLES.find((s) => s.id === post.voiceStyleId);
+  const hasCategory = !!post.categoryName?.trim();
+  const hasVoiceStyle = !!voiceStyle;
 
   return (
     <>
@@ -463,43 +466,44 @@ export function PostEditDialog({
             </div>
 
             {/* Category */}
-            <div className="space-y-2">
-              <Label>Category</Label>
-              <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-sm text-muted-foreground">
-                {post.categoryColor && (
-                  <div
-                    className="h-3 w-3 shrink-0 rounded-full"
-                    style={{ backgroundColor: post.categoryColor }}
-                  />
-                )}
-                <span>{post.categoryName}</span>
+            {hasCategory && (
+              <div className="space-y-2">
+                <Label>Category</Label>
+                <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-sm text-muted-foreground">
+                  {post.categoryColor && (
+                    <div
+                      className="h-3 w-3 shrink-0 rounded-full"
+                      style={{ backgroundColor: post.categoryColor }}
+                    />
+                  )}
+                  <span>{post.categoryName}</span>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Voice Style and Author */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Tone of Voice</Label>
-                <Input
-                  value={
-                    VOICE_STYLES.find((s) => s.id === post.voiceStyleId)
-                      ?.name || "Not set"
-                  }
-                  disabled
-                  className="text-muted-foreground"
-                />
-              </div>
-              {post.voiceStyleId === "author" && post.authorUsername && (
+            {hasVoiceStyle && (
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Author</Label>
+                  <Label>Tone of Voice</Label>
                   <Input
-                    value={`@${post.authorUsername}`}
+                    value={voiceStyle.name}
                     disabled
                     className="text-muted-foreground"
                   />
                 </div>
-              )}
-            </div>
+                {post.voiceStyleId === "author" && post.authorUsername && (
+                  <div className="space-y-2">
+                    <Label>Author</Label>
+                    <Input
+                      value={`@${post.authorUsername}`}
+                      disabled
+                      className="text-muted-foreground"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Autoposting Toggle */}
             {!isPublished && (

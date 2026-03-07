@@ -12,6 +12,13 @@ export default async function XAgentPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
+  const { data: userData } = await supabase
+    .from("users")
+    .select("is_admin")
+    .eq("id", user.id)
+    .single();
+  const isAdmin = userData?.is_admin ?? false;
+
   // Fetch data groups with source counts
   const { data: rawGroups } = await supabase
     .from("agent_data_groups")
@@ -54,6 +61,7 @@ export default async function XAgentPage() {
       research_result,
       research_sources,
       research_thinking_steps,
+      research_thinking_step_sources,
       error_message,
       created_at,
       completed_at,
@@ -73,6 +81,7 @@ export default async function XAgentPage() {
 
   return (
     <XAgentPageClient
+      isAdmin={isAdmin}
       initialGroups={groups}
       initialSettings={{
         id: settings?.id || "",
@@ -88,9 +97,11 @@ export default async function XAgentPage() {
         research_result: r.research_result,
         research_sources: (r.research_sources as string[]) || [],
         research_thinking_steps: (r.research_thinking_steps as string[]) || [],
-        research_thinking_step_sources: (
-          (r.research_thinking_steps as string[]) || []
-        ).map(() => []),
+        research_thinking_step_sources:
+          (r.research_thinking_step_sources as {
+            url: string;
+            title: string;
+          }[][]) || [],
         error_message: r.error_message,
         created_at: r.created_at,
         completed_at: r.completed_at,

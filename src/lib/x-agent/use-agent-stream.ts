@@ -2,6 +2,43 @@
 
 import { useState, useCallback, useRef, useEffect } from "react";
 
+function normalizeSSEEvent(rawEvent: unknown): SSEEvent | null {
+  if (!rawEvent || typeof rawEvent !== "object") {
+    return null;
+  }
+
+  const event = rawEvent as Record<string, unknown>;
+
+  if (event.type === "research_thinking") {
+    if (typeof event.summary === "string") {
+      return event as SSEEvent;
+    }
+
+    if (typeof event.message === "string") {
+      return {
+        type: "status",
+        message: event.message,
+      };
+    }
+
+    return null;
+  }
+
+  if (event.type === "run_state") {
+    if (
+      event.status === "running" ||
+      event.status === "completed" ||
+      event.status === "failed"
+    ) {
+      return event as SSEEvent;
+    }
+
+    return null;
+  }
+
+  return event as SSEEvent;
+}
+
 export interface AgentPost {
   title: string;
   content: string;
@@ -42,10 +79,16 @@ export type SSEEvent =
   | { type: "status"; message: string }
   | { type: "input_sources"; urls: string[] }
   | {
+      type: "run_state";
+      status: AgentRun["status"];
+      message?: string;
+    }
+  | {
       type: "research_thinking";
       summary: string;
       sources?: ThinkingStepSource[];
     }
+  | { type: "research_step_source"; url: string; title: string }
   | { type: "research_source_visited"; url: string; title: string }
   | { type: "research_complete"; result: string; sources?: string[] }
   | {
@@ -95,6 +138,8 @@ export function useAgentStream() {
       const posts: AgentRunPost[] = [];
       const thinkingSteps: string[] = [];
       const stepSources: ThinkingStepSource[][] = [];
+      // Buffer sources that arrive before the first thinking step
+      const pendingStepSources: ThinkingStepSource[] = [];
       const prompt = formData.get("prompt") as string;
 
       while (true) {
@@ -112,7 +157,8 @@ export function useAgentStream() {
           if (!jsonStr) continue;
 
           try {
-            const event = JSON.parse(jsonStr) as SSEEvent;
+            const event = normalizeSSEEvent(JSON.parse(jsonStr));
+            if (!event) continue;
             setEvents((prev) => [...prev, event]);
 
             switch (event.type) {
@@ -133,9 +179,16 @@ export function useAgentStream() {
                 });
                 break;
 
-              case "research_thinking":
+              case "research_thinking": {
+                if (!event.summary.trim()) {
+                  break;
+                }
                 thinkingSteps.push(event.summary);
-                stepSources.push(event.sources || []);
+                // New step starts with any buffered pre-step sources
+                const initial =
+                  pendingStepSources.length > 0 ? [...pendingStepSources] : [];
+                pendingStepSources.length = 0;
+                stepSources.push(initial);
                 setCurrentRun((prev) =>
                   prev
                     ? {
@@ -146,6 +199,32 @@ export function useAgentStream() {
                     : prev,
                 );
                 break;
+              }
+
+              case "research_step_source": {
+                const source = { url: event.url, title: event.title };
+                if (stepSources.length === 0) {
+                  // No steps yet — buffer for the first step
+                  if (!pendingStepSources.some((s) => s.url === source.url)) {
+                    pendingStepSources.push(source);
+                  }
+                } else {
+                  // Append to the latest step in real-time
+                  const lastArr = stepSources[stepSources.length - 1];
+                  if (!lastArr.some((s) => s.url === source.url)) {
+                    lastArr.push(source);
+                    setCurrentRun((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            research_thinking_step_sources: [...stepSources],
+                          }
+                        : prev,
+                    );
+                  }
+                }
+                break;
+              }
 
               case "research_complete":
                 setCurrentRun((prev) =>
@@ -231,6 +310,7 @@ export function useAgentStream() {
             runId,
             reconnectAbort.signal,
             setCurrentRun,
+            setEvents,
             setError,
             setIsPolling,
           );
@@ -275,6 +355,7 @@ export function useAgentStream() {
           run.id,
           reconnectAbort.signal,
           setCurrentRun,
+          setEvents,
           setError,
           setIsPolling,
         );
@@ -317,14 +398,22 @@ export function useAgentStream() {
  * Connect to the SSE reconnect endpoint to get live events from the
  * Gemini interaction. Handles thinking steps, research completion,
  * run completion, and errors — all via streaming, no polling.
+ *
+ * If the stream ends but the run is still "running" (e.g. route timeout),
+ * automatically retries after a delay.
  */
 async function connectToReconnectStream(
   runId: string,
   signal: AbortSignal,
   setCurrentRun: React.Dispatch<React.SetStateAction<AgentRun | null>>,
+  setEvents: React.Dispatch<React.SetStateAction<SSEEvent[]>>,
   setError: React.Dispatch<React.SetStateAction<string | null>>,
   setIsPolling: React.Dispatch<React.SetStateAction<boolean>>,
+  retryCount = 0,
 ) {
+  // Track whether this stream received a terminal status
+  let terminated = false;
+
   try {
     const res = await fetch(`/api/x-agent/runs/${runId}/stream`, { signal });
     if (!res.ok || !res.body) return;
@@ -347,9 +436,15 @@ async function connectToReconnectStream(
         if (!jsonStr) continue;
 
         try {
-          const event = JSON.parse(jsonStr);
+          const event = normalizeSSEEvent(JSON.parse(jsonStr));
+          if (!event) continue;
+
+          if (event.type !== "run_state") {
+            setEvents((prev) => [...prev, event]);
+          }
 
           if (event.type === "research_thinking") {
+            if (!event.summary.trim()) continue;
             setCurrentRun((prev) => {
               if (!prev) return prev;
               const existing = prev.research_thinking_steps;
@@ -359,9 +454,23 @@ async function connectToReconnectStream(
                 research_thinking_steps: [...existing, event.summary],
                 research_thinking_step_sources: [
                   ...(prev.research_thinking_step_sources ?? []),
-                  event.sources || [],
+                  [], // new step starts empty; research_step_source events populate it
                 ],
               };
+            });
+          } else if (event.type === "research_step_source") {
+            setCurrentRun((prev) => {
+              if (!prev) return prev;
+              const sources = prev.research_thinking_step_sources ?? [];
+              if (sources.length === 0) return prev;
+              const lastSources = sources[sources.length - 1];
+              if (lastSources.some((s) => s.url === event.url)) return prev;
+              const updated = [...sources];
+              updated[updated.length - 1] = [
+                ...lastSources,
+                { url: event.url, title: event.title },
+              ];
+              return { ...prev, research_thinking_step_sources: updated };
             });
           } else if (event.type === "research_complete") {
             setCurrentRun((prev) =>
@@ -374,6 +483,7 @@ async function connectToReconnectStream(
                 : prev,
             );
           } else if (event.type === "completed") {
+            terminated = true;
             setCurrentRun((prev) =>
               prev
                 ? {
@@ -385,6 +495,7 @@ async function connectToReconnectStream(
             );
             setIsPolling(false);
           } else if (event.type === "error") {
+            terminated = true;
             setError(event.message);
             setCurrentRun((prev) =>
               prev
@@ -398,11 +509,13 @@ async function connectToReconnectStream(
             setIsPolling(false);
           } else if (event.type === "run_state") {
             if (event.status === "completed" || event.status === "failed") {
+              terminated = true;
               setCurrentRun((prev) =>
                 prev ? { ...prev, status: event.status } : prev,
               );
               setIsPolling(false);
             }
+            // status === "running" → stream will end, we'll retry below
           }
         } catch {
           // Skip
@@ -411,7 +524,33 @@ async function connectToReconnectStream(
     }
   } catch {
     // Aborted or network error — stream ended
-  } finally {
+  }
+
+  // If the run wasn't terminated (still "running") and we weren't aborted, retry
+  if (!terminated && !signal.aborted) {
+    const MAX_RETRIES = 60; // ~5 minutes with 5s intervals
+    if (retryCount < MAX_RETRIES) {
+      const delay = 5000; // 5 seconds between retries
+      console.log(
+        `[x-agent] Run still in progress, retrying reconnect in ${delay / 1000}s (attempt ${retryCount + 1}/${MAX_RETRIES})`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!signal.aborted) {
+        return connectToReconnectStream(
+          runId,
+          signal,
+          setCurrentRun,
+          setEvents,
+          setError,
+          setIsPolling,
+          retryCount + 1,
+        );
+      }
+    }
+  }
+
+  // Only set polling to false when we're truly done
+  if (!signal.aborted) {
     setIsPolling(false);
   }
 }

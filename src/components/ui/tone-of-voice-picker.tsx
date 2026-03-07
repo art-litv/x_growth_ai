@@ -195,7 +195,7 @@ export function ToneOfVoicePicker({
         >
           <SelectTrigger
             className={isAuthorStyle && showAuthorStyle ? "flex-1" : "w-full"}
-            loading={!selectedStyleId}
+            loading={fetchDefaultFromSettings && !hasFetchedDefault && !selectedStyleId}
           >
             <SelectValue placeholder="Select tone of voice" />
           </SelectTrigger>

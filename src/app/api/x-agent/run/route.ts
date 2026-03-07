@@ -17,6 +17,26 @@ const geminiSseDispatcher = new Agent({
   headersTimeout: 300_000,
 });
 
+type ResearchSource = { url: string; title: string };
+
+function dedupeResearchSources(sources: ResearchSource[]): ResearchSource[] {
+  const deduped: ResearchSource[] = [];
+  for (const source of sources) {
+    if (!source.url) continue;
+    if (!deduped.some((item) => item.url === source.url)) {
+      deduped.push(source);
+    }
+  }
+  return deduped;
+}
+
+function appendUniqueSourceUrl(target: string[], url: string, limit = 20) {
+  if (!url || target.includes(url) || target.length >= limit) {
+    return;
+  }
+  target.push(url);
+}
+
 export async function POST(request: Request) {
   const encoder = new TextEncoder();
   // Track whether the client SSE connection is still open.
@@ -82,7 +102,8 @@ export async function POST(request: Request) {
         }
 
         // Parse pasted links
-        let pastedLinks: { url: string; platform: string }[] = [];
+        let pastedLinks: { url: string; platform: string; title?: string }[] =
+          [];
         try {
           pastedLinks = JSON.parse(pastedLinksRaw);
         } catch {
@@ -196,18 +217,39 @@ export async function POST(request: Request) {
             });
             for (const ls of linkSources) {
               if (ls.url) {
-                pastedLinks.push({ url: ls.url, platform: "generic" });
+                pastedLinks.push({
+                  url: ls.url,
+                  platform: "generic",
+                  title: ls.name || ls.url,
+                });
               }
             }
           }
         }
 
+        const primaryLinkSources = dedupeResearchSources(
+          pastedLinks.map((link) => ({
+            url: link.url,
+            title: link.title || link.url,
+          })),
+        );
+
         // Send input sources to client
-        const inputSourceUrls = pastedLinks
-          .filter((l) => l.url)
-          .map((l) => l.url);
+        const inputSourceUrls = primaryLinkSources.map((source) => source.url);
         if (inputSourceUrls.length > 0) {
           send({ type: "input_sources", urls: inputSourceUrls });
+        }
+        for (const source of primaryLinkSources) {
+          send({
+            type: "research_step_source",
+            url: source.url,
+            title: source.title,
+          });
+          send({
+            type: "research_source_visited",
+            url: source.url,
+            title: source.title,
+          });
         }
 
         // ---- RESEARCH PHASE (Gemini Deep Research with Streaming) ----
@@ -235,17 +277,24 @@ export async function POST(request: Request) {
           .join("\n\n");
 
         let researchResult = "";
-        const analyzedSources: string[] = [];
+        const analyzedSources: string[] = primaryLinkSources
+          .slice(0, 20)
+          .map((source) => source.url);
         const thinkingSteps: string[] = [];
+        const stepSourcesAccum: { url: string; title: string }[][] = [];
 
         // Save stream state to DB so progress survives page reloads.
         const saveStreamState = async (
           steps: string[],
+          stepSources: { url: string; title: string }[][],
           interactionId?: string,
           lastEventId?: string,
         ) => {
           const update: Record<string, unknown> = {};
-          if (steps.length > 0) update.research_thinking_steps = steps;
+          if (steps.length > 0) {
+            update.research_thinking_steps = steps;
+            update.research_thinking_step_sources = stepSources;
+          }
           if (interactionId) update.gemini_interaction_id = interactionId;
           if (lastEventId) update.gemini_last_event_id = lastEventId;
           if (Object.keys(update).length > 0) {
@@ -253,7 +302,10 @@ export async function POST(request: Request) {
           }
         };
 
-        // send({ type: "status", message: "Starting Gemini Deep Research..." });
+        send({
+          type: "status",
+          message: "Deep Research - In Progress...",
+        });
 
         // Build input (multimodal if files present)
         let input: string | object[];
@@ -336,16 +388,13 @@ export async function POST(request: Request) {
                 retryRes,
                 send,
                 saveStreamState,
+                primaryLinkSources,
               );
               researchResult = retryResult.text;
               thinkingSteps.push(...retryResult.thinkingSteps);
+              stepSourcesAccum.push(...retryResult.stepSourcesAccum);
               for (const s of retryResult.searchSources) {
-                if (
-                  !analyzedSources.includes(s.url) &&
-                  analyzedSources.length < 20
-                ) {
-                  analyzedSources.push(s.url);
-                }
+                appendUniqueSourceUrl(analyzedSources, s.url);
               }
             } catch (streamErr) {
               const errMsg = `Research stream failed: ${(streamErr as Error).message}`;
@@ -401,16 +450,13 @@ export async function POST(request: Request) {
               createRes,
               send,
               saveStreamState,
+              primaryLinkSources,
             );
             researchResult = streamResult.text;
             thinkingSteps.push(...streamResult.thinkingSteps);
+            stepSourcesAccum.push(...streamResult.stepSourcesAccum);
             for (const s of streamResult.searchSources) {
-              if (
-                !analyzedSources.includes(s.url) &&
-                analyzedSources.length < 20
-              ) {
-                analyzedSources.push(s.url);
-              }
+              appendUniqueSourceUrl(analyzedSources, s.url);
             }
           } catch (streamErr) {
             const errMsg = `Research stream failed: ${(streamErr as Error).message}`;
@@ -479,10 +525,22 @@ export async function POST(request: Request) {
           send({ type: "status", message: "Resolving source URLs..." });
           const resolved = await resolveRedirectUrls(rawSources);
           for (const url of resolved) {
-            if (!analyzedSources.includes(url) && analyzedSources.length < 20) {
-              analyzedSources.push(url);
-            }
+            appendUniqueSourceUrl(analyzedSources, url);
           }
+        }
+
+        // Guard: don't overwrite a run that was already stopped/failed
+        const { data: freshRun } = await supabase
+          .from("agent_runs")
+          .select("status")
+          .eq("id", run.id)
+          .single();
+        if (freshRun?.status === "failed" || freshRun?.status === "completed") {
+          console.log(
+            `[x-agent] Skipping finalization — run ${run.id} already ${freshRun.status}`,
+          );
+          closeStream();
+          return;
         }
 
         send({
@@ -491,13 +549,14 @@ export async function POST(request: Request) {
           sources: analyzedSources,
         });
 
-        // Save research result + sources + thinking steps to DB
+        // Save research result + sources + thinking steps + per-step sources to DB
         await supabase
           .from("agent_runs")
           .update({
             research_result: researchResult,
             research_sources: analyzedSources,
             research_thinking_steps: thinkingSteps,
+            research_thinking_step_sources: stepSourcesAccum,
           })
           .eq("id", run.id);
 
@@ -609,6 +668,7 @@ Respond with ONLY valid JSON in this exact format:
                   title: post.title,
                   content: post.content,
                   scheduled_date: new Date().toISOString(),
+                  from_agent: true,
                 });
                 insertData.added_to_content_machine = true;
                 insertData.generated_post_id = generatedPost.id;
@@ -729,12 +789,15 @@ async function consumeGeminiStream(
   send: (data: object) => void,
   onStreamState: (
     steps: string[],
+    stepSources: { url: string; title: string }[][],
     interactionId?: string,
     lastEventId?: string,
   ) => Promise<void>,
+  initialSources: ResearchSource[] = [],
 ): Promise<{
   text: string;
   thinkingSteps: string[];
+  stepSourcesAccum: { url: string; title: string }[][];
   searchSources: { url: string; title: string }[];
 }> {
   const reader = response.body?.getReader();
@@ -744,9 +807,11 @@ async function consumeGeminiStream(
   let buffer = "";
   let resultText = "";
   const thinkingSteps: string[] = [];
+  const stepSourcesAccum: { url: string; title: string }[][] = [];
   const searchSources: { url: string; title: string }[] = [];
   // Sources accumulated between thinking steps — flushed with each thought_summary
-  const pendingSources: { url: string; title: string }[] = [];
+  const pendingSources: { url: string; title: string }[] = [...initialSources];
+  const deltaTypeCounts: Record<string, number> = {};
   let interactionId = "";
   let lastEventId = "";
 
@@ -773,7 +838,7 @@ async function consumeGeminiStream(
         // Track event_id for reconnection
         if (event.event_id) {
           lastEventId = event.event_id;
-          onStreamState([], undefined, lastEventId).catch(() => {});
+          onStreamState([], [], undefined, lastEventId).catch(() => {});
         }
 
         switch (eventType) {
@@ -784,9 +849,12 @@ async function consumeGeminiStream(
               `[gemini-stream] interaction started: ${interactionId}`,
             );
             if (interactionId) {
-              onStreamState(thinkingSteps, interactionId, lastEventId).catch(
-                () => {},
-              );
+              onStreamState(
+                thinkingSteps,
+                stepSourcesAccum,
+                interactionId,
+                lastEventId,
+              ).catch(() => {});
             }
             break;
           }
@@ -828,25 +896,43 @@ async function consumeGeminiStream(
           case "content.delta": {
             if (!event.delta) break;
             const deltaType = event.delta.type || "";
+            deltaTypeCounts[deltaType] = (deltaTypeCounts[deltaType] || 0) + 1;
 
             switch (deltaType) {
               case "thought_summary": {
                 const thought =
                   event.delta.content?.text || event.delta.text || "";
                 if (thought) {
-                  // Attach sources accumulated since the last thinking step
-                  const stepSources =
-                    pendingSources.length > 0 ? [...pendingSources] : undefined;
-                  pendingSources.length = 0; // flush
                   thinkingSteps.push(thought);
-                  // Persist steps to DB so they survive page reloads
-                  onStreamState(thinkingSteps, undefined, lastEventId).catch(
-                    () => {},
-                  );
+                  if (stepSourcesAccum.length === 0) {
+                    // First step gets any pre-step sources
+                    console.log(
+                      `[gemini-stream] First step: assigning ${pendingSources.length} buffered sources`,
+                    );
+                    stepSourcesAccum.push([...pendingSources]);
+                  } else {
+                    // Finalize previous step's sources from pendingSources
+                    const prevIdx = stepSourcesAccum.length - 1;
+                    for (const s of pendingSources) {
+                      if (
+                        !stepSourcesAccum[prevIdx].some((x) => x.url === s.url)
+                      ) {
+                        stepSourcesAccum[prevIdx].push(s);
+                      }
+                    }
+                    stepSourcesAccum.push([]); // new step starts empty
+                  }
+                  pendingSources.length = 0; // flush
+                  // Persist steps + sources to DB so they survive page reloads
+                  onStreamState(
+                    thinkingSteps,
+                    stepSourcesAccum,
+                    undefined,
+                    lastEventId,
+                  ).catch(() => {});
                   send({
                     type: "research_thinking",
                     summary: thought,
-                    ...(stepSources && { sources: stepSources }),
                   });
                 }
                 break;
@@ -868,17 +954,38 @@ async function consumeGeminiStream(
               }
               case "google_search_result": {
                 const results = event.delta.result || [];
+                console.log(
+                  `[gemini-stream] google_search_result: ${results.length} results, delta keys: ${Object.keys(event.delta || {}).join(",")}`,
+                  results.length === 0
+                    ? JSON.stringify(event.delta).slice(0, 500)
+                    : `first: ${JSON.stringify(results[0]).slice(0, 200)}`,
+                );
                 for (const r of results) {
-                  if (r.url && r.title) {
-                    searchSources.push({ url: r.url, title: r.title });
-                    // Accumulate for the next thinking step
-                    if (!pendingSources.some((s) => s.url === r.url)) {
-                      pendingSources.push({ url: r.url, title: r.title });
+                  const url = r.url;
+                  const title = r.title || r.url; // fallback title to URL
+                  if (url) {
+                    searchSources.push({ url, title });
+                    if (!pendingSources.some((s) => s.url === url)) {
+                      pendingSources.push({ url, title });
+                      // Also track on active step for DB persistence
+                      if (stepSourcesAccum.length > 0) {
+                        const cur =
+                          stepSourcesAccum[stepSourcesAccum.length - 1];
+                        if (!cur.some((x) => x.url === url)) {
+                          cur.push({ url, title });
+                        }
+                      }
+                      // Stream source to the active step in real-time
+                      send({
+                        type: "research_step_source",
+                        url,
+                        title,
+                      });
                     }
                     send({
                       type: "research_source_visited",
-                      url: r.url,
-                      title: r.title,
+                      url,
+                      title,
                     });
                   }
                 }
@@ -900,6 +1007,20 @@ async function consumeGeminiStream(
                   if (r.url) {
                     if (!pendingSources.some((s) => s.url === r.url)) {
                       pendingSources.push({ url: r.url, title: r.url });
+                      // Also track on active step for DB persistence
+                      if (stepSourcesAccum.length > 0) {
+                        const cur =
+                          stepSourcesAccum[stepSourcesAccum.length - 1];
+                        if (!cur.some((x) => x.url === r.url)) {
+                          cur.push({ url: r.url, title: r.url });
+                        }
+                      }
+                      // Stream source to the active step in real-time
+                      send({
+                        type: "research_step_source",
+                        url: r.url,
+                        title: r.url,
+                      });
                     }
                     send({
                       type: "research_source_visited",
@@ -960,7 +1081,10 @@ async function consumeGeminiStream(
     if (shouldBreak) break;
   }
 
-  return { text: resultText, thinkingSteps, searchSources };
+  console.log(
+    `[gemini-stream] Stream finished. Delta types: ${JSON.stringify(deltaTypeCounts)}. Steps: ${thinkingSteps.length}. StepSources: ${stepSourcesAccum.map((s) => s.length)}. SearchSources: ${searchSources.length}. Pending: ${pendingSources.length}`,
+  );
+  return { text: resultText, thinkingSteps, stepSourcesAccum, searchSources };
 }
 
 /**

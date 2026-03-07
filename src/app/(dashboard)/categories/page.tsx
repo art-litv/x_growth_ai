@@ -65,6 +65,7 @@ export default async function CategoriesPage() {
     status: "generating" | "generated" | "published";
     voiceStyleId?: string | null;
     authorUsername?: string | null;
+    fromAgent?: boolean;
   }[] = [];
 
   try {
@@ -80,6 +81,7 @@ export default async function CategoriesPage() {
         category_id,
         image_url,
         image_source,
+        from_agent,
         categories (name, color),
         schedule_runs (voice_style_id, author_username)
       `,
@@ -100,6 +102,7 @@ export default async function CategoriesPage() {
           category_id: string;
           image_url: string | null;
           image_source: string | null;
+          from_agent: boolean | null;
           categories: { name: string; color: string | null } | null;
           schedule_runs: {
             voice_style_id: string | null;
@@ -127,6 +130,7 @@ export default async function CategoriesPage() {
           status,
           voiceStyleId: p.schedule_runs?.voice_style_id || null,
           authorUsername: p.schedule_runs?.author_username || null,
+          fromAgent: p.from_agent || false,
         } as {
           id: string;
           title: string;
@@ -140,6 +144,7 @@ export default async function CategoriesPage() {
           status: "generating" | "generated" | "published";
           voiceStyleId: string | null;
           authorUsername: string | null;
+          fromAgent: boolean;
         };
       },
     );

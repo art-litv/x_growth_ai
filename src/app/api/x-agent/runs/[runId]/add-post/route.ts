@@ -62,6 +62,7 @@ export async function POST(
     title: runPost.post_title || "Untitled Post",
     content: runPost.post_content,
     scheduled_date: new Date().toISOString(),
+    from_agent: true,
   });
 
   // Update run post
