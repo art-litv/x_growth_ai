@@ -52,7 +52,8 @@ function getHostname(url: string): string {
 }
 
 /** Render text with **bold** markdown converted to <strong> */
-function renderBoldText(text: string): ReactNode {
+function renderBoldText(text: unknown): ReactNode {
+  if (typeof text !== "string") return null;
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
@@ -83,10 +84,7 @@ export function AgentResults({
     setTimeout(() => setCopiedIndex(null), 2000);
   };
 
-  const handleAddToContentMachine = async (
-    postId: string,
-    index: number,
-  ) => {
+  const handleAddToContentMachine = async (postId: string, index: number) => {
     setAddingIndex(index);
     try {
       await onAddToContentMachine(postId);
@@ -96,7 +94,18 @@ export function AgentResults({
   };
 
   const sources = currentRun.research_sources || [];
-  const thinkingSteps = currentRun.research_thinking_steps || [];
+  const thinkingSteps = (currentRun.research_thinking_steps || []).reduce<
+    string[]
+  >((acc, step) => {
+    if (typeof step !== "string" || step.trim().length === 0) {
+      return acc;
+    }
+    if (acc.includes(step)) {
+      return acc;
+    }
+    acc.push(step);
+    return acc;
+  }, []);
 
   return (
     <div className="flex-1 overflow-y-auto p-6 space-y-4">
@@ -151,9 +160,7 @@ export function AgentResults({
                   <span className="text-[10px] font-mono text-muted-foreground/60 mt-0.5 shrink-0 w-4 text-right">
                     {i + 1}
                   </span>
-                  <div className="leading-relaxed">
-                    {renderBoldText(step)}
-                  </div>
+                  <div className="leading-relaxed">{renderBoldText(step)}</div>
                 </div>
               ))}
             </div>
@@ -276,16 +283,20 @@ export function AgentResults({
         )}
 
       {/* Status badge */}
-      {!isRunning && (currentRun.status === "completed" || currentRun.status === "failed") && (
-        <div className="flex justify-center">
-          <Badge
-            variant={currentRun.status === "failed" ? "destructive" : "secondary"}
-            className="text-xs"
-          >
-            {currentRun.status === "failed" ? "Run failed" : "Run completed"}
-          </Badge>
-        </div>
-      )}
+      {!isRunning &&
+        (currentRun.status === "completed" ||
+          currentRun.status === "failed") && (
+          <div className="flex justify-center">
+            <Badge
+              variant={
+                currentRun.status === "failed" ? "destructive" : "secondary"
+              }
+              className="text-xs"
+            >
+              {currentRun.status === "failed" ? "Run failed" : "Run completed"}
+            </Badge>
+          </div>
+        )}
 
       {/* Research results dialog */}
       <Dialog open={researchDialogOpen} onOpenChange={setResearchDialogOpen}>

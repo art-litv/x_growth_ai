@@ -23,6 +23,7 @@ export async function GET() {
       research_result,
       research_sources,
       research_thinking_steps,
+      research_thinking_step_sources,
       error_message,
       created_at,
       completed_at,

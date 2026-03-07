@@ -2,7 +2,15 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Database, Settings as SettingsIcon, Info, Telescope } from "lucide-react";
+import {
+  Database,
+  Settings as SettingsIcon,
+  Info,
+  Telescope,
+  Link as LinkIcon,
+  Upload,
+  Paperclip,
+} from "lucide-react";
 import {
   Tooltip,
   TooltipTrigger,
@@ -14,10 +22,7 @@ import { PromptInput } from "./prompt-input";
 import { AgentResults } from "./agent-results";
 import { AgentProgress } from "./agent-progress";
 import { RunHistory } from "./run-history";
-import {
-  useAgentStream,
-  type AgentRun,
-} from "@/lib/x-agent/use-agent-stream";
+import { useAgentStream, type AgentRun } from "@/lib/x-agent/use-agent-stream";
 import { toast } from "sonner";
 
 interface DataGroup {
@@ -40,29 +45,30 @@ interface PastedLink {
 }
 
 interface XAgentPageClientProps {
+  isAdmin: boolean;
   initialGroups: DataGroup[];
   initialSettings: AgentSettings;
   initialRuns: AgentRun[];
 }
 
 export function XAgentPageClient({
+  isAdmin,
   initialGroups,
   initialSettings,
   initialRuns,
 }: XAgentPageClientProps) {
   const [groups, setGroups] = useState<DataGroup[]>(initialGroups);
   const [settings, setSettings] = useState<AgentSettings>(initialSettings);
-  const [dataGroupsDrawerOpen, setDataGroupsDrawerOpen] = useState(false);
+  const [sourcesDrawerOpen, setSourcesDrawerOpen] = useState(false);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
 
   // Prompt state
   const [prompt, setPrompt] = useState("");
-  const [selectedDataGroup, setSelectedDataGroup] = useState<DataGroup | null>(
-    null,
-  );
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [pastedLinks, setPastedLinks] = useState<PastedLink[]>([]);
-  const [generatePosts, setGeneratePosts] = useState(true);
+
+  // First-time setup overlay dismissed
+  const [setupDismissed, setSetupDismissed] = useState(false);
 
   // Agent stream
   const {
@@ -119,38 +125,68 @@ export function XAgentPageClient({
     if (settings.voice_style_id) {
       formData.append("voiceStyleId", settings.voice_style_id);
     }
-    if (selectedDataGroup) {
-      formData.append("dataGroupId", selectedDataGroup.id);
+    // Auto-include the single sources group
+    const group = groups[0];
+    if (group) {
+      formData.append("dataGroupId", group.id);
     }
-    formData.append("generatePosts", generatePosts ? "true" : "false");
+    // Always generate posts
+    formData.append("generatePosts", "true");
     formData.append("pastedLinks", JSON.stringify(pastedLinks));
     for (const file of attachedFiles) {
       formData.append("files[]", file);
     }
 
     runAgent(formData);
+
+    // Clear prompt after starting run
+    setPrompt("");
   }, [
     prompt,
     settings,
-    selectedDataGroup,
-    generatePosts,
+    groups,
     pastedLinks,
     attachedFiles,
     runAgent,
   ]);
 
+  const handleStopRun = useCallback(async () => {
+    if (!currentRun) return;
+    try {
+      const res = await fetch(
+        `/api/x-agent/runs/${currentRun.id}/stop`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        const data = await res.json();
+        toast.error(data.error || "Failed to stop run");
+        return;
+      }
+      setCurrentRun((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: "failed",
+              error_message: "Stopped by admin",
+            }
+          : prev,
+      );
+      toast.success("Research stopped");
+      fetchRunHistory();
+    } catch {
+      toast.error("Failed to stop run");
+    }
+  }, [currentRun, setCurrentRun]);
+
   const handleAddToContentMachine = async (postId: string) => {
     if (!currentRun) return;
 
     try {
-      const res = await fetch(
-        `/api/x-agent/runs/${currentRun.id}/add-post`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ postId }),
-        },
-      );
+      const res = await fetch(`/api/x-agent/runs/${currentRun.id}/add-post`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId }),
+      });
 
       if (!res.ok) {
         const data = await res.json();
@@ -163,18 +199,14 @@ export function XAgentPageClient({
         return {
           ...prev,
           agent_run_posts: prev.agent_run_posts.map((p) =>
-            p.id === postId
-              ? { ...p, added_to_content_machine: true }
-              : p,
+            p.id === postId ? { ...p, added_to_content_machine: true } : p,
           ),
         };
       });
 
       toast.success("Post added to Content Machine");
     } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : "Failed to add post",
-      );
+      toast.error(e instanceof Error ? e.message : "Failed to add post");
     }
   };
 
@@ -186,16 +218,22 @@ export function XAgentPageClient({
     clearRun();
   };
 
-  // Show inline progress when running via SSE, or polling a still-running run
+  // Show inline progress when running via SSE, polling, or run still in progress
   const showProgress =
     isRunning ||
     isPolling ||
+    currentRun?.status === "running" ||
     (events.length > 0 && !currentRun?.status?.match(/completed|failed/));
   // Show results when we have a completed/failed run with data
   const showResults = currentRun && !showProgress;
 
+  // Determine if we need the first-time setup overlay
+  // Show when user has no sources attached (no groups or all groups have 0 sources)
+  const totalSourceCount = groups.reduce((sum, g) => sum + g.source_count, 0);
+  const needsSetup = totalSourceCount === 0 && !setupDismissed && runHistory.length === 0;
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="relative flex flex-col h-full">
       {/* Header */}
       <div className="p-6 pb-4">
         <div className="flex items-center justify-between">
@@ -228,10 +266,10 @@ export function XAgentPageClient({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setDataGroupsDrawerOpen(true)}
+              onClick={() => setSourcesDrawerOpen(true)}
             >
               <Database className="h-4 w-4 mr-1.5" />
-              Data Groups
+              Sources
             </Button>
             <Button
               variant="outline"
@@ -246,32 +284,34 @@ export function XAgentPageClient({
       </div>
 
       {/* Main content area */}
-      {showProgress ? (
-        <AgentProgress
-          events={events}
-          currentRun={currentRun}
-          isRunning={isRunning}
-          isPolling={isPolling}
-          error={error}
-        />
-      ) : showResults ? (
-        <AgentResults
-          currentRun={currentRun}
-          isRunning={isRunning}
-          error={error}
-          onAddToContentMachine={handleAddToContentMachine}
-        />
-      ) : (
-        <div className="flex-1 flex items-center justify-center p-6">
-          <div className="text-center max-w-md space-y-3">
-            <Telescope className="h-10 w-10 mx-auto text-muted-foreground/50" />
-            <p className="text-muted-foreground">
-              Enter a research prompt below to get started. Attach files, paste
-              links, or select a data group to provide context for the agent.
-            </p>
+      <div className="flex-1 flex flex-col min-h-0">
+        {showProgress ? (
+          <AgentProgress
+            events={events}
+            currentRun={currentRun}
+            isRunning={isRunning}
+            isPolling={isPolling}
+            error={error}
+          />
+        ) : showResults ? (
+          <AgentResults
+            currentRun={currentRun}
+            isRunning={isRunning}
+            error={error}
+            onAddToContentMachine={handleAddToContentMachine}
+          />
+        ) : (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="text-center max-w-md space-y-3">
+              <Telescope className="h-10 w-10 mx-auto text-muted-foreground/50" />
+              <p className="text-muted-foreground">
+                Enter a research prompt below to get started. Attach files, paste
+                links, or add sources to provide context for the agent.
+              </p>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Prompt input (pinned to bottom) */}
       <PromptInput
@@ -281,19 +321,18 @@ export function XAgentPageClient({
         onAttachedFilesChange={setAttachedFiles}
         pastedLinks={pastedLinks}
         onPastedLinksChange={setPastedLinks}
-        selectedDataGroup={selectedDataGroup}
-        onSelectDataGroup={setSelectedDataGroup}
-        dataGroups={groups}
-        generatePosts={generatePosts}
-        onGeneratePostsChange={setGeneratePosts}
+        sourceCount={totalSourceCount}
         isRunning={isRunning}
+        isPolling={isPolling}
         onRun={handleRun}
+        isAdmin={isAdmin}
+        onStopRun={handleStopRun}
       />
 
       {/* Drawers */}
       <DataGroupsDrawer
-        open={dataGroupsDrawerOpen}
-        onOpenChange={setDataGroupsDrawerOpen}
+        open={sourcesDrawerOpen}
+        onOpenChange={setSourcesDrawerOpen}
         groups={groups}
         onGroupsChange={setGroups}
       />
@@ -303,6 +342,55 @@ export function XAgentPageClient({
         settings={settings}
         onSettingsChange={setSettings}
       />
+
+      {/* First-time setup overlay — covers entire page including prompt */}
+      {needsSetup && (
+        <>
+          <div className="absolute inset-0 rounded-sm bg-background/70 z-10" />
+          <div className="absolute inset-0 z-20 flex items-center justify-center">
+            <div className="text-center max-w-lg w-full p-6 bg-background border rounded-xl space-y-5">
+              <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                <Telescope className="h-6 w-6 text-primary" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold">
+                  Attach Your Research Sources
+                </h2>
+                <p className="text-sm text-muted-foreground mt-2">
+                  The research agent uses your sources (links, documents, files) as
+                  context to produce deeper, more relevant insights and generate
+                  high-quality posts tailored to your niche.
+                </p>
+              </div>
+              <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <LinkIcon className="h-4 w-4" />
+                  <span>Add links to articles, threads, or websites</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Upload className="h-4 w-4" />
+                  <span>Upload PDFs, documents, or media files</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Paperclip className="h-4 w-4" />
+                  <span>Or paste links directly in the prompt</span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Button onClick={() => {
+                  setSetupDismissed(true);
+                  setSourcesDrawerOpen(true);
+                }}>
+                  Add Sources
+                </Button>
+                <Button variant="outline" onClick={() => setSetupDismissed(true)}>
+                  Skip for now
+                </Button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

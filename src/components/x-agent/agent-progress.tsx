@@ -55,13 +55,15 @@ function getStepIcon(message: string) {
 }
 
 /** Extract the bold title from a thinking step, e.g. "**Analyzing Sources**\n\nI am..." → "Analyzing Sources" */
-function extractStepTitle(text: string): string | null {
+function extractStepTitle(text: unknown): string | null {
+  if (typeof text !== "string") return null;
   const match = text.match(/\*\*([^*]+)\*\*/);
   return match ? match[1] : null;
 }
 
 /** Render text with **bold** markdown converted to <strong> */
-function renderBoldText(text: string): ReactNode {
+function renderBoldText(text: unknown): ReactNode {
+  if (typeof text !== "string") return null;
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part) => {
     if (part.startsWith("**") && part.endsWith("**")) {
@@ -69,6 +71,19 @@ function renderBoldText(text: string): ReactNode {
     }
     return part;
   });
+}
+
+function mergeUniqueSources(
+  existing: ThinkingStepSource[],
+  incoming: ThinkingStepSource[],
+): ThinkingStepSource[] {
+  const merged = [...existing];
+  for (const source of incoming) {
+    if (!merged.some((item) => item.url === source.url)) {
+      merged.push(source);
+    }
+  }
+  return merged;
 }
 
 /** Truncate a URL for display, keeping the domain + a bit of path */
@@ -232,15 +247,35 @@ export function AgentProgress({
     ? events.filter((e) => e.type === "post_generated").length
     : currentRun?.agent_run_posts.length || 0;
 
-  // Use live SSE thinking events if available, otherwise DB thinking steps
-  const allThinkingTexts = hasLiveEvents
-    ? thinkingEvents.map((e) => e.summary)
-    : dbThinkingSteps;
+  // Prefer currentRun state because reconnects can replay prior SSE deltas.
+  const allThinkingTextsRaw = currentRun?.research_thinking_steps?.length
+    ? currentRun.research_thinking_steps
+    : hasLiveEvents
+      ? thinkingEvents.map((e) => e.summary)
+      : dbThinkingSteps;
+  const allStepSourcesRaw =
+    currentRun?.research_thinking_step_sources ?? dbStepSources;
+  const thinkingSteps = allThinkingTextsRaw.reduce<
+    { text: string; sources: ThinkingStepSource[] }[]
+  >((acc, text, index) => {
+    if (typeof text !== "string" || text.trim().length === 0) {
+      return acc;
+    }
 
-  // Per-step sources: from live events or DB
-  const allStepSources = hasLiveEvents
-    ? thinkingEvents.map((e) => e.sources || [])
-    : dbStepSources;
+    const sources = Array.isArray(allStepSourcesRaw[index])
+      ? allStepSourcesRaw[index]
+      : [];
+    const existing = acc.find((step) => step.text === text);
+
+    if (existing) {
+      existing.sources = mergeUniqueSources(existing.sources, sources);
+      return acc;
+    }
+
+    acc.push({ text, sources: [...sources] });
+    return acc;
+  }, []);
+  const allThinkingTexts = thinkingSteps.map((step) => step.text);
 
   const latestThinkingText =
     allThinkingTexts.length > 0
@@ -290,7 +325,7 @@ export function AgentProgress({
             isCompleted={!!isCompleted}
             hasError={!!error || !!isFailed}
           />
-          <div>
+          <div className="flex-1">
             <h2 className="text-lg font-semibold">
               {activelyRunning
                 ? "Agent is working..."
@@ -354,7 +389,7 @@ export function AgentProgress({
                   !researchDone;
                 const stepTitle = extractStepTitle(step);
                 const stepBody = renderBoldText(step);
-                const sources = allStepSources[i] || [];
+                const sources = thinkingSteps[i]?.sources || [];
                 return (
                   <ThinkingStepItem
                     key={`step-${i}`}

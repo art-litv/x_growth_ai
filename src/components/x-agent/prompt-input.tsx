@@ -1,18 +1,8 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Paperclip, FolderOpen, Play, Loader2, FileText } from "lucide-react";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Paperclip, Play, Loader2, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SourceChip } from "./source-chip";
 import { detectPlatform } from "@/lib/x-agent/platform-detect";
@@ -22,12 +12,6 @@ interface PastedLink {
   platform: string;
 }
 
-interface DataGroup {
-  id: string;
-  name: string;
-  source_count: number;
-}
-
 interface PromptInputProps {
   prompt: string;
   onPromptChange: (value: string) => void;
@@ -35,13 +19,12 @@ interface PromptInputProps {
   onAttachedFilesChange: (files: File[]) => void;
   pastedLinks: PastedLink[];
   onPastedLinksChange: (links: PastedLink[]) => void;
-  selectedDataGroup: DataGroup | null;
-  onSelectDataGroup: (group: DataGroup | null) => void;
-  dataGroups: DataGroup[];
-  generatePosts: boolean;
-  onGeneratePostsChange: (value: boolean) => void;
+  sourceCount?: number;
   isRunning?: boolean;
+  isPolling?: boolean;
   onRun?: () => void;
+  isAdmin?: boolean;
+  onStopRun?: () => void;
 }
 
 const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
@@ -53,15 +36,13 @@ export function PromptInput({
   onAttachedFilesChange,
   pastedLinks,
   onPastedLinksChange,
-  selectedDataGroup,
-  onSelectDataGroup,
-  dataGroups,
-  generatePosts,
-  onGeneratePostsChange,
+  sourceCount = 0,
   isRunning = false,
+  isPolling = false,
   onRun,
+  isAdmin,
+  onStopRun,
 }: PromptInputProps) {
-  const [groupPopoverOpen, setGroupPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -108,13 +89,10 @@ export function PromptInput({
   };
 
   const hasContent =
-    prompt.trim() ||
-    attachedFiles.length > 0 ||
-    pastedLinks.length > 0 ||
-    selectedDataGroup;
+    prompt.trim() || attachedFiles.length > 0 || pastedLinks.length > 0;
 
   const hasChips =
-    pastedLinks.length > 0 || attachedFiles.length > 0 || selectedDataGroup;
+    pastedLinks.length > 0 || attachedFiles.length > 0 || sourceCount > 0;
 
   return (
     <div className="bg-background p-4">
@@ -156,11 +134,10 @@ export function PromptInput({
           {/* Chips inside textarea field */}
           {hasChips && (
             <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-              {selectedDataGroup && (
+              {sourceCount > 0 && (
                 <SourceChip
                   type="data-group"
-                  label={selectedDataGroup.name}
-                  onRemove={() => onSelectDataGroup(null)}
+                  label={`${sourceCount} configured source${sourceCount !== 1 ? "s" : ""} attached`}
                 />
               )}
               {pastedLinks.map((link, i) => (
@@ -189,7 +166,7 @@ export function PromptInput({
           )}
         </div>
 
-        {/* Action buttons + Run */}
+        {/* Action buttons + Run/Stop */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <input
@@ -209,97 +186,33 @@ export function PromptInput({
               <Paperclip className="h-4 w-4 mr-1.5" />
               Attach Files
             </Button>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onGeneratePostsChange(!generatePosts)}
-                  className={cn(
-                    generatePosts
-                      ? "text-primary"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  <FileText className="h-4 w-4 mr-1.5" />
-                  Generate Posts
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {generatePosts
-                  ? "Posts will be generated from research"
-                  : "Research only — no posts will be generated"}
-              </TooltipContent>
-            </Tooltip>
-
-            <Popover open={groupPopoverOpen} onOpenChange={setGroupPopoverOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                >
-                  <FolderOpen className="h-4 w-4 mr-1.5" />
-                  Select Data Group
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-64 p-2">
-                {dataGroups.length === 0 ? (
-                  <p className="text-sm text-muted-foreground p-2 text-center">
-                    No data groups yet. Create one from the Data Groups panel.
-                  </p>
-                ) : (
-                  <div className="space-y-1">
-                    {dataGroups.map((group) => (
-                      <button
-                        key={group.id}
-                        onClick={() => {
-                          onSelectDataGroup(
-                            selectedDataGroup?.id === group.id ? null : group,
-                          );
-                          setGroupPopoverOpen(false);
-                        }}
-                        className={cn(
-                          "w-full text-left px-3 py-2 rounded-md text-sm transition-colors",
-                          selectedDataGroup?.id === group.id
-                            ? "bg-primary text-primary-foreground"
-                            : "hover:bg-accent",
-                        )}
-                      >
-                        <div className="font-medium">{group.name}</div>
-                        <div
-                          className={cn(
-                            "text-xs",
-                            selectedDataGroup?.id === group.id
-                              ? "text-primary-foreground/70"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          {group.source_count} source
-                          {group.source_count !== 1 ? "s" : ""}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </PopoverContent>
-            </Popover>
           </div>
 
-          <Button
-            onClick={onRun}
-            disabled={!hasContent || isRunning}
-            size="sm"
-            className="shrink-0"
-          >
-            {isRunning ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )}
-            <span className="ml-1.5">Run</span>
-          </Button>
+          {(isRunning || isPolling) && isAdmin && onStopRun ? (
+            <Button
+              onClick={onStopRun}
+              size="sm"
+              variant="destructive"
+              className="shrink-0"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              <span className="ml-1.5">Stop</span>
+            </Button>
+          ) : (
+            <Button
+              onClick={onRun}
+              disabled={!hasContent || isRunning || isPolling}
+              size="sm"
+              className="shrink-0"
+            >
+              {isRunning || isPolling ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )}
+              <span className="ml-1.5">Run</span>
+            </Button>
+          )}
         </div>
       </div>
     </div>

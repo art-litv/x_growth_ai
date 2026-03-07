@@ -1,4 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
+import { callXAIWithTools } from "@/lib/ai/xai-tools";
+import { createGeneratedPost } from "@/lib/supabase/queries/posts";
+import { VOICE_STYLES } from "@/lib/constants/voice-styles";
+import { generateText } from "ai";
+import { postGenerationModel } from "@/lib/ai/models";
 import { Agent } from "undici";
 
 const GEMINI_API_KEY = process.env.GOOGLE_AI_API_KEY || "";
@@ -10,6 +15,50 @@ const geminiSseDispatcher = new Agent({
   bodyTimeout: 0,
   headersTimeout: 300_000,
 });
+
+type ResearchSource = { url: string; title: string };
+
+function dedupeResearchSources(sources: ResearchSource[]): ResearchSource[] {
+  const deduped: ResearchSource[] = [];
+  for (const source of sources) {
+    if (!source.url) continue;
+    if (!deduped.some((item) => item.url === source.url)) {
+      deduped.push(source);
+    }
+  }
+  return deduped;
+}
+
+function appendUniqueSourceUrl(target: string[], url: string, limit = 20) {
+  if (!url || target.includes(url) || target.length >= limit) {
+    return;
+  }
+  target.push(url);
+}
+
+async function getPrimaryLinkSources(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  dataGroupId: string | null | undefined,
+): Promise<ResearchSource[]> {
+  if (!dataGroupId) {
+    return [];
+  }
+
+  const { data: linkSources } = await supabase
+    .from("agent_data_sources")
+    .select("url, name")
+    .eq("group_id", dataGroupId)
+    .eq("type", "link");
+
+  return dedupeResearchSources(
+    (linkSources || [])
+      .filter((source) => !!source.url)
+      .map((source) => ({
+        url: source.url as string,
+        title: source.name || source.url,
+      })),
+  );
+}
 
 /**
  * Reconnect to a running Gemini Deep Research interaction via SSE.
@@ -33,7 +82,7 @@ export async function GET(
   const { data: run } = await supabase
     .from("agent_runs")
     .select(
-      "id, status, gemini_interaction_id, gemini_last_event_id, research_thinking_steps",
+      "id, status, prompt, data_group_id, gemini_interaction_id, gemini_last_event_id, research_thinking_steps, research_thinking_step_sources",
     )
     .eq("id", runId)
     .eq("user_id", user.id)
@@ -56,6 +105,11 @@ export async function GET(
       message: "Interaction not started yet",
     });
   }
+
+  const primaryLinkSources = await getPrimaryLinkSources(
+    supabase,
+    run.data_group_id,
+  );
 
   // Reconnect to Gemini's stream
   const encoder = new TextEncoder();
@@ -84,14 +138,23 @@ export async function GET(
       const thinkingSteps: string[] = [
         ...((run.research_thinking_steps as string[]) || []),
       ];
-      const searchSources: { url: string; title: string }[] = [];
+      const stepSourcesAccum: { url: string; title: string }[][] = [
+        ...((run.research_thinking_step_sources as {
+          url: string;
+          title: string;
+        }[][]) || []),
+      ];
+      const searchSources: { url: string; title: string }[] = [
+        ...primaryLinkSources,
+      ];
       // Sources accumulated between thinking steps — flushed with each thought_summary
-      const pendingSources: { url: string; title: string }[] = [];
+      const pendingSources: { url: string; title: string }[] =
+        stepSourcesAccum.length === 0 ? [...primaryLinkSources] : [];
+      let lastEventId = run.gemini_last_event_id || "";
 
-      // Replay existing thinking steps from DB so the client renders them immediately
-      for (const step of thinkingSteps) {
-        send({ type: "research_thinking", summary: step });
-      }
+      // Note: we do NOT replay existing thinking steps here.
+      // The client already has them from the run object loaded via loadRun().
+      // Replaying would cause duplicates due to React state batching.
 
       try {
         // Reconnect to Gemini's SSE stream
@@ -101,11 +164,8 @@ export async function GET(
         reconnectUrl.searchParams.set("alt", "sse");
         reconnectUrl.searchParams.set("stream", "true");
         reconnectUrl.searchParams.set("key", GEMINI_API_KEY);
-        if (run.gemini_last_event_id) {
-          reconnectUrl.searchParams.set(
-            "last_event_id",
-            run.gemini_last_event_id,
-          );
+        if (lastEventId) {
+          reconnectUrl.searchParams.set("last_event_id", lastEventId);
         }
 
         const geminiRes = await fetch(reconnectUrl.toString(), {
@@ -125,6 +185,9 @@ export async function GET(
             runId,
             supabase,
             send,
+            primaryLinkSources,
+            run.prompt,
+            user.id,
           );
           closeController(controller, clientGone);
           return;
@@ -158,16 +221,17 @@ export async function GET(
             ({ done, value } = await reader.read());
           } catch (readErr) {
             // BodyTimeoutError / terminated — Gemini stream idle too long.
+            // Leave run as "running" — Gemini may still be processing.
+            // The client will reconnect automatically.
             const msg =
               readErr instanceof Error ? readErr.message : String(readErr);
-            console.warn(`[x-agent/stream] Gemini reader error (${msg})`);
-            // Try REST API as fallback
-            await tryCompleteViaRestApi(
-              run.gemini_interaction_id,
-              runId,
-              supabase,
-              send,
+            console.warn(
+              `[x-agent/stream] Gemini reader error (${msg}) — leaving run as running`,
             );
+            send({
+              type: "status",
+              message: "Research is still running in the background...",
+            });
             break;
           }
           if (done) break;
@@ -186,6 +250,15 @@ export async function GET(
             try {
               const event = JSON.parse(jsonStr);
               const eventType = event.event_type || "unknown";
+
+              if (typeof event.event_id === "string" && event.event_id) {
+                lastEventId = event.event_id;
+                supabase
+                  .from("agent_runs")
+                  .update({ gemini_last_event_id: lastEventId })
+                  .eq("id", runId)
+                  .then(() => {});
+              }
 
               switch (eventType) {
                 // ── interaction.start ──
@@ -249,22 +322,41 @@ export async function GET(
                       const thought =
                         event.delta.content?.text || event.delta.text || "";
                       if (thought) {
-                        const stepSources =
-                          pendingSources.length > 0
-                            ? [...pendingSources]
-                            : undefined;
-                        pendingSources.length = 0;
+                        if (thinkingSteps.includes(thought)) {
+                          pendingSources.length = 0;
+                          break;
+                        }
                         thinkingSteps.push(thought);
-                        // Persist steps to DB so they survive page reloads
+                        if (stepSourcesAccum.length === 0) {
+                          // First step gets any pre-step sources
+                          stepSourcesAccum.push([...pendingSources]);
+                        } else {
+                          // Finalize previous step's sources from pendingSources
+                          const prevIdx = stepSourcesAccum.length - 1;
+                          for (const s of pendingSources) {
+                            if (
+                              !stepSourcesAccum[prevIdx].some(
+                                (x) => x.url === s.url,
+                              )
+                            ) {
+                              stepSourcesAccum[prevIdx].push(s);
+                            }
+                          }
+                          stepSourcesAccum.push([]); // new step starts empty
+                        }
+                        pendingSources.length = 0;
+                        // Persist steps + sources to DB so they survive page reloads
                         supabase
                           .from("agent_runs")
-                          .update({ research_thinking_steps: thinkingSteps })
+                          .update({
+                            research_thinking_steps: thinkingSteps,
+                            research_thinking_step_sources: stepSourcesAccum,
+                          })
                           .eq("id", runId)
                           .then(() => {});
                         send({
                           type: "research_thinking",
                           summary: thought,
-                          ...(stepSources && { sources: stepSources }),
                         });
                       }
                       break;
@@ -287,15 +379,30 @@ export async function GET(
                     case "google_search_result": {
                       const results = event.delta.result || [];
                       for (const r of results) {
-                        if (r.url && r.title) {
-                          searchSources.push({ url: r.url, title: r.title });
-                          if (!pendingSources.some((s) => s.url === r.url)) {
-                            pendingSources.push({ url: r.url, title: r.title });
+                        const url = r.url;
+                        const title = r.title || r.url;
+                        if (url) {
+                          searchSources.push({ url, title });
+                          if (!pendingSources.some((s) => s.url === url)) {
+                            pendingSources.push({ url, title });
+                            // Also track on active step for DB persistence
+                            if (stepSourcesAccum.length > 0) {
+                              const cur =
+                                stepSourcesAccum[stepSourcesAccum.length - 1];
+                              if (!cur.some((x) => x.url === url)) {
+                                cur.push({ url, title });
+                              }
+                            }
+                            send({
+                              type: "research_step_source",
+                              url,
+                              title,
+                            });
                           }
                           send({
                             type: "research_source_visited",
-                            url: r.url,
-                            title: r.title,
+                            url,
+                            title,
                           });
                         }
                       }
@@ -314,6 +421,19 @@ export async function GET(
                         if (r.url) {
                           if (!pendingSources.some((s) => s.url === r.url)) {
                             pendingSources.push({ url: r.url, title: r.url });
+                            // Also track on active step for DB persistence
+                            if (stepSourcesAccum.length > 0) {
+                              const cur =
+                                stepSourcesAccum[stepSourcesAccum.length - 1];
+                              if (!cur.some((x) => x.url === r.url)) {
+                                cur.push({ url: r.url, title: r.url });
+                              }
+                            }
+                            send({
+                              type: "research_step_source",
+                              url: r.url,
+                              title: r.url,
+                            });
                           }
                           send({
                             type: "research_source_visited",
@@ -336,6 +456,19 @@ export async function GET(
                 case "error": {
                   const errMsg = event.error?.message || "Unknown Gemini error";
                   const errCode = event.error?.code || "unknown";
+                  if (String(errCode).toLowerCase() === "conflict") {
+                    console.warn(
+                      `[x-agent/stream] transient conflict error during reconnect: ${errMsg}`,
+                    );
+                    send({
+                      type: "run_state",
+                      status: "running",
+                      message:
+                        "Research is still running in another active stream",
+                    });
+                    shouldBreak = true;
+                    break;
+                  }
                   console.error(
                     `[x-agent/stream] error event: code=${errCode} msg=${errMsg}`,
                   );
@@ -375,11 +508,23 @@ export async function GET(
             searchSources,
             supabase,
             send,
+            primaryLinkSources,
+            run.prompt,
+            user.id,
           );
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.warn("[x-agent/stream] Reconnect error:", msg);
+        await tryCompleteViaRestApi(
+          run.gemini_interaction_id,
+          runId,
+          supabase,
+          send,
+          primaryLinkSources,
+          run.prompt,
+          user.id,
+        );
         send({
           type: "run_state",
           status: "running",
@@ -410,6 +555,9 @@ async function tryCompleteViaRestApi(
   runId: string,
   supabase: Awaited<ReturnType<typeof createClient>>,
   send: (data: object) => void,
+  primaryLinkSources: ResearchSource[] = [],
+  runPrompt: string,
+  userId: string,
 ) {
   try {
     const restUrl = `${GEMINI_API_BASE}/interactions/${interactionId}?key=${GEMINI_API_KEY}`;
@@ -437,7 +585,17 @@ async function tryCompleteViaRestApi(
         if (lastOutput?.text) resultText = lastOutput.text;
       }
       if (resultText) {
-        await finalizeRun(runId, resultText, [], [], supabase, send);
+        await finalizeRun(
+          runId,
+          resultText,
+          [],
+          [],
+          supabase,
+          send,
+          primaryLinkSources,
+          runPrompt,
+          userId,
+        );
         return;
       }
     }
@@ -487,43 +645,276 @@ async function finalizeRun(
   searchSources: { url: string; title: string }[],
   supabase: Awaited<ReturnType<typeof createClient>>,
   send: (data: object) => void,
+  primaryLinkSources: ResearchSource[] = [],
+  runPrompt: string,
+  userId: string,
 ) {
-  // Start with google_search_result sources (higher quality)
   const sources: string[] = [];
-  for (const s of searchSources) {
-    if (!sources.includes(s.url) && sources.length < 20) {
-      sources.push(s.url);
-    }
+  for (const s of primaryLinkSources) {
+    appendUniqueSourceUrl(sources, s.url);
   }
-  // Supplement with regex-extracted URLs from result text
+  for (const s of searchSources) {
+    appendUniqueSourceUrl(sources, s.url);
+  }
   const urlRegex = /https?:\/\/[^\s)>\]"']+/g;
   const foundUrls = resultText.match(urlRegex) || [];
+  const rawSources: string[] = [];
   for (const rawUrl of foundUrls) {
     const cleanUrl = rawUrl.replace(/[.,;:!?]+$/, "");
-    if (!sources.includes(cleanUrl) && sources.length < 20) {
-      sources.push(cleanUrl);
+    if (!rawSources.includes(cleanUrl) && rawSources.length < 30) {
+      rawSources.push(cleanUrl);
+    }
+  }
+  if (rawSources.length > 0) {
+    const resolved = await resolveRedirectUrls(rawSources);
+    for (const url of resolved) {
+      appendUniqueSourceUrl(sources, url);
     }
   }
 
-  // Save to DB
-  await supabase
+  const { data: currentRun } = await supabase
     .from("agent_runs")
-    .update({
-      status: "completed",
-      research_result: resultText,
-      research_sources: sources,
-      research_thinking_steps: thinkingSteps,
-      completed_at: new Date().toISOString(),
-    })
-    .eq("id", runId);
+    .select("status")
+    .eq("id", runId)
+    .single();
+  if (currentRun?.status === "failed" || currentRun?.status === "completed") {
+    console.log(
+      `[x-agent/stream] finalizeRun skipped — run ${runId} already ${currentRun.status}`,
+    );
+    return;
+  }
 
-  // Send events to client
+  const { count: existingPostCount } = await supabase
+    .from("agent_run_posts")
+    .select("id", { count: "exact", head: true })
+    .eq("run_id", runId);
+
+  let postCount = existingPostCount || 0;
+
+  if (postCount === 0) {
+    send({
+      type: "status",
+      message: "Generating X posts from research findings...",
+    });
+
+    const { data: agentSettings } = await supabase
+      .from("agent_settings")
+      .select("auto_add_to_content_machine, voice_style_id")
+      .eq("user_id", userId)
+      .single();
+
+    const autoAdd = agentSettings?.auto_add_to_content_machine || false;
+    const voicePrompt =
+      VOICE_STYLES.find((style) => style.id === agentSettings?.voice_style_id)
+        ?.prompt || "";
+
+    const postSystemPrompt = [
+      voicePrompt ? `Tone of voice: ${voicePrompt}` : "",
+      `You write viral X (Twitter) posts based on research findings.
+- Write like a real human, do not overuse emojis or dots
+- Make blank lines between separate logical parts
+- No hashtags unless asked
+- Be opinionated, specific, and conversational
+- Instead of "—", use "-" if you need to create a dash
+- Do NOT start a post with 'hot take' or similarly`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const postUserPrompt = `Based on the following research, generate exactly 3 unique X posts. Each should cover a different angle or insight from the research.
+
+Original research topic/request:
+${runPrompt}
+
+Research findings:
+${resultText}
+
+Respond with ONLY valid JSON in this exact format:
+{ "posts": [{ "title": "3-5 word summary", "content": "the post text" }, { "title": "...", "content": "..." }, { "title": "...", "content": "..." }] }`;
+
+    let posts: { title: string; content: string }[] = [];
+
+    try {
+      const { content } = await callXAIWithTools({
+        model: "grok-4-1-fast-reasoning",
+        system: postSystemPrompt,
+        prompt: postUserPrompt,
+        temperature: 0.9,
+      });
+      posts = parsePostsResponse(content);
+    } catch (error) {
+      console.warn(
+        `[x-agent/stream] xAI post gen failed, falling back:`,
+        (error as Error).message,
+      );
+      try {
+        const { text } = await generateText({
+          model: postGenerationModel,
+          system: postSystemPrompt,
+          prompt: postUserPrompt,
+        });
+        posts = parsePostsResponse(text);
+      } catch (fbError) {
+        console.error(
+          "[x-agent/stream] Post gen fallback also failed:",
+          fbError,
+        );
+      }
+    }
+
+    if (posts.length === 0) {
+      posts = [
+        {
+          title: "Research Summary",
+          content: resultText.slice(0, 280),
+        },
+      ];
+    }
+
+    for (let i = 0; i < posts.length; i++) {
+      const post = posts[i];
+      send({
+        type: "status",
+        message: `Saving post ${i + 1} of ${posts.length}...`,
+      });
+
+      const insertData: {
+        run_id: string;
+        post_content: string;
+        post_title: string;
+        added_to_content_machine: boolean;
+        generated_post_id?: string;
+      } = {
+        run_id: runId,
+        post_content: post.content,
+        post_title: post.title,
+        added_to_content_machine: false,
+      };
+
+      if (autoAdd) {
+        try {
+          const generatedPost = await createGeneratedPost(supabase, {
+            user_id: userId,
+            title: post.title,
+            content: post.content,
+            scheduled_date: new Date().toISOString(),
+            from_agent: true,
+          });
+          insertData.added_to_content_machine = true;
+          insertData.generated_post_id = generatedPost.id;
+        } catch (e) {
+          console.warn(
+            `[x-agent/stream] Failed to auto-add post to content machine:`,
+            e,
+          );
+        }
+      }
+
+      const { data: insertedPost } = await supabase
+        .from("agent_run_posts")
+        .insert(insertData)
+        .select("id")
+        .single();
+
+      send({
+        type: "post_generated",
+        index: i,
+        postId: insertedPost?.id || null,
+        post: {
+          title: post.title,
+          content: post.content,
+          added_to_content_machine: insertData.added_to_content_machine,
+        },
+      });
+    }
+
+    postCount = posts.length;
+  }
+
+  const update: Record<string, unknown> = {
+    status: "completed",
+    research_result: resultText,
+    research_sources: sources,
+    completed_at: new Date().toISOString(),
+  };
+  if (thinkingSteps.length > 0) {
+    update.research_thinking_steps = thinkingSteps;
+  }
+
+  await supabase.from("agent_runs").update(update).eq("id", runId);
+
   send({
     type: "research_complete",
     result: resultText,
     sources,
   });
-  send({ type: "completed", runId, postCount: 0 });
+  send({ type: "completed", runId, postCount });
+}
+
+async function resolveRedirectUrls(urls: string[]): Promise<string[]> {
+  const resolved = await Promise.all(
+    urls.map(async (url) => {
+      try {
+        const hostname = new URL(url).hostname;
+        if (!hostname.includes("vertexaisearch.cloud.google.com")) {
+          return url;
+        }
+        const res = await fetch(url, {
+          method: "HEAD",
+          redirect: "manual",
+        });
+        const location = res.headers.get("location");
+        return location || url;
+      } catch {
+        return url;
+      }
+    }),
+  );
+  return resolved;
+}
+
+function parsePostsResponse(
+  text: string,
+): { title: string; content: string }[] {
+  const jsonMatch = text.match(/\{[\s\S]*"posts"[\s\S]*\[[\s\S]*\][\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]);
+      if (Array.isArray(parsed.posts)) {
+        return parsed.posts
+          .filter(
+            (p: { title?: string; content?: string }) => p.title && p.content,
+          )
+          .slice(0, 3);
+      }
+    } catch {}
+  }
+
+  const postMatches = text.matchAll(
+    /\{[^{}]*"title"\s*:\s*"[^"]*"[^{}]*"content"\s*:\s*"[^"]*"[^{}]*\}/g,
+  );
+  const posts: { title: string; content: string }[] = [];
+  for (const match of postMatches) {
+    try {
+      posts.push(JSON.parse(match[0]));
+    } catch {}
+  }
+  if (posts.length > 0) return posts.slice(0, 3);
+
+  const content = text.trim();
+  if (content) {
+    return [
+      {
+        title: content
+          .slice(0, 40)
+          .replace(/[^a-zA-Z0-9 ]/g, "")
+          .trim(),
+        content,
+      },
+    ];
+  }
+
+  return [];
 }
 
 function closeController(

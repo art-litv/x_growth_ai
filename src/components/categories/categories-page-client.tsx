@@ -23,6 +23,7 @@ import {
   Trash2,
   CalendarX2,
   X,
+  Bot,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -121,6 +122,7 @@ interface ScheduledPost {
   voiceStyleId?: string | null;
   authorUsername?: string | null;
   autopostingEnabled?: boolean | null;
+  fromAgent?: boolean;
 }
 
 interface CategoriesPageClientProps {
@@ -441,6 +443,9 @@ function CalendarViewContent({
             `${post.scheduledDate.getHours().toString().padStart(2, "0")}:${post.scheduledDate.getMinutes().toString().padStart(2, "0")} `}
           {post.status === "generating" ? "Generating..." : post.title}
         </span>
+        {post.fromAgent && (
+          <Bot className="h-3 w-3 shrink-0 ml-auto opacity-60" />
+        )}
       </CalendarItem>
     </div>
   );
