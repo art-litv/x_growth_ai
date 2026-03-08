@@ -1,14 +1,21 @@
 import { TwitterApi } from "twitter-api-v2";
+import { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { decryptNullable, encryptNullable } from "@/lib/crypto/tokens";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
 
+type GetValidTwitterTokenOptions = {
+  supabase?: SupabaseClient;
+  validateToken?: boolean;
+};
+
 export async function getValidTwitterToken(
   userId: string,
+  options?: GetValidTwitterTokenOptions,
 ): Promise<string | null> {
-  const supabase = await createClient();
+  const supabase = options?.supabase ?? (await createClient());
 
   const { data: userData } = await supabase
     .from("users")
@@ -23,6 +30,10 @@ export async function getValidTwitterToken(
 
   if (!accessToken) {
     return null;
+  }
+
+  if (options?.validateToken === false) {
+    return accessToken;
   }
 
   // Try to use the existing token first

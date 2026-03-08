@@ -162,6 +162,27 @@ export async function fetchPostsForUser(
     return matched.length > 0 ? matched.join(", ") : searchKeywords[0];
   };
 
+  const isTwitterAuthError = (error: unknown): boolean => {
+    if (!error || typeof error !== "object") return false;
+
+    const errorWithMeta = error as {
+      code?: number;
+      status?: number;
+      data?: { title?: string; detail?: string };
+      message?: string;
+    };
+
+    return (
+      errorWithMeta.code === 401 ||
+      errorWithMeta.status === 401 ||
+      errorWithMeta.data?.title?.toLowerCase().includes("unauthorized") ||
+      errorWithMeta.data?.detail?.toLowerCase().includes("expired") ||
+      errorWithMeta.message?.toLowerCase().includes("401") ||
+      errorWithMeta.message?.toLowerCase().includes("unauthorized") ||
+      false
+    );
+  };
+
   const MIN_FOLLOWERS_COMMUNITY = 1000;
 
   const processTweets = (
@@ -254,17 +275,6 @@ export async function fetchPostsForUser(
     `Sources configured: ${sourcePriorities.map((s) => `${s.source_type}(priority:${s.priority})`).join(", ")}`,
   );
 
-  const { data: userAuthorsRaw } = await supabase
-    .from("user_content_authors")
-    .select("twitter_user_id, username, group_id")
-    .eq("user_id", user.id);
-
-  const userAuthors = userAuthorsRaw as Array<{
-    twitter_user_id: string;
-    username: string;
-    group_id: string | null;
-  }> | null;
-
   const { data: globalKeywords } = await supabase
     .from("keywords")
     .select("keyword")
@@ -318,13 +328,14 @@ export async function fetchPostsForUser(
         }
 
         if (groupsToFetch.length === 0) {
-          console.log(
-            `  No author groups with Twitter lists found — skipping`,
-          );
+          console.log(`  No author groups with Twitter lists found — skipping`);
           break;
         }
 
-        const accessToken = await getValidTwitterToken(user.id);
+        let accessToken = await getValidTwitterToken(user.id, {
+          supabase,
+          validateToken: false,
+        });
         if (!accessToken) {
           console.log(`  No valid Twitter token — skipping authors source`);
           break;
@@ -340,10 +351,37 @@ export async function fetchPostsForUser(
           );
 
           try {
-            const allTweets = await fetchListTweets(
-              accessToken,
-              group.twitter_list_id,
-            );
+            let allTweets;
+
+            try {
+              allTweets = await fetchListTweets(
+                accessToken,
+                group.twitter_list_id,
+              );
+            } catch (error) {
+              if (!isTwitterAuthError(error)) {
+                throw error;
+              }
+
+              console.log(
+                `    Access token rejected for list fetch, refreshing and retrying once`,
+              );
+
+              const refreshedAccessToken = await getValidTwitterToken(user.id, {
+                supabase,
+              });
+
+              if (!refreshedAccessToken) {
+                throw error;
+              }
+
+              accessToken = refreshedAccessToken;
+              allTweets = await fetchListTweets(
+                accessToken,
+                group.twitter_list_id,
+              );
+            }
+
             apiCallsUsed++;
 
             // Only keep tweets from the last hour
@@ -364,10 +402,7 @@ export async function fetchPostsForUser(
             );
             console.log(`    Posts added after filtering: ${addedCount}`);
           } catch (e) {
-            console.error(
-              `Error fetching list tweets for "${group.name}":`,
-              e,
-            );
+            console.error(`Error fetching list tweets for "${group.name}":`, e);
           }
         }
         break;
