@@ -41,9 +41,7 @@ function isReplyRecent(reply: TwitterReply): boolean {
   const replyDate = new Date(createdAt);
   if (isNaN(replyDate.getTime())) return true; // unparseable date, allow
 
-  const cutoff = new Date(
-    Date.now() - REPLY_AGE_LIMIT_HOURS * 60 * 60 * 1000,
-  );
+  const cutoff = new Date(Date.now() - REPLY_AGE_LIMIT_HOURS * 60 * 60 * 1000);
   return replyDate >= cutoff;
 }
 
@@ -67,9 +65,7 @@ export async function GET() {
 
     const { data: users, error: usersError } = await supabase
       .from("users")
-      .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end",
-      )
+      .select("id, email, twitter_username")
       .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
@@ -80,23 +76,7 @@ export async function GET() {
     let usersSkipped = 0;
 
     for (const user of users || []) {
-      if (!user.email || !user.twitter_username) continue;
-
-      // Skip users outside their active hours
-      const timezone = user.timezone || "Europe/Kyiv";
-      const activeStart = user.active_hours_start ?? 7;
-      const activeEnd = user.active_hours_end ?? 23;
-
-      const now = new Date();
-      const userTime = new Date(
-        now.toLocaleString("en-US", { timeZone: timezone }),
-      );
-      const currentHour = userTime.getHours();
-
-      if (currentHour < activeStart || currentHour >= activeEnd) {
-        console.log(
-          `Skipping check-post-replies for user ${user.id}: outside active hours (${activeStart}:00-${activeEnd}:00, current: ${currentHour}:00 in ${timezone})`,
-        );
+      if (!user.email || !user.twitter_username) {
         usersSkipped++;
         continue;
       }
@@ -556,8 +536,7 @@ async function checkRepliesToUserReplies(
       if (!isReplyRecent(reply)) continue;
 
       // Find matching post_queue entry
-      const postQueueId =
-        postByReplyId.get(reply._userReplyTweetId) || null;
+      const postQueueId = postByReplyId.get(reply._userReplyTweetId) || null;
 
       console.log(`Inserting reply ${replyId} from @${authorUsername}`);
 

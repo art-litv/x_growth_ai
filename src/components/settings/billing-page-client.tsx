@@ -79,7 +79,6 @@ const PLAN_FEATURES: Record<string, string[]> = {
   pro: [
     "Up to 10 twitter lists & 350 authors",
     "Up to 3 AI re-gens per reply",
-    "Boosted Authors Tracking",
     "Force refresh post queue",
     "Respond to all posts",
     "Post notifications",

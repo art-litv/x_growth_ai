@@ -29,6 +29,7 @@ export interface SourcePriority {
   is_enabled: boolean;
   selected_topic_ids: string[] | null;
   selected_author_group_ids: string[] | null;
+  selected_community_ids: string[] | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -73,6 +74,7 @@ export function containsBanWord(text: string, banWords: string[]): boolean {
 }
 
 export interface FetchPostsForUserOptions {
+  maxPostsToAdd?: number;
   skipNotification?: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onPostsInserted?: (insertedPosts: any[]) => Promise<void>;
@@ -97,6 +99,12 @@ export async function fetchPostsForUser(
 ) {
   const allowedLanguages = user.allowed_languages || DEFAULT_ALLOWED_LANGUAGES;
   const banWords = user.ban_words || DEFAULT_BAN_WORDS;
+  const maxPostsToAdd = options?.maxPostsToAdd;
+
+  if (typeof maxPostsToAdd === "number" && maxPostsToAdd <= 0) {
+    console.log(`No remaining post budget for user ${user.id} - skipping`);
+    return 0;
+  }
 
   // Get user's content source priorities
   const { data: priorities } = await supabase
@@ -150,6 +158,8 @@ export async function fetchPostsForUser(
   const now = new Date();
   const nowIso = now.toISOString();
   const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  const hasReachedPostBudget = () =>
+    typeof maxPostsToAdd === "number" && postsToAdd.length >= maxPostsToAdd;
 
   const findMatchingKeywords = (
     tweetText: string,
@@ -196,6 +206,11 @@ export async function fetchPostsForUser(
   ): number => {
     let addedCount = 0;
     for (const tweet of tweets) {
+      if (hasReachedPostBudget()) {
+        console.log(`    Reached max post budget (${maxPostsToAdd})`);
+        break;
+      }
+
       const followerCount =
         tweet.author?.followers || tweet.user?.followers_count || 0;
       const tweetContent = tweet.text || tweet.full_text || "";
@@ -264,6 +279,11 @@ export async function fetchPostsForUser(
         twitter_created_at: tweetDate.toISOString(),
       });
       addedCount++;
+
+      if (hasReachedPostBudget()) {
+        console.log(`    Reached max post budget (${maxPostsToAdd})`);
+        break;
+      }
     }
     return addedCount;
   };
@@ -286,6 +306,19 @@ export async function fetchPostsForUser(
       "community_id, twitter_communities!inner(twitter_community_id, name)",
     )
     .eq("user_id", user.id);
+
+  const followedCommunities = (userCommunities || []) as Array<{
+    community_id: string;
+    twitter_communities:
+      | {
+          twitter_community_id: string;
+          name: string;
+        }
+      | Array<{
+          twitter_community_id: string;
+          name: string;
+        }>;
+  }>;
 
   for (const source of sourcePriorities) {
     if (postsToAdd.length > 0) {
@@ -346,6 +379,10 @@ export async function fetchPostsForUser(
         );
 
         for (const group of groupsToFetch) {
+          if (hasReachedPostBudget()) {
+            break;
+          }
+
           console.log(
             `  Fetching list tweets for group "${group.name}" (list: ${group.twitter_list_id})`,
           );
@@ -401,6 +438,10 @@ export async function fetchPostsForUser(
               true,
             );
             console.log(`    Posts added after filtering: ${addedCount}`);
+
+            if (hasReachedPostBudget()) {
+              break;
+            }
           } catch (e) {
             console.error(`Error fetching list tweets for "${group.name}":`, e);
           }
@@ -538,15 +579,36 @@ export async function fetchPostsForUser(
       }
 
       case "communities": {
-        if (userCommunities && userCommunities.length > 0) {
-          console.log(`  User communities: ${userCommunities.length}`);
+        let communitiesToFetch = followedCommunities;
 
-          for (const uc of userCommunities) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const communityData = (uc as any).twitter_communities as {
-              twitter_community_id: string;
-              name: string;
-            };
+        if (
+          source.selected_community_ids &&
+          source.selected_community_ids.length > 0
+        ) {
+          console.log(
+            `  Filtering by communities: ${source.selected_community_ids.join(", ")}`,
+          );
+          communitiesToFetch = communitiesToFetch.filter((community) =>
+            source.selected_community_ids?.includes(community.community_id),
+          );
+        }
+
+        if (communitiesToFetch.length > 0) {
+          console.log(`  User communities: ${communitiesToFetch.length}`);
+
+          for (const uc of communitiesToFetch) {
+            if (hasReachedPostBudget()) {
+              break;
+            }
+
+            const communityData = Array.isArray(uc.twitter_communities)
+              ? uc.twitter_communities[0]
+              : uc.twitter_communities;
+
+            if (!communityData?.twitter_community_id) {
+              continue;
+            }
+
             const twitterCommunityId = communityData.twitter_community_id;
             const communityName = communityData.name;
 
@@ -582,6 +644,10 @@ export async function fetchPostsForUser(
                   MIN_FOLLOWERS_COMMUNITY,
                 );
                 console.log(`    Added (1k+ followers): ${addedCount}`);
+
+                if (hasReachedPostBudget()) {
+                  break;
+                }
               } else {
                 console.log(`    API error: ${response.status}`);
               }
@@ -590,7 +656,7 @@ export async function fetchPostsForUser(
             }
           }
         } else {
-          console.log(`  No communities configured for this user`);
+          console.log(`  No communities configured for this source`);
         }
         break;
       }
@@ -601,10 +667,15 @@ export async function fetchPostsForUser(
   console.log(`Total API calls used: ${apiCallsUsed}`);
   console.log(`Total posts to add: ${postsToAdd.length}`);
 
-  if (postsToAdd.length > 0) {
+  const postsToInsert =
+    typeof maxPostsToAdd === "number"
+      ? postsToAdd.slice(0, maxPostsToAdd)
+      : postsToAdd;
+
+  if (postsToInsert.length > 0) {
     const { data: insertedPosts, error } = await supabase
       .from("post_queue")
-      .insert(postsToAdd)
+      .insert(postsToInsert)
       .select(
         "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at",
       );
@@ -625,5 +696,5 @@ export async function fetchPostsForUser(
     }
   }
 
-  return postsToAdd.length;
+  return postsToInsert.length;
 }

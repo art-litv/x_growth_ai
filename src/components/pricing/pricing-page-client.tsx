@@ -92,7 +92,6 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
         "Multiple content sources (from 1)",
       ],
     },
-    "Boosted Authors Tracking",
     "Force refresh post queue",
     "Respond to all posts",
     "Post notifications",
@@ -138,8 +137,7 @@ export function PricingPageClient({
 
   const isOnboarding = mode === "onboarding";
   // Normalize open_beta to basic for comparison
-  const effectivePlan =
-    currentPlan === "open_beta" ? "basic" : currentPlan;
+  const effectivePlan = currentPlan === "open_beta" ? "basic" : currentPlan;
   const currentPlanIndex = effectivePlan
     ? planOrder.indexOf(effectivePlan as "basic" | "pro" | "max")
     : -1;

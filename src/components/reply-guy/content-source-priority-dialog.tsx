@@ -41,7 +41,6 @@ import {
   Hash,
   FolderOpen,
   ChevronDown,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -55,9 +54,15 @@ interface SourcePriority {
   is_boosted: boolean;
   selected_topic_ids: string[] | null;
   selected_author_group_ids: string[] | null;
+  selected_community_ids: string[] | null;
 }
 
 interface Topic {
+  id: string;
+  name: string;
+}
+
+interface Community {
   id: string;
   name: string;
 }
@@ -106,6 +111,7 @@ export function ContentSourcePriorityDialog({
 }: ContentSourcePriorityDialogProps) {
   const [sources, setSources] = useState<SourcePriority[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [communities, setCommunities] = useState<Community[]>([]);
   const [authorGroups, setAuthorGroups] = useState<AuthorGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -115,12 +121,6 @@ export function ContentSourcePriorityDialog({
     string | null
   >(null);
   const [isNotificationUpdated, setIsNotificationUpdated] = useState(false);
-  const [canBoost, setCanBoost] = useState(false);
-  const [isBoostedMode, setIsBoostedMode] = useState(false);
-  // Stores the regular sources so we can restore them when switching back from boosted
-  const [savedRegularSources, setSavedRegularSources] = useState<
-    SourcePriority[] | null
-  >(null);
 
   useEffect(() => {
     if (open) {
@@ -131,22 +131,14 @@ export function ContentSourcePriorityDialog({
   const loadPriorities = async () => {
     setIsLoading(true);
     try {
-      const [prioritiesRes, topicsRes, groupsRes, settingsRes, planRes] =
+      const [prioritiesRes, topicsRes, communitiesRes, groupsRes, settingsRes] =
         await Promise.all([
           fetch("/api/content-sources/priorities"),
           fetch("/api/content-sources/topics"),
+          fetch("/api/content-sources/communities"),
           fetch("/api/content-sources/author-groups"),
           fetch("/api/user/notification-settings"),
-          fetch("/api/plans/check"),
         ]);
-
-      if (planRes.ok) {
-        const planData = await planRes.json();
-        const plan = planData.plan;
-        setCanBoost(
-          plan === "pro" || plan === "max" || plan === "open_beta",
-        );
-      }
 
       if (prioritiesRes.ok) {
         const data = await prioritiesRes.json();
@@ -154,17 +146,22 @@ export function ContentSourcePriorityDialog({
           source_type: p.source_type,
           priority: p.priority,
           is_enabled: p.is_enabled,
-          is_boosted: p.is_boosted ?? false,
+          is_boosted: false,
           selected_topic_ids: p.selected_topic_ids,
           selected_author_group_ids: p.selected_author_group_ids,
+          selected_community_ids: p.selected_community_ids,
         }));
         setSources(loaded);
-        setIsBoostedMode(loaded.some((s: SourcePriority) => s.is_boosted));
       }
 
       if (topicsRes.ok) {
         const data = await topicsRes.json();
         setTopics(data.topics || []);
+      }
+
+      if (communitiesRes.ok) {
+        const data = await communitiesRes.json();
+        setCommunities(data.communities || []);
       }
 
       if (groupsRes.ok) {
@@ -195,12 +192,12 @@ export function ContentSourcePriorityDialog({
         is_boosted: false,
         selected_topic_ids: type === "topics" ? [] : null,
         selected_author_group_ids: type === "authors" ? [] : null,
+        selected_community_ids: type === "communities" ? [] : null,
       },
     ]);
   };
 
   const removeSource = (index: number) => {
-    if (sources[index]?.is_boosted) return;
     const newSources = sources.filter((_, i) => i !== index);
     setSources(
       newSources.map((s, i) => ({
@@ -211,7 +208,6 @@ export function ContentSourcePriorityDialog({
   };
 
   const toggleEnabled = (index: number) => {
-    if (sources[index]?.is_boosted) return;
     setSources(
       sources.map((s, i) =>
         i === index ? { ...s, is_enabled: !s.is_enabled } : s,
@@ -231,6 +227,14 @@ export function ContentSourcePriorityDialog({
     setSources(
       sources.map((s, i) =>
         i === index ? { ...s, selected_author_group_ids: groupIds } : s,
+      ),
+    );
+  };
+
+  const updateCommunitySelection = (index: number, communityIds: string[]) => {
+    setSources(
+      sources.map((s, i) =>
+        i === index ? { ...s, selected_community_ids: communityIds } : s,
       ),
     );
   };
@@ -283,34 +287,6 @@ export function ContentSourcePriorityDialog({
     }
   };
 
-  const switchToBoostedMode = () => {
-    setSavedRegularSources(sources);
-    setSources([
-      {
-        source_type: "authors",
-        priority: 1,
-        is_enabled: true,
-        is_boosted: true,
-        selected_topic_ids: null,
-        selected_author_group_ids: [],
-      },
-    ]);
-    setIsBoostedMode(true);
-  };
-
-  const switchToRegularMode = () => {
-    // Restore previously saved regular sources, or start fresh without boosted
-    if (savedRegularSources && savedRegularSources.length > 0) {
-      setSources(savedRegularSources);
-    } else {
-      setSources(
-        sources.map((s) => ({ ...s, is_boosted: false })),
-      );
-    }
-    setSavedRegularSources(null);
-    setIsBoostedMode(false);
-  };
-
   const usedTypes = new Set(sources.map((s) => s.source_type));
   const availableTypes = (
     Object.keys(SOURCE_CONFIG) as ContentSourceType[]
@@ -348,31 +324,6 @@ export function ContentSourcePriorityDialog({
           </div>
         ) : (
           <div className="space-y-4 overflow-y-auto flex-1 min-h-0">
-            {canBoost && (
-              <div className="flex items-center justify-between rounded-lg border p-3 bg-muted/50">
-                <div className="flex items-center gap-2">
-                  <Zap className="h-4 w-4 text-violet-500" />
-                  <div>
-                    <div className="text-sm font-medium">Boosted Authors</div>
-                    <div className="text-xs text-muted-foreground">
-                      {isBoostedMode
-                        ? "Author posts are frequently fetched"
-                        : "Enable to frequently fetch author posts"}
-                    </div>
-                  </div>
-                </div>
-                <Switch
-                  checked={isBoostedMode}
-                  onCheckedChange={(checked) => {
-                    if (checked) {
-                      switchToBoostedMode();
-                    } else {
-                      switchToRegularMode();
-                    }
-                  }}
-                />
-              </div>
-            )}
             {sources.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground">
                 No content sources configured. Add sources below to start
@@ -454,6 +405,111 @@ export function ContentSourcePriorityDialog({
                           </div>
                         )}
 
+                        {source.source_type === "communities" &&
+                          communities.length > 0 && (
+                            <div className="mt-2">
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <Button
+                                    variant="outline"
+                                    className="h-auto min-h-8 text-xs w-full justify-between py-1"
+                                  >
+                                    {(() => {
+                                      const selectedCount =
+                                        source.selected_community_ids?.length ||
+                                        0;
+                                      const totalCommunities =
+                                        communities.length;
+                                      if (
+                                        selectedCount === 0 ||
+                                        selectedCount === totalCommunities
+                                      ) {
+                                        return "All communities";
+                                      } else if (selectedCount === 1) {
+                                        const community = communities.find(
+                                          (c) =>
+                                            c.id ===
+                                            source.selected_community_ids?.[0],
+                                        );
+                                        return community?.name || "1 community";
+                                      } else {
+                                        return `${selectedCount} communities selected`;
+                                      }
+                                    })()}
+                                    <ChevronDown className="h-3 w-3 ml-1 shrink-0" />
+                                  </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[220px] p-0">
+                                  <div className="p-2 space-y-1 max-h-64 overflow-y-auto">
+                                    <div
+                                      className="flex items-center space-x-2 p-2 rounded hover:bg-muted cursor-pointer"
+                                      onClick={() => {
+                                        const allSelected =
+                                          source.selected_community_ids
+                                            ?.length === communities.length;
+                                        if (allSelected) {
+                                          updateCommunitySelection(index, []);
+                                        } else {
+                                          updateCommunitySelection(
+                                            index,
+                                            communities.map(
+                                              (community) => community.id,
+                                            ),
+                                          );
+                                        }
+                                      }}
+                                    >
+                                      <Checkbox
+                                        checked={
+                                          source.selected_community_ids
+                                            ?.length === communities.length
+                                        }
+                                      />
+                                      <span className="text-sm">
+                                        All communities
+                                      </span>
+                                    </div>
+                                    {communities.map((community) => (
+                                      <div
+                                        key={community.id}
+                                        className="flex items-center space-x-2 p-2 rounded hover:bg-muted cursor-pointer"
+                                        onClick={() => {
+                                          const currentSelected =
+                                            source.selected_community_ids || [];
+                                          const isSelected =
+                                            currentSelected.includes(
+                                              community.id,
+                                            );
+                                          const newSelection = isSelected
+                                            ? currentSelected.filter(
+                                                (id) => id !== community.id,
+                                              )
+                                            : [
+                                                ...currentSelected,
+                                                community.id,
+                                              ];
+                                          updateCommunitySelection(
+                                            index,
+                                            newSelection,
+                                          );
+                                        }}
+                                      >
+                                        <Checkbox
+                                          checked={source.selected_community_ids?.includes(
+                                            community.id,
+                                          )}
+                                        />
+                                        <span className="text-sm">
+                                          {community.name}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
+                            </div>
+                          )}
+
                         {source.source_type === "authors" &&
                           authorGroups.length > 0 && (
                             <div className="mt-2">
@@ -485,12 +541,6 @@ export function ContentSourcePriorityDialog({
                                         return `${selectedCount} groups selected`;
                                       }
                                     })()}
-                                    {source.is_boosted && (
-                                      <Badge className="gap-1 bg-violet-500 hover:bg-violet-500 text-white text-[10px] px-1.5 py-0 h-4 ml-auto">
-                                        <Zap className="h-2.5 w-2.5" />
-                                        Boosted
-                                      </Badge>
-                                    )}
                                     <ChevronDown className="h-3 w-3 ml-1 shrink-0" />
                                   </Button>
                                 </PopoverTrigger>
@@ -567,30 +617,28 @@ export function ContentSourcePriorityDialog({
                           )}
                       </div>
 
-                      {!source.is_boosted && (
-                        <>
-                          <Switch
-                            checked={source.is_enabled}
-                            onCheckedChange={() => toggleEnabled(index)}
-                          />
+                      <>
+                        <Switch
+                          checked={source.is_enabled}
+                          onCheckedChange={() => toggleEnabled(index)}
+                        />
 
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => removeSource(index)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </>
-                      )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => removeSource(index)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </>
                     </div>
                   );
                 })}
               </div>
             )}
 
-            {!isBoostedMode && availableTypes.length > 0 && sources.length < 4 && (
+            {availableTypes.length > 0 && sources.length < 4 && (
               <div className="pt-2">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
