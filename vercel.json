@@ -5,12 +5,8 @@
       "schedule": "0 * * * *"
     },
     {
-      "path": "/api/cron/fetch-posts?boosted=true",
-      "schedule": "*/15 * * * *"
-    },
-    {
       "path": "/api/cron/check-post-replies",
-      "schedule": "0 * * * *"
+      "schedule": "0 12 * * *"
     },
     {
       "path": "/api/cron/autopost",

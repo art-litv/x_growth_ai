@@ -19,6 +19,54 @@ const FREQUENCY_INTERVALS: Record<string, number> = {
   disabled: Infinity,
 };
 
+const CRON_DAILY_POST_LIMITS = {
+  basic: 50,
+  pro: 110,
+  max: 230,
+  open_beta: 70,
+} as const;
+
+function getNextUtcDayReset(now: Date): string {
+  const nextReset = new Date(now);
+  nextReset.setUTCDate(nextReset.getUTCDate() + 1);
+  nextReset.setUTCHours(0, 0, 0, 0);
+  return nextReset.toISOString();
+}
+
+function getDailyCronPostCap(subscriptionPlan: string | null): number {
+  if (subscriptionPlan && subscriptionPlan in CRON_DAILY_POST_LIMITS) {
+    return CRON_DAILY_POST_LIMITS[
+      subscriptionPlan as keyof typeof CRON_DAILY_POST_LIMITS
+    ];
+  }
+
+  return CRON_DAILY_POST_LIMITS.basic;
+}
+
+function normalizeDailyCronPostUsage(
+  count: number | null,
+  resetAt: string | null,
+  now: Date,
+): {
+  count: number;
+  resetAt: string;
+  wasReset: boolean;
+} {
+  if (!resetAt || new Date(resetAt) <= now) {
+    return {
+      count: 0,
+      resetAt: getNextUtcDayReset(now),
+      wasReset: true,
+    };
+  }
+
+  return {
+    count: count ?? 0,
+    resetAt,
+    wasReset: false,
+  };
+}
+
 // Check if notification should be sent based on frequency settings
 function shouldSendNotification(
   frequency: string | null,
@@ -43,12 +91,8 @@ function shouldSendNotification(
 }
 
 // Cron job to fetch posts for all users with Twitter API keys
-// When called with ?boosted=true, only fetches for users with boosted priorities (15-min interval)
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const isBoostedRun = url.searchParams.get("boosted") === "true";
-
-  const runId = await logCronJobStart(isBoostedRun ? "fetch-posts-boosted" : "fetch-posts");
+export async function GET() {
+  const runId = await logCronJobStart("fetch-posts");
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -76,44 +120,42 @@ export async function GET(request: Request) {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at, last_boosted_fetch_at",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at",
       )
       .eq("onboarding_completed", true);
 
     if (usersError) throw usersError;
 
-    // Get user IDs that have boosted priorities
-    const { data: boostedPriorities } = await supabase
-      .from("content_source_priorities")
-      .select("user_id")
-      .eq("is_boosted", true);
-
-    const boostedUserIds = new Set(
-      (boostedPriorities || []).map((p) => p.user_id),
-    );
-
     let totalAdded = 0;
     let usersProcessed = 0;
+    let usersSkipped = 0;
     const now = new Date();
 
     for (const user of users || []) {
-      const isBoostedUser = boostedUserIds.has(user.id);
+      const cronUsage = normalizeDailyCronPostUsage(
+        user.daily_cron_post_count,
+        user.daily_cron_post_reset_at,
+        now,
+      );
 
-      // Boosted run: only process boosted users
-      if (isBoostedRun && !isBoostedUser) continue;
+      if (cronUsage.wasReset) {
+        await supabase
+          .from("users")
+          .update({
+            daily_cron_post_count: 0,
+            daily_cron_post_reset_at: cronUsage.resetAt,
+          })
+          .eq("id", user.id);
+      }
 
-      // Regular run: skip boosted users if they were fetched recently (within 20 min)
-      // to avoid redundant fetches since the boosted cron handles them every 15 min
-      if (!isBoostedRun && isBoostedUser && user.last_boosted_fetch_at) {
-        const minutesSinceBoosted =
-          (now.getTime() - new Date(user.last_boosted_fetch_at).getTime()) /
-          60000;
-        if (minutesSinceBoosted < 20) {
-          console.log(
-            `Skipping boosted user ${user.id}: boosted fetch ${Math.round(minutesSinceBoosted)}min ago`,
-          );
-          continue;
-        }
+      const dailyCronPostCap = getDailyCronPostCap(user.subscription_plan);
+
+      if (cronUsage.count >= dailyCronPostCap) {
+        console.log(
+          `Skipping user ${user.id}: daily cron post cap reached (${cronUsage.count}/${dailyCronPostCap})`,
+        );
+        usersSkipped++;
+        continue;
       }
 
       const timezone = user.timezone || "Europe/Kyiv";
@@ -129,6 +171,7 @@ export async function GET(request: Request) {
         console.log(
           `Skipping user ${user.id}: outside active hours (${activeStart}:00-${activeEnd}:00, current: ${currentHour}:00 in ${timezone})`,
         );
+        usersSkipped++;
         continue;
       }
 
@@ -141,12 +184,18 @@ export async function GET(request: Request) {
           console.log(
             `Skipping user ${user.id}: manual refresh ${Math.round(minutesSince)}min ago`,
           );
+          usersSkipped++;
           continue;
         }
       }
 
       try {
+        const remainingCronPostBudget = Number.isFinite(dailyCronPostCap)
+          ? Math.max(0, dailyCronPostCap - cronUsage.count)
+          : undefined;
+
         const added = await fetchPostsForUser(supabase, user, apiKey, {
+          maxPostsToAdd: remainingCronPostBudget,
           onPostsInserted: async (insertedPosts) => {
             // Handle email notifications
             if (user.email && insertedPosts.length > 0) {
@@ -181,8 +230,7 @@ export async function GET(request: Request) {
                     headers: {
                       "X-Entity-Ref-ID": `Commeta-${Date.now()}`,
                       "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-                      "List-Id":
-                        "<notifications.Commeta.aisosupport.space>",
+                      "List-Id": "<notifications.Commeta.aisosupport.space>",
                       Precedence: "bulk",
                       References: threadId,
                       "In-Reply-To": threadId,
@@ -223,16 +271,19 @@ export async function GET(request: Request) {
             }
           },
         });
-        totalAdded += added;
-        usersProcessed++;
 
-        // Update last_boosted_fetch_at for boosted users
-        if (isBoostedRun && isBoostedUser) {
+        if (added > 0) {
           await supabase
             .from("users")
-            .update({ last_boosted_fetch_at: now.toISOString() })
+            .update({
+              daily_cron_post_count: cronUsage.count + added,
+              daily_cron_post_reset_at: cronUsage.resetAt,
+            })
             .eq("id", user.id);
         }
+
+        totalAdded += added;
+        usersProcessed++;
       } catch (e) {
         console.error(`Failed to fetch posts for user ${user.id}:`, e);
       }
@@ -247,6 +298,7 @@ export async function GET(request: Request) {
 
     await logCronJobSuccess(runId, {
       usersProcessed,
+      usersSkipped,
       itemsAffected: totalAdded,
       totalUsers: result.totalUsers,
     });

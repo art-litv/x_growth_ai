@@ -73,6 +73,7 @@ export function containsBanWord(text: string, banWords: string[]): boolean {
 }
 
 export interface FetchPostsForUserOptions {
+  maxPostsToAdd?: number;
   skipNotification?: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onPostsInserted?: (insertedPosts: any[]) => Promise<void>;
@@ -97,6 +98,12 @@ export async function fetchPostsForUser(
 ) {
   const allowedLanguages = user.allowed_languages || DEFAULT_ALLOWED_LANGUAGES;
   const banWords = user.ban_words || DEFAULT_BAN_WORDS;
+  const maxPostsToAdd = options?.maxPostsToAdd;
+
+  if (typeof maxPostsToAdd === "number" && maxPostsToAdd <= 0) {
+    console.log(`No remaining post budget for user ${user.id} - skipping`);
+    return 0;
+  }
 
   // Get user's content source priorities
   const { data: priorities } = await supabase
@@ -150,6 +157,8 @@ export async function fetchPostsForUser(
   const now = new Date();
   const nowIso = now.toISOString();
   const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+  const hasReachedPostBudget = () =>
+    typeof maxPostsToAdd === "number" && postsToAdd.length >= maxPostsToAdd;
 
   const findMatchingKeywords = (
     tweetText: string,
@@ -175,6 +184,11 @@ export async function fetchPostsForUser(
   ): number => {
     let addedCount = 0;
     for (const tweet of tweets) {
+      if (hasReachedPostBudget()) {
+        console.log(`    Reached max post budget (${maxPostsToAdd})`);
+        break;
+      }
+
       const followerCount =
         tweet.author?.followers || tweet.user?.followers_count || 0;
       const tweetContent = tweet.text || tweet.full_text || "";
@@ -243,6 +257,11 @@ export async function fetchPostsForUser(
         twitter_created_at: tweetDate.toISOString(),
       });
       addedCount++;
+
+      if (hasReachedPostBudget()) {
+        console.log(`    Reached max post budget (${maxPostsToAdd})`);
+        break;
+      }
     }
     return addedCount;
   };
@@ -253,17 +272,6 @@ export async function fetchPostsForUser(
   console.log(
     `Sources configured: ${sourcePriorities.map((s) => `${s.source_type}(priority:${s.priority})`).join(", ")}`,
   );
-
-  const { data: userAuthorsRaw } = await supabase
-    .from("user_content_authors")
-    .select("twitter_user_id, username, group_id")
-    .eq("user_id", user.id);
-
-  const userAuthors = userAuthorsRaw as Array<{
-    twitter_user_id: string;
-    username: string;
-    group_id: string | null;
-  }> | null;
 
   const { data: globalKeywords } = await supabase
     .from("keywords")
@@ -318,9 +326,7 @@ export async function fetchPostsForUser(
         }
 
         if (groupsToFetch.length === 0) {
-          console.log(
-            `  No author groups with Twitter lists found — skipping`,
-          );
+          console.log(`  No author groups with Twitter lists found — skipping`);
           break;
         }
 
@@ -335,6 +341,10 @@ export async function fetchPostsForUser(
         );
 
         for (const group of groupsToFetch) {
+          if (hasReachedPostBudget()) {
+            break;
+          }
+
           console.log(
             `  Fetching list tweets for group "${group.name}" (list: ${group.twitter_list_id})`,
           );
@@ -363,11 +373,12 @@ export async function fetchPostsForUser(
               true,
             );
             console.log(`    Posts added after filtering: ${addedCount}`);
+
+            if (hasReachedPostBudget()) {
+              break;
+            }
           } catch (e) {
-            console.error(
-              `Error fetching list tweets for "${group.name}":`,
-              e,
-            );
+            console.error(`Error fetching list tweets for "${group.name}":`, e);
           }
         }
         break;
@@ -507,6 +518,10 @@ export async function fetchPostsForUser(
           console.log(`  User communities: ${userCommunities.length}`);
 
           for (const uc of userCommunities) {
+            if (hasReachedPostBudget()) {
+              break;
+            }
+
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const communityData = (uc as any).twitter_communities as {
               twitter_community_id: string;
@@ -547,6 +562,10 @@ export async function fetchPostsForUser(
                   MIN_FOLLOWERS_COMMUNITY,
                 );
                 console.log(`    Added (1k+ followers): ${addedCount}`);
+
+                if (hasReachedPostBudget()) {
+                  break;
+                }
               } else {
                 console.log(`    API error: ${response.status}`);
               }
@@ -566,10 +585,15 @@ export async function fetchPostsForUser(
   console.log(`Total API calls used: ${apiCallsUsed}`);
   console.log(`Total posts to add: ${postsToAdd.length}`);
 
-  if (postsToAdd.length > 0) {
+  const postsToInsert =
+    typeof maxPostsToAdd === "number"
+      ? postsToAdd.slice(0, maxPostsToAdd)
+      : postsToAdd;
+
+  if (postsToInsert.length > 0) {
     const { data: insertedPosts, error } = await supabase
       .from("post_queue")
-      .insert(postsToAdd)
+      .insert(postsToInsert)
       .select(
         "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at",
       );
@@ -590,5 +614,5 @@ export async function fetchPostsForUser(
     }
   }
 
-  return postsToAdd.length;
+  return postsToInsert.length;
 }

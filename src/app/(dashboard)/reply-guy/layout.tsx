@@ -6,7 +6,6 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { RequiredSourcesOverlay } from "@/components/reply-guy/required-sources-overlay";
 import { GoalsWarningOverlay } from "@/components/reply-guy/goals-warning-overlay";
-import { getUserPlan } from "@/lib/plans/limits";
 
 export default async function ReplyGuyLayout({
   children,
@@ -21,25 +20,27 @@ export default async function ReplyGuyLayout({
 
   if (!user) redirect("/login");
 
-  const [{ data: priorities }, { count: queueCount }, { count: unansweredCount }, userPlan] =
-    await Promise.all([
-      supabase
-        .from("content_source_priorities")
-        .select("id, is_enabled")
-        .eq("user_id", user.id),
-      supabase
-        .from("post_queue")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .eq("status", "pending")
-        .gt("expires_at", new Date().toISOString()),
-      supabase
-        .from("post_replies")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .or("is_answered.is.null,is_answered.eq.false"),
-      getUserPlan(supabase, user.id),
-    ]);
+  const [
+    { data: priorities },
+    { count: queueCount },
+    { count: unansweredCount },
+  ] = await Promise.all([
+    supabase
+      .from("content_source_priorities")
+      .select("id, is_enabled")
+      .eq("user_id", user.id),
+    supabase
+      .from("post_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .eq("status", "pending")
+      .gt("expires_at", new Date().toISOString()),
+    supabase
+      .from("post_replies")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .or("is_answered.is.null,is_answered.eq.false"),
+  ]);
 
   const hasEnabledSources = priorities?.some((p) => p.is_enabled) ?? false;
 
@@ -59,7 +60,7 @@ export default async function ReplyGuyLayout({
         >
           {children}
         </Suspense>
-        {!hasEnabledSources && <RequiredSourcesOverlay userPlan={userPlan.plan} />}
+        {!hasEnabledSources && <RequiredSourcesOverlay />}
         {hasEnabledSources && <GoalsWarningOverlay />}
       </div>
     </ReplyGuyProvider>

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getUserPlan } from "@/lib/plans/limits";
 
 export type ContentSourceType =
   | "communities"
@@ -71,10 +70,6 @@ export async function POST(request: Request) {
     }>;
   };
 
-  // Server-side plan check: only pro/max/open_beta can use is_boosted
-  const { plan } = await getUserPlan(supabase, user.id);
-  const canBoost = plan === "pro" || plan === "max" || plan === "open_beta";
-
   if (!priorities || !Array.isArray(priorities)) {
     return NextResponse.json(
       { error: "Invalid priorities data" },
@@ -117,7 +112,7 @@ export async function POST(request: Request) {
             source_type: p.source_type,
             priority: p.priority,
             is_enabled: p.is_enabled,
-            is_boosted: canBoost ? (p.is_boosted ?? false) : false,
+            is_boosted: false,
             selected_topic_ids: p.selected_topic_ids || null,
             selected_author_group_ids: p.selected_author_group_ids || null,
           })),
