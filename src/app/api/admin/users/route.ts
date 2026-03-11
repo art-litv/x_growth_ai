@@ -61,14 +61,33 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json();
-  const { userId, subscription_plan, plan_limits_override, reset_onboarding } =
-    body;
+  const {
+    userId,
+    subscription_plan,
+    plan_limits_override,
+    reset_onboarding,
+    is_suspended,
+  } = body;
 
   if (!userId) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
   }
 
   const serviceClient = await createServiceClient();
+
+  // Toggle suspension if requested
+  if (is_suspended !== undefined) {
+    const { error } = await serviceClient
+      .from("users")
+      .update({ is_suspended })
+      .eq("id", userId);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true, userId, is_suspended });
+  }
 
   // Reset onboarding if requested
   if (reset_onboarding) {

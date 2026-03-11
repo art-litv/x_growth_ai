@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Loader2, Trash2, RotateCcw } from "lucide-react";
+import { Pencil, Loader2, Trash2, RotateCcw, Ban, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { PLAN_LIMITS } from "@/lib/plans/limits";
@@ -55,6 +55,7 @@ interface User {
   notification_frequency: string;
   subscription_plan: string;
   subscription_status: string;
+  is_suspended: boolean;
   plan_limits_override: Partial<PlanLimits> | null;
   created_at: string;
   updated_at: string;
@@ -158,6 +159,24 @@ export default function AdminUsersPage() {
         ) : (
           <span className="text-muted-foreground">-</span>
         ),
+    },
+    {
+      key: "is_suspended",
+      header: "Status",
+      width: 110,
+      minWidth: 90,
+      render: (_, row) => (
+        <SuspendToggleButton
+          user={row}
+          onToggled={(suspended) => {
+            setUsers((prev) =>
+              prev.map((u) =>
+                u.id === row.id ? { ...u, is_suspended: suspended } : u,
+              ),
+            );
+          }}
+        />
+      ),
     },
     {
       key: "plan_limits_override",
@@ -425,6 +444,111 @@ function ResetOnboardingButton({
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction onClick={handleReset}>
             Reset Onboarding
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function SuspendToggleButton({
+  user,
+  onToggled,
+}: {
+  user: User;
+  onToggled: (suspended: boolean) => void;
+}) {
+  const [loading, setLoading] = useState(false);
+
+  if (user.is_admin) {
+    return <span className="text-muted-foreground text-xs">-</span>;
+  }
+
+  const isSuspended = user.is_suspended;
+
+  async function handleToggle() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id, is_suspended: !isSuspended }),
+      });
+      if (res.ok) {
+        onToggled(!isSuspended);
+        toast.success(
+          isSuspended
+            ? `Unsuspended ${user.email}`
+            : `Suspended ${user.email}`,
+        );
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Failed to update suspension");
+      }
+    } catch {
+      toast.error("Failed to update suspension");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        {isSuspended ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs gap-1.5 text-destructive hover:text-destructive"
+            disabled={loading}
+          >
+            <Ban className="h-3.5 w-3.5" />
+            Suspended
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-destructive"
+            disabled={loading}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Active
+          </Button>
+        )}
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {isSuspended ? "Unsuspend user?" : "Suspend user?"}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {isSuspended ? (
+              <>
+                Unsuspend <strong>{user.email}</strong>
+                {user.full_name ? ` (${user.full_name})` : ""}? They will regain
+                access to all API functionality.
+              </>
+            ) : (
+              <>
+                Suspend <strong>{user.email}</strong>
+                {user.full_name ? ` (${user.full_name})` : ""}? They will be
+                blocked from all API routes. Their data will be preserved.
+              </>
+            )}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={handleToggle}
+            className={
+              isSuspended
+                ? ""
+                : "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            }
+          >
+            {isSuspended ? "Unsuspend" : "Suspend"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

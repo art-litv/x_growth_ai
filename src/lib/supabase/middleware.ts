@@ -42,7 +42,31 @@ export async function updateSession(request: NextRequest) {
   // API routes handle their own authentication
   const isApiRoute = request.nextUrl.pathname.startsWith("/api");
 
-  if (!user && !isPublicRoute && !isApiRoute) {
+  // Block suspended users from all API routes
+  if (isApiRoute && user) {
+    const { data: apiUserData } = await supabase
+      .from("users")
+      .select("is_suspended")
+      .eq("id", user.id)
+      .single();
+
+    if (apiUserData?.is_suspended) {
+      return NextResponse.json(
+        { error: "Account suspended" },
+        { status: 403 },
+      );
+    }
+
+    // API routes handle their own auth beyond suspension check
+    return supabaseResponse;
+  }
+
+  // Let unauthenticated API requests through (webhooks, cron, etc.)
+  if (isApiRoute) {
+    return supabaseResponse;
+  }
+
+  if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
