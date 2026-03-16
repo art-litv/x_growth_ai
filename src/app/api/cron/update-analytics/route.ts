@@ -31,7 +31,8 @@ export async function GET() {
       .from("users")
       .select("id, twitter_username")
       .not("twitter_username", "is", null)
-      .eq("onboarding_completed", true);
+      .eq("onboarding_completed", true)
+      .eq("is_suspended", false);
 
     if (usersError) throw usersError;
     if (!users || users.length === 0) {

@@ -39,7 +39,7 @@ export async function GET() {
         scheduled_date,
         autoposting_enabled,
         user_id,
-        users:users(email, timezone)
+        users:users(email, timezone, is_suspended)
       `,
       )
       .eq("status", "draft")
@@ -89,17 +89,21 @@ export async function GET() {
         continue;
       }
 
-      const userEmail = (
-        post.users as unknown as { email: string; timezone: string }[]
-      )?.[0]?.email;
+      const userJoin = (
+        post.users as unknown as { email: string; timezone: string; is_suspended: boolean }[]
+      )?.[0];
+
+      if (userJoin?.is_suspended) {
+        continue;
+      }
+
+      const userEmail = userJoin?.email;
       if (!userEmail) {
         console.log(`[reminder] No email for user ${post.user_id}, skipping`);
         continue;
       }
 
-      const timezone =
-        (post.users as unknown as { email: string; timezone: string }[])?.[0]
-          ?.timezone || "UTC";
+      const timezone = userJoin?.timezone || "UTC";
       const scheduledDate = new Date(post.scheduled_date);
       const formattedTime = scheduledDate.toLocaleTimeString("en-US", {
         hour: "2-digit",

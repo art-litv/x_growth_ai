@@ -66,7 +66,8 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select("id, email, twitter_username")
-      .eq("onboarding_completed", true);
+      .eq("onboarding_completed", true)
+      .eq("is_suspended", false);
 
     if (usersError) throw usersError;
 

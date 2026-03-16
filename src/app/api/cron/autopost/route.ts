@@ -75,11 +75,11 @@ export async function GET() {
       // Get user's timezone, global setting, and plan
       const { data: userData } = await supabase
         .from("users")
-        .select("timezone, email, subscription_plan, onboarding_completed")
+        .select("timezone, email, subscription_plan, onboarding_completed, is_suspended")
         .eq("id", userId)
         .single();
 
-      if (!userData?.onboarding_completed) {
+      if (!userData?.onboarding_completed || userData?.is_suspended) {
         continue;
       }
 

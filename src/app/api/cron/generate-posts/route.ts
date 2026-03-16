@@ -302,9 +302,16 @@ export async function POST(request: Request) {
 
         const { data: userData } = await supabase
           .from("users")
-          .select("is_blue_verified, twitter_username")
+          .select("is_blue_verified, twitter_username, is_suspended")
           .eq("id", post.user_id)
           .single();
+
+        if (userData?.is_suspended) {
+          console.log(
+            `[generate-posts] Skipping post ${post.id}: user ${post.user_id} is suspended`,
+          );
+          continue;
+        }
 
         const characterLimit = userData?.is_blue_verified ? 25000 : 280;
 
