@@ -120,7 +120,7 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at, is_admin",
       )
       .eq("onboarding_completed", true)
       .eq("is_suspended", false);
@@ -151,7 +151,7 @@ export async function GET() {
 
       const dailyCronPostCap = getDailyCronPostCap(user.subscription_plan);
 
-      if (cronUsage.count >= dailyCronPostCap) {
+      if (!user.is_admin && cronUsage.count >= dailyCronPostCap) {
         console.log(
           `Skipping user ${user.id}: daily cron post cap reached (${cronUsage.count}/${dailyCronPostCap})`,
         );
@@ -191,9 +191,11 @@ export async function GET() {
       }
 
       try {
-        const remainingCronPostBudget = Number.isFinite(dailyCronPostCap)
-          ? Math.max(0, dailyCronPostCap - cronUsage.count)
-          : undefined;
+        const remainingCronPostBudget = user.is_admin
+          ? undefined
+          : Number.isFinite(dailyCronPostCap)
+            ? Math.max(0, dailyCronPostCap - cronUsage.count)
+            : undefined;
 
         const added = await fetchPostsForUser(supabase, user, apiKey, {
           maxPostsToAdd: remainingCronPostBudget,
