@@ -26,7 +26,6 @@ import {
   Users,
   Check,
   Import,
-  FolderPlus,
   Trash2,
   Globe,
   ChevronDown,
@@ -156,10 +155,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
   // Groups state
   const [groups, setGroups] = useState<AuthorGroup[]>([]);
-  const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false);
-  const [newGroupName, setNewGroupName] = useState("");
-  const [isCreatingGroup, setIsCreatingGroup] = useState(false);
-
   // Delete group confirmation dialog state
   const [deleteGroupDialogOpen, setDeleteGroupDialogOpen] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<AuthorGroup | null>(null);
@@ -247,44 +242,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
 
     if (!error && data) {
       setGroups(data);
-    }
-  };
-
-  const createGroup = async () => {
-    if (!newGroupName.trim()) return;
-
-    setIsCreatingGroup(true);
-    try {
-      const response = await fetch("/api/content-sources/author-groups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newGroupName.trim() }),
-      });
-
-      if (response.status === 429) {
-        toast.error("Daily limit reached. Please try again tomorrow.");
-        return;
-      }
-
-      if (response.status === 403) {
-        const err = await response.json().catch(() => ({}));
-        toast.error(err?.error || "Author group limit reached.");
-        return;
-      }
-
-      if (!response.ok) throw new Error("Failed to create group");
-
-      const { group } = await response.json();
-
-      setGroups([...groups, group]);
-      setNewGroupName("");
-      setCreateGroupDialogOpen(false);
-      toast.success("Group created");
-    } catch (error) {
-      console.error(error);
-      toast.error("Failed to create group");
-    } finally {
-      setIsCreatingGroup(false);
     }
   };
 
@@ -917,13 +874,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             <Import className="h-4 w-4 mr-2" />
             Import List
           </Button>
-          <Button
-            variant="secondary"
-            onClick={() => setCreateGroupDialogOpen(true)}
-          >
-            <FolderPlus className="h-4 w-4 mr-2" />
-            New Group
-          </Button>
         </div>
 
         {/* Bulk Action Bar */}
@@ -1235,46 +1185,6 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
                 Import Members
               </Button>
             </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Create Group Dialog */}
-      <Dialog
-        open={createGroupDialogOpen}
-        onOpenChange={setCreateGroupDialogOpen}
-      >
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Create New Group</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Input
-              placeholder="Group name..."
-              value={newGroupName}
-              onChange={(e) => setNewGroupName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && createGroup()}
-            />
-          </div>
-          <DialogFooter className="mt-4">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setCreateGroupDialogOpen(false);
-                setNewGroupName("");
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={createGroup}
-              disabled={isCreatingGroup || !newGroupName.trim()}
-            >
-              {isCreatingGroup && (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-              )}
-              Create
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
