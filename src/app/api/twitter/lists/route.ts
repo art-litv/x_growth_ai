@@ -36,42 +36,65 @@ export async function GET() {
       );
     }
 
-    // Fetch user's owned lists from official Twitter API
-    const listsUrl = `https://api.twitter.com/2/users/${userData.twitter_id}/owned_lists?list.fields=member_count,description,created_at&expansions=owner_id&user.fields=profile_image_url`;
+    const listFields =
+      "list.fields=member_count,description,created_at&expansions=owner_id&user.fields=profile_image_url";
 
-    const response = await fetch(listsUrl, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
+    // Fetch owned lists and followed lists in parallel
+    const [ownedRes, followedRes] = await Promise.all([
+      fetch(
+        `https://api.twitter.com/2/users/${userData.twitter_id}/owned_lists?${listFields}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      ),
+      fetch(
+        `https://api.twitter.com/2/users/${userData.twitter_id}/followed_lists?${listFields}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      ),
+    ]);
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      console.error("Twitter API error:", response.status, errorData);
+    if (!ownedRes.ok) {
+      const errorData = await ownedRes.json().catch(() => ({}));
+      console.error("Twitter API error (owned_lists):", ownedRes.status, errorData);
       return NextResponse.json(
         { error: "Failed to fetch lists from Twitter", details: errorData },
-        { status: response.status },
+        { status: ownedRes.status },
       );
     }
 
-    const data = await response.json();
+    const ownedData = await ownedRes.json();
+    const followedData = followedRes.ok
+      ? await followedRes.json()
+      : { data: [] };
 
-    // Map to simpler format
-    const lists = (data.data || []).map(
-      (list: {
-        id: string;
-        name: string;
-        description?: string;
-        member_count?: number;
-        created_at?: string;
-      }) => ({
-        id: list.id,
-        name: list.name,
-        description: list.description || null,
-        member_count: list.member_count || 0,
-        created_at: list.created_at || null,
-      }),
-    );
+    // Map to simpler format and deduplicate by ID
+    const mapList = (list: {
+      id: string;
+      name: string;
+      description?: string;
+      member_count?: number;
+      created_at?: string;
+    }) => ({
+      id: list.id,
+      name: list.name,
+      description: list.description || null,
+      member_count: list.member_count || 0,
+      created_at: list.created_at || null,
+    });
+
+    const seenIds = new Set<string>();
+    const lists: ReturnType<typeof mapList>[] = [];
+
+    for (const list of ownedData.data || []) {
+      if (!seenIds.has(list.id)) {
+        seenIds.add(list.id);
+        lists.push(mapList(list));
+      }
+    }
+    for (const list of followedData.data || []) {
+      if (!seenIds.has(list.id)) {
+        seenIds.add(list.id);
+        lists.push(mapList(list));
+      }
+    }
 
     return NextResponse.json({ lists });
   } catch (error) {
