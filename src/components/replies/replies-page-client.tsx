@@ -701,9 +701,12 @@ export function RepliesPageClient({
                         {currentPost.source_keyword}
                       </Badge>
                     )}
-                  {currentPost.source_type === "author" && (
-                    <Badge variant="secondary">You follow</Badge>
-                  )}
+                  {currentPost.source_type === "author" &&
+                    currentPost.source_keyword && (
+                      <Badge variant="secondary">
+                        {currentPost.source_keyword}
+                      </Badge>
+                    )}
                   {(currentPost.source_type === "topic" ||
                     currentPost.source_type === "keyword") &&
                     currentPost.source_keyword && (

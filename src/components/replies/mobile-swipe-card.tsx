@@ -240,8 +240,8 @@ export function MobileSwipeCard({
                 {post.source_type === "community" && post.source_keyword && (
                   <Badge variant="secondary">{post.source_keyword}</Badge>
                 )}
-                {post.source_type === "author" && (
-                  <Badge variant="secondary">You follow</Badge>
+                {post.source_type === "author" && post.source_keyword && (
+                  <Badge variant="secondary">{post.source_keyword}</Badge>
                 )}
                 {(post.source_type === "topic" ||
                   post.source_type === "keyword") &&
