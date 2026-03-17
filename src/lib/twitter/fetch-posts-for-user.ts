@@ -1,9 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import LanguageDetect from "languagedetect";
-import {
-  fetchListTweets,
-  fetchListTweetsUnofficial,
-} from "@/lib/twitter/lists";
+import { fetchListTweets } from "@/lib/twitter/lists";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 
 const langDetector = new LanguageDetect();
@@ -340,7 +337,7 @@ export async function fetchPostsForUser(
         // Fetch author groups with twitter_list_id for list-based fetching
         const { data: authorGroups } = await supabase
           .from("author_groups")
-          .select("id, name, twitter_list_id, is_public_reference")
+          .select("id, name, twitter_list_id")
           .eq("user_id", user.id)
           .not("twitter_list_id", "is", null);
 
@@ -348,7 +345,6 @@ export async function fetchPostsForUser(
           id: string;
           name: string;
           twitter_list_id: string;
-          is_public_reference: boolean;
         }>;
 
         // Apply selected group filter if configured
@@ -369,52 +365,68 @@ export async function fetchPostsForUser(
           break;
         }
 
-        const publicGroups = groupsToFetch.filter(
-          (g) => g.is_public_reference,
-        );
-        const privateGroups = groupsToFetch.filter(
-          (g) => !g.is_public_reference,
-        );
+        let accessToken = await getValidTwitterToken(user.id, {
+          supabase,
+          validateToken: false,
+        });
 
-        // Only fetch official API token if there are private/own lists
-        let accessToken: string | null = null;
-        if (privateGroups.length > 0) {
-          accessToken = await getValidTwitterToken(user.id, {
-            supabase,
-            validateToken: false,
-          });
-          if (!accessToken) {
-            console.log(
-              `  No valid Twitter token — skipping ${privateGroups.length} private list(s)`,
-            );
-          }
+        if (!accessToken) {
+          console.log(
+            `  No valid Twitter token — skipping ${groupsToFetch.length} list(s)`,
+          );
+          break;
         }
 
         console.log(
-          `  Lists to fetch: ${publicGroups.length} public (unofficial API), ${privateGroups.length} private (official API)`,
+          `  Lists to fetch: ${groupsToFetch.length} (official API)`,
         );
 
-        // Fetch public reference lists via unofficial API (lower rate cost)
-        for (const group of publicGroups) {
+        for (const group of groupsToFetch) {
           if (hasReachedPostBudget()) break;
 
           console.log(
-            `  [unofficial] Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id})`,
+            `  Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id})`,
           );
 
           try {
-            const allTweets = await fetchListTweetsUnofficial(
-              apiKey,
-              group.twitter_list_id,
-            );
+            let allTweets;
+
+            try {
+              allTweets = await fetchListTweets(
+                accessToken,
+                group.twitter_list_id,
+              );
+            } catch (error) {
+              if (!isTwitterAuthError(error)) {
+                throw error;
+              }
+
+              console.log(
+                `    Access token rejected for list fetch, refreshing and retrying once`,
+              );
+
+              const refreshedAccessToken = await getValidTwitterToken(
+                user.id,
+                { supabase },
+              );
+
+              if (!refreshedAccessToken) {
+                throw error;
+              }
+
+              accessToken = refreshedAccessToken;
+              allTweets = await fetchListTweets(
+                accessToken,
+                group.twitter_list_id,
+              );
+            }
+
             apiCallsUsed++;
 
             const recentCutoff = new Date(Date.now() - 60 * 60 * 1000);
-            const tweets = allTweets.filter((t) => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const created = (t as any).createdAt || (t as any).created_at;
-              return created && new Date(created) >= recentCutoff;
-            });
+            const tweets = allTweets.filter(
+              (t) => new Date(t.createdAt) >= recentCutoff,
+            );
 
             console.log(
               `    Raw tweets: ${allTweets.length}, after 1h filter: ${tweets.length}`,
@@ -429,78 +441,9 @@ export async function fetchPostsForUser(
             console.log(`    Posts added after filtering: ${addedCount}`);
           } catch (e) {
             console.error(
-              `Error fetching list tweets (unofficial) for "${group.name}":`,
+              `Error fetching list tweets for "${group.name}":`,
               e,
             );
-          }
-        }
-
-        // Fetch private/own lists via official API
-        if (accessToken) {
-          for (const group of privateGroups) {
-            if (hasReachedPostBudget()) break;
-
-            console.log(
-              `  [official] Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id})`,
-            );
-
-            try {
-              let allTweets;
-
-              try {
-                allTweets = await fetchListTweets(
-                  accessToken,
-                  group.twitter_list_id,
-                );
-              } catch (error) {
-                if (!isTwitterAuthError(error)) {
-                  throw error;
-                }
-
-                console.log(
-                  `    Access token rejected for list fetch, refreshing and retrying once`,
-                );
-
-                const refreshedAccessToken = await getValidTwitterToken(
-                  user.id,
-                  { supabase },
-                );
-
-                if (!refreshedAccessToken) {
-                  throw error;
-                }
-
-                accessToken = refreshedAccessToken;
-                allTweets = await fetchListTweets(
-                  accessToken,
-                  group.twitter_list_id,
-                );
-              }
-
-              apiCallsUsed++;
-
-              const recentCutoff = new Date(Date.now() - 60 * 60 * 1000);
-              const tweets = allTweets.filter(
-                (t) => new Date(t.createdAt) >= recentCutoff,
-              );
-
-              console.log(
-                `    Raw tweets: ${allTweets.length}, after 1h filter: ${tweets.length}`,
-              );
-              const addedCount = processTweets(
-                tweets,
-                "author",
-                group.name,
-                undefined,
-                true,
-              );
-              console.log(`    Posts added after filtering: ${addedCount}`);
-            } catch (e) {
-              console.error(
-                `Error fetching list tweets (official) for "${group.name}":`,
-                e,
-              );
-            }
           }
         }
         break;

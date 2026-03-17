@@ -105,33 +105,6 @@ export async function getUniqueListName(
 }
 
 /**
- * Fetch tweets from a public Twitter list using the unofficial twitterapi.io API.
- * Cheaper rate-wise than the official API — use for public reference lists only.
- */
-export async function fetchListTweetsUnofficial(
-  apiKey: string,
-  listId: string,
-): Promise<unknown[]> {
-  const url = new URL(
-    "https://api.twitterapi.io/twitter/list/tweets_timeline",
-  );
-  url.searchParams.append("listId", listId);
-
-  const response = await fetch(url.toString(), {
-    headers: { "X-API-Key": apiKey },
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Unofficial list API error: ${response.status} ${response.statusText}`,
-    );
-  }
-
-  const data = await response.json();
-  return data.tweets || data.data || data.results || [];
-}
-
-/**
  * Fetch tweets from a Twitter list using the official API v2.
  * Returns tweets mapped to the format expected by processTweets().
  */
