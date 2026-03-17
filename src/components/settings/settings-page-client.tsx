@@ -403,7 +403,7 @@ export function SettingsPageClient({
                   Used for daily goal reset and post expiration.
                   <br />
                   New posts for replies are fetched between{" "}
-                  <span className="font-medium">07:00 - 23:00</span> in your
+                  <span className="font-medium">09:00 - 22:00</span> in your
                   timezone.
                 </p>
               </div>

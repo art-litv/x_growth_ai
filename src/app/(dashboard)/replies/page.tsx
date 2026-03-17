@@ -45,7 +45,7 @@ export default async function RepliesPage() {
       initialQueue={queue}
       userTimezone={userData.timezone || "UTC"}
       activeHoursStart={userData.active_hours_start ?? 9}
-      activeHoursEnd={userData.active_hours_end ?? 21}
+      activeHoursEnd={userData.active_hours_end ?? 22}
       forceRefreshAllowed={forceRefreshAllowed}
       forceRefreshRemaining={forceRefreshRemaining}
       forceRefreshLimit={forceRefreshLimit}

@@ -160,8 +160,8 @@ export async function GET() {
       }
 
       const timezone = user.timezone || "Europe/Kyiv";
-      const activeStart = user.active_hours_start ?? 7;
-      const activeEnd = user.active_hours_end ?? 23;
+      const activeStart = user.active_hours_start ?? 9;
+      const activeEnd = user.active_hours_end ?? 22;
 
       const userTime = new Date(
         now.toLocaleString("en-US", { timeZone: timezone }),
