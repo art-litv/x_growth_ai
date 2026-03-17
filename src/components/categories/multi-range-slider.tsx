@@ -168,17 +168,17 @@ export function MultiRangeSlider({
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 max-h-16 overflow-y-auto">
         {categories.map((category) => (
           <div
             key={category.categoryId}
-            className="flex items-center gap-1.5 text-xs"
+            className="flex items-center gap-1.5 text-xs min-w-0"
           >
             <div
-              className="w-3 h-3 rounded-sm"
+              className="w-3 h-3 rounded-sm shrink-0"
               style={{ backgroundColor: category.color }}
             />
-            <span className="text-muted-foreground">
+            <span className="text-muted-foreground truncate">
               {category.categoryName}: {Math.round(category.percentage)}%
             </span>
           </div>
