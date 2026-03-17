@@ -24,7 +24,7 @@ import {
   HeartOff,
   Users,
   Trash2,
-  Check,
+  Undo2,
   ArrowRight,
   RefreshCw,
 } from "lucide-react";
@@ -745,12 +745,17 @@ export function RepliesPageClient({
                   {currentPost && repliedPostIds.has(currentPost.id) ? (
                     <Button
                       size="lg"
-                      variant="secondary"
+                      variant="outline"
                       className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                      disabled
+                      onClick={() => {
+                        window.open(
+                          `https://x.com/${currentPost.twitter_author_username}/status/${currentPost.twitter_post_id}`,
+                          "_blank",
+                        );
+                      }}
                     >
-                      <Check className="h-5 w-5 md:scale-100 scale-150" />
-                      <span className="hidden md:inline">Replied</span>
+                      <Undo2 className="h-5 w-5 md:scale-100 scale-150" />
+                      <span className="hidden md:inline">Undo reply</span>
                     </Button>
                   ) : (
                     <Button
@@ -789,6 +794,16 @@ export function RepliesPageClient({
                         <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
                       </Button>
                     </>
+                  ) : currentPost && repliedPostIds.has(currentPost.id) ? (
+                    <Button
+                      size="lg"
+                      className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
+                      onClick={moveToNext}
+                      disabled={isProcessing}
+                    >
+                      <span className="hidden md:inline">Next</span>
+                      <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
+                    </Button>
                   ) : (
                     <Button
                       size="lg"
