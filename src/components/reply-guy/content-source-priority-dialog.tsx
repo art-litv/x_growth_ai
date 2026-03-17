@@ -520,9 +520,13 @@ export function ContentSourcePriorityDialog({
                                     className="h-auto min-h-8 text-xs w-full justify-between py-1"
                                   >
                                     {(() => {
+                                      const validGroupIds = new Set(
+                                        authorGroups.map((g) => g.id),
+                                      );
                                       const selectedCount =
-                                        source.selected_author_group_ids
-                                          ?.length || 0;
+                                        source.selected_author_group_ids?.filter(
+                                          (id) => validGroupIds.has(id),
+                                        ).length || 0;
                                       const totalGroups = authorGroups.length;
                                       if (
                                         selectedCount === 0 ||
