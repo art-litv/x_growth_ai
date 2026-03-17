@@ -128,7 +128,7 @@ export async function fetchListTweets(
   const client = new TwitterApi(accessToken);
 
   const result = await client.v2.listTweets(listId, {
-    max_results: 20,
+    max_results: 10,
     "tweet.fields": ["created_at", "public_metrics", "author_id"],
     "user.fields": [
       "profile_image_url",
