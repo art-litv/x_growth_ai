@@ -107,7 +107,6 @@ export async function POST() {
             apiKey,
             {
               skipNotification: true,
-              fetchAllSources: true,
               onProgress: (progress: FetchProgress) => {
                 sendEvent(progress);
               },
