@@ -105,6 +105,87 @@ export async function getUniqueListName(
 }
 
 /**
+ * Fetch tweets from a public Twitter list using the unofficial twitterapi.io API.
+ * Used for public reference lists that don't require user authentication.
+ */
+export async function fetchListTweetsUnofficial(
+  apiKey: string,
+  listId: string,
+): Promise<
+  Array<{
+    id: string;
+    text: string;
+    createdAt: string;
+    author: {
+      id: string;
+      userName: string;
+      name: string;
+      profilePicture: string;
+      followers: number;
+    };
+  }>
+> {
+  const url = new URL(
+    "https://api.twitterapi.io/twitter/list/tweets_timeline",
+  );
+  url.searchParams.set("list_id", listId);
+
+  const response = await fetch(url.toString(), {
+    headers: { "X-API-Key": apiKey },
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(
+      `twitterapi.io list tweets error: ${response.status} ${body}`,
+    );
+  }
+
+  const data = await response.json();
+  const tweets = data.tweets || data.data || data.results || [];
+
+  if (!Array.isArray(tweets)) return [];
+
+  return tweets.map(
+    (tweet: {
+      id?: string;
+      text?: string;
+      full_text?: string;
+      createdAt?: string;
+      created_at?: string;
+      author?: {
+        id?: string;
+        userName?: string;
+        name?: string;
+        profilePicture?: string;
+        followers?: number;
+      };
+      user?: {
+        id?: string;
+        screen_name?: string;
+        name?: string;
+        profile_image_url?: string;
+        followers_count?: number;
+      };
+    }) => ({
+      id: tweet.id || "",
+      text: tweet.text || tweet.full_text || "",
+      createdAt:
+        tweet.createdAt || tweet.created_at || new Date().toISOString(),
+      author: {
+        id: tweet.author?.id || tweet.user?.id || "",
+        userName: tweet.author?.userName || tweet.user?.screen_name || "",
+        name: tweet.author?.name || tweet.user?.name || "",
+        profilePicture:
+          tweet.author?.profilePicture || tweet.user?.profile_image_url || "",
+        followers:
+          tweet.author?.followers || tweet.user?.followers_count || 0,
+      },
+    }),
+  );
+}
+
+/**
  * Fetch tweets from a Twitter list using the official API v2.
  * Returns tweets mapped to the format expected by processTweets().
  */
