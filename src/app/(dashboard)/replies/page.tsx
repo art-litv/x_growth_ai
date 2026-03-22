@@ -8,6 +8,7 @@ import {
   getEffectiveLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
+import { createClient as createServiceClient } from "@supabase/supabase-js";
 
 export default async function RepliesPage() {
   const supabase = await createClient();
@@ -27,28 +28,47 @@ export default async function RepliesPage() {
     ? ADMIN_LIMITS
     : getEffectiveLimits(planData.plan, planData.planLimitsOverride);
 
-  // Calculate force refresh status
   let refreshCount = userData.daily_force_refresh_count ?? 0;
   const resetAt = userData.daily_force_refresh_reset_at;
-
-  // Reset counter if past reset time
   if (resetAt && new Date(resetAt) <= new Date()) {
     refreshCount = 0;
   }
 
-  const forceRefreshLimit = limits.maxDailyForceRefreshes;
-  const forceRefreshRemaining = Math.max(0, forceRefreshLimit - refreshCount);
-  const forceRefreshAllowed = limits.allowForceRefresh;
+  // Queue expiry: if youngest post is >2 hours old, expire all pending posts
+  let effectiveQueue = queue;
+  if (queue.length > 0) {
+    const youngestCreatedAt = queue.reduce((latest, post) => {
+      const t = post.twitter_created_at
+        ? new Date(post.twitter_created_at).getTime()
+        : 0;
+      return t > latest ? t : latest;
+    }, 0);
+
+    const twoHoursMs = 2 * 60 * 60 * 1000;
+    if (Date.now() - youngestCreatedAt > twoHoursMs) {
+      const serviceSupabase = createServiceClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      );
+      await serviceSupabase
+        .from("post_queue")
+        .update({ status: "expired" })
+        .eq("user_id", user.id)
+        .eq("status", "pending");
+
+      effectiveQueue = [];
+    }
+  }
+
+  const dailyFetchLimit = limits.maxDailyForceRefreshes;
+  const dailyFetchesRemaining = Math.max(0, dailyFetchLimit - refreshCount);
 
   return (
     <RepliesPageClient
-      initialQueue={queue}
+      initialQueue={effectiveQueue}
       userTimezone={userData.timezone || "UTC"}
-      activeHoursStart={userData.active_hours_start ?? 9}
-      activeHoursEnd={userData.active_hours_end ?? 22}
-      forceRefreshAllowed={forceRefreshAllowed}
-      forceRefreshRemaining={forceRefreshRemaining}
-      forceRefreshLimit={forceRefreshLimit}
+      dailyFetchesRemaining={dailyFetchesRemaining}
+      dailyFetchLimit={dailyFetchLimit}
     />
   );
 }

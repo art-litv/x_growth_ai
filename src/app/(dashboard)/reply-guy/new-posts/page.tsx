@@ -8,6 +8,7 @@ import {
   getEffectiveLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
+import { createClient as createServiceClient } from "@supabase/supabase-js";
 
 export default async function NewPostsPage() {
   const supabase = await createClient();
@@ -33,20 +34,44 @@ export default async function NewPostsPage() {
     refreshCount = 0;
   }
 
+  // Queue expiry: if youngest post is >2 hours old, expire all pending posts
+  let effectiveQueue = queue;
+  if (queue.length > 0) {
+    const youngestCreatedAt = queue.reduce((latest, post) => {
+      const t = post.twitter_created_at
+        ? new Date(post.twitter_created_at).getTime()
+        : 0;
+      return t > latest ? t : latest;
+    }, 0);
+
+    const twoHoursMs = 2 * 60 * 60 * 1000;
+    if (Date.now() - youngestCreatedAt > twoHoursMs) {
+      // Expire all pending posts server-side
+      const serviceSupabase = createServiceClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      );
+      await serviceSupabase
+        .from("post_queue")
+        .update({ status: "expired" })
+        .eq("user_id", user.id)
+        .eq("status", "pending");
+
+      effectiveQueue = [];
+    }
+  }
+
+  const dailyFetchLimit = limits.maxDailyForceRefreshes;
+  const dailyFetchesRemaining = Math.max(0, dailyFetchLimit - refreshCount);
+
   return (
     <div className="max-w-3xl mx-auto">
       <RepliesViewSwitcher
-        initialQueue={queue}
+        initialQueue={effectiveQueue}
         userTimezone={userData.timezone || "UTC"}
-        activeHoursStart={userData.active_hours_start ?? 9}
-        activeHoursEnd={userData.active_hours_end ?? 22}
         twitterCharacterLimit={userData.twitter_character_limit || 280}
-        forceRefreshAllowed={limits.allowForceRefresh}
-        forceRefreshRemaining={Math.max(
-          0,
-          limits.maxDailyForceRefreshes - refreshCount,
-        )}
-        forceRefreshLimit={limits.maxDailyForceRefreshes}
+        dailyFetchesRemaining={dailyFetchesRemaining}
+        dailyFetchLimit={dailyFetchLimit}
       />
     </div>
   );

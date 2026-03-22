@@ -30,9 +30,10 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
-import { Clock, AlertCircle, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
+import { EngageNewPosts } from "./engage-new-posts";
 
 interface QueuedPost {
   id: string;
@@ -55,23 +56,17 @@ interface QueuedPost {
 interface RepliesPageClientProps {
   initialQueue: QueuedPost[];
   userTimezone: string;
-  activeHoursStart: number;
-  activeHoursEnd: number;
   twitterCharacterLimit?: number;
-  forceRefreshAllowed: boolean;
-  forceRefreshRemaining: number;
-  forceRefreshLimit: number;
+  dailyFetchesRemaining: number;
+  dailyFetchLimit: number;
 }
 
 export function RepliesPageClient({
   initialQueue,
   userTimezone,
-  activeHoursStart,
-  activeHoursEnd,
   twitterCharacterLimit = 280,
-  forceRefreshAllowed,
-  forceRefreshRemaining: initialForceRefreshRemaining,
-  forceRefreshLimit,
+  dailyFetchesRemaining,
+  dailyFetchLimit,
 }: RepliesPageClientProps) {
   const { decrementQueueCount, setQueueCount } = useReplyGuy();
   const [queue, setQueue] = useState(initialQueue);
@@ -97,9 +92,6 @@ export function RepliesPageClient({
     { style: string; reply: string }[]
   >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [timeUntilNextFetch, setTimeUntilNextFetch] = useState("");
-  const [isWithinActiveHours, setIsWithinActiveHours] = useState(true);
-  const [nextActiveTime, setNextActiveTime] = useState("");
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [pendingReaction, setPendingReaction] = useState<
     "like" | "dislike" | null
@@ -120,10 +112,6 @@ export function RepliesPageClient({
   const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
     null,
   );
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshesRemaining, setRefreshesRemaining] = useState(
-    initialForceRefreshRemaining,
-  );
   const router = useRouter();
 
   const currentPost = queue[currentIndex];
@@ -137,6 +125,30 @@ export function RepliesPageClient({
     currentPost?.twitter_created_at &&
     Date.now() - new Date(currentPost.twitter_created_at).getTime() <
       30 * 60 * 1000;
+
+  // Queue expiry timer: check every 60s if youngest post is >2 hours old
+  useEffect(() => {
+    if (queue.length === 0) return;
+
+    const checkExpiry = () => {
+      const youngestCreatedAt = queue.reduce((latest, post) => {
+        const t = post.twitter_created_at
+          ? new Date(post.twitter_created_at).getTime()
+          : 0;
+        return t > latest ? t : latest;
+      }, 0);
+
+      const twoHoursMs = 2 * 60 * 60 * 1000;
+      if (youngestCreatedAt > 0 && Date.now() - youngestCreatedAt > twoHoursMs) {
+        setQueue([]);
+        setCurrentIndex(0);
+        setQueueCount(0);
+      }
+    };
+
+    const interval = setInterval(checkExpiry, 60000);
+    return () => clearInterval(interval);
+  }, [queue, setQueueCount]);
 
   const handleReaction = async (reaction: "like" | "dislike" | "skip") => {
     if (!currentPost || isProcessing) return;
@@ -339,69 +351,6 @@ export function RepliesPageClient({
     setReplyDialogOpen(true);
   };
 
-  // Calculate time until next fetch and check active hours
-  useEffect(() => {
-    const updateTimes = () => {
-      const now = new Date();
-
-      // Get current hour in user's timezone
-      const userTime = new Date(
-        now.toLocaleString("en-US", { timeZone: userTimezone }),
-      );
-      const currentHour = userTime.getHours();
-
-      // Check if within active hours
-      const withinActive =
-        currentHour >= activeHoursStart && currentHour < activeHoursEnd;
-      setIsWithinActiveHours(withinActive);
-
-      // Calculate next fetch time
-      const nextHour = new Date(userTime);
-      nextHour.setMinutes(0, 0, 0);
-      nextHour.setHours(nextHour.getHours() + 1);
-
-      if (withinActive) {
-        // Time until next hour
-        const msUntilNext = nextHour.getTime() - userTime.getTime();
-        const minutesLeft = Math.ceil(msUntilNext / 60000);
-        setTimeUntilNextFetch(
-          `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`,
-        );
-        setNextActiveTime("");
-      } else {
-        // Calculate when next active period starts
-        const nextActiveHour = activeHoursStart;
-        let daysToAdd = 0;
-
-        if (currentHour >= activeHoursEnd) {
-          // After active hours today, next is tomorrow
-          daysToAdd = 1;
-        }
-
-        const nextActive = new Date(userTime);
-        nextActive.setDate(nextActive.getDate() + daysToAdd);
-        nextActive.setHours(nextActiveHour, 0, 0, 0);
-
-        const msUntilActive = nextActive.getTime() - userTime.getTime();
-        const hoursLeft = Math.floor(msUntilActive / 3600000);
-        const minutesLeft = Math.ceil((msUntilActive % 3600000) / 60000);
-
-        if (hoursLeft > 0) {
-          setNextActiveTime(`${hoursLeft}h ${minutesLeft}m`);
-        } else {
-          setNextActiveTime(
-            `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`,
-          );
-        }
-        setTimeUntilNextFetch("");
-      }
-    };
-
-    updateTimes();
-    const interval = setInterval(updateTimes, 60000); // Update every minute
-    return () => clearInterval(interval);
-  }, [userTimezone, activeHoursStart, activeHoursEnd]);
-
   const skipAllPosts = async () => {
     if (isSkippingAll) return;
 
@@ -425,112 +374,13 @@ export function RepliesPageClient({
     }
   };
 
-  const handleForceRefresh = useCallback(async () => {
-    if (isRefreshing || refreshesRemaining <= 0) return;
-
-    setIsRefreshing(true);
-    try {
-      const response = await fetch("/api/queue/force-refresh", {
-        method: "POST",
-      });
-
-      if (response.status === 403) {
-        toast.error("Upgrade your plan for manual refresh");
-        return;
-      }
-
-      if (response.status === 429) {
-        const data = await response.json();
-        toast.error(
-          `Daily limit reached. Resets at ${data.resetsAt ? new Date(data.resetsAt).toLocaleTimeString() : "midnight"}`,
-        );
-        setRefreshesRemaining(0);
-        return;
-      }
-
-      if (!response.ok) throw new Error("Failed to refresh");
-
-      const data = await response.json();
-      setRefreshesRemaining(data.remaining);
-
-      if (data.postsAdded > 0) {
-        toast.success(`Found ${data.postsAdded} new posts!`);
-        router.refresh();
-      } else {
-        toast.info("No new posts found right now");
-      }
-    } catch (error) {
-      toast.error("Failed to refresh posts");
-      console.error(error);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [isRefreshing, refreshesRemaining, router]);
-
   if (queue.length === 0) {
     return (
       <div>
-        <Card>
-          <CardContent className="py-12 text-center space-y-4">
-            <p className="text-muted-foreground">No posts in queue.</p>
-            <p className="text-sm text-muted-foreground">
-              Posts from your followed accounts and keywords are automatically
-              added every hour during your active hours.
-            </p>
-
-            {forceRefreshAllowed && (
-              <div className="space-y-2">
-                <Button
-                  onClick={handleForceRefresh}
-                  disabled={isRefreshing || refreshesRemaining <= 0}
-                  className="gap-2"
-                >
-                  {isRefreshing ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4" />
-                  )}
-                  {isRefreshing ? "Fetching..." : "Fetch New Posts"}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  {refreshesRemaining} of {forceRefreshLimit} refreshes
-                  remaining today
-                </p>
-              </div>
-            )}
-
-            {isWithinActiveHours ? (
-              <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                <Clock className="h-4 w-4" />
-                <span>
-                  Next scan in{" "}
-                  <strong className="text-foreground">
-                    {timeUntilNextFetch}
-                  </strong>
-                </span>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex items-center justify-center gap-2 text-sm text-amber-600 dark:text-amber-400">
-                  <AlertCircle className="h-4 w-4" />
-                  <span>
-                    Outside active hours ({activeHoursStart}:00 -{" "}
-                    {activeHoursEnd}:00)
-                  </span>
-                </div>
-                <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                  <Clock className="h-4 w-4" />
-                  <span>
-                    Next scan in{" "}
-                    <strong className="text-foreground">
-                      {nextActiveTime}
-                    </strong>
-                  </span>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <EngageNewPosts
+          dailyFetchesRemaining={dailyFetchesRemaining}
+          dailyFetchLimit={dailyFetchLimit}
+        />
       </div>
     );
   }
@@ -543,23 +393,9 @@ export function RepliesPageClient({
             {queue.length} posts in queue • {currentIndex + 1} of {queue.length}
           </p>
           <div className="flex items-center gap-2">
-            {forceRefreshAllowed && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-2"
-                onClick={handleForceRefresh}
-                disabled={isRefreshing || refreshesRemaining <= 0}
-                title={`${refreshesRemaining} of ${forceRefreshLimit} refreshes remaining today`}
-              >
-                {isRefreshing ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-4 w-4" />
-                )}
-                Refresh
-              </Button>
-            )}
+            <span className="text-xs text-muted-foreground">
+              {dailyFetchesRemaining}/{dailyFetchLimit} fetches
+            </span>
             <Button
               variant="ghost"
               size="sm"

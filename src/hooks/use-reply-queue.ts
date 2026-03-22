@@ -26,23 +26,13 @@ interface QueuedPost {
 interface UseReplyQueueProps {
   initialQueue: QueuedPost[];
   userTimezone: string;
-  activeHoursStart: number;
-  activeHoursEnd: number;
   twitterCharacterLimit?: number;
-  forceRefreshAllowed: boolean;
-  forceRefreshRemaining: number;
-  forceRefreshLimit: number;
   mobileMode?: boolean;
 }
 
 export function useReplyQueue({
   initialQueue,
   userTimezone,
-  activeHoursStart,
-  activeHoursEnd,
-  forceRefreshAllowed,
-  forceRefreshRemaining: initialForceRefreshRemaining,
-  forceRefreshLimit,
   mobileMode = false,
 }: UseReplyQueueProps) {
   const { decrementQueueCount, setQueueCount } = useReplyGuy();
@@ -55,9 +45,6 @@ export function useReplyQueue({
     { style: string; reply: string }[]
   >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [timeUntilNextFetch, setTimeUntilNextFetch] = useState("");
-  const [isWithinActiveHours, setIsWithinActiveHours] = useState(true);
-  const [nextActiveTime, setNextActiveTime] = useState("");
   const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [canGoBack, setCanGoBack] = useState(false);
   const [lastRemovedPost, setLastRemovedPost] = useState<QueuedPost | null>(
@@ -70,10 +57,6 @@ export function useReplyQueue({
   );
   const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
     null,
-  );
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshesRemaining, setRefreshesRemaining] = useState(
-    initialForceRefreshRemaining,
   );
 
   // Stable key to detect when server data actually changes
@@ -91,6 +74,30 @@ export function useReplyQueue({
   }, [initialQueueKey, setQueueCount]);
 
   const currentPost = queue[currentIndex];
+
+  // Queue expiry timer: check every 60s if youngest post is >2 hours old
+  useEffect(() => {
+    if (queue.length === 0) return;
+
+    const checkExpiry = () => {
+      const youngestCreatedAt = queue.reduce((latest, post) => {
+        const t = post.twitter_created_at
+          ? new Date(post.twitter_created_at).getTime()
+          : 0;
+        return t > latest ? t : latest;
+      }, 0);
+
+      const twoHoursMs = 2 * 60 * 60 * 1000;
+      if (youngestCreatedAt > 0 && Date.now() - youngestCreatedAt > twoHoursMs) {
+        setQueue([]);
+        setCurrentIndex(0);
+        setQueueCount(0);
+      }
+    };
+
+    const interval = setInterval(checkExpiry, 60000);
+    return () => clearInterval(interval);
+  }, [queue, setQueueCount]);
 
   const moveToNext = useCallback(() => {
     setSuggestions([]);
@@ -301,104 +308,6 @@ export function useReplyQueue({
     }
   }, [isSkippingAll, setQueueCount]);
 
-  const handleForceRefresh = useCallback(async () => {
-    if (isRefreshing || refreshesRemaining <= 0) return;
-
-    setIsRefreshing(true);
-    try {
-      const response = await fetch("/api/queue/force-refresh", {
-        method: "POST",
-      });
-
-      if (response.status === 403) {
-        toast.error("Upgrade your plan for manual refresh");
-        return;
-      }
-
-      if (response.status === 429) {
-        const data = await response.json();
-        toast.error(
-          `Daily limit reached. Resets at ${data.resetsAt ? new Date(data.resetsAt).toLocaleTimeString() : "midnight"}`,
-        );
-        setRefreshesRemaining(0);
-        return;
-      }
-
-      if (!response.ok) throw new Error("Failed to refresh");
-
-      const data = await response.json();
-      setRefreshesRemaining(data.remaining);
-
-      if (data.postsAdded > 0) {
-        toast.success(`Found ${data.postsAdded} new posts!`);
-        router.refresh();
-      } else {
-        toast.info("No new posts found right now");
-      }
-    } catch (error) {
-      toast.error("Failed to refresh posts");
-      console.error(error);
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [isRefreshing, refreshesRemaining, router]);
-
-  // Calculate time until next fetch and check active hours
-  useEffect(() => {
-    const updateTimes = () => {
-      const now = new Date();
-      const userTime = new Date(
-        now.toLocaleString("en-US", { timeZone: userTimezone }),
-      );
-      const currentHour = userTime.getHours();
-
-      const withinActive =
-        currentHour >= activeHoursStart && currentHour < activeHoursEnd;
-      setIsWithinActiveHours(withinActive);
-
-      const nextHour = new Date(userTime);
-      nextHour.setMinutes(0, 0, 0);
-      nextHour.setHours(nextHour.getHours() + 1);
-
-      if (withinActive) {
-        const msUntilNext = nextHour.getTime() - userTime.getTime();
-        const minutesLeft = Math.ceil(msUntilNext / 60000);
-        setTimeUntilNextFetch(
-          `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`,
-        );
-        setNextActiveTime("");
-      } else {
-        const nextActiveHour = activeHoursStart;
-        let daysToAdd = 0;
-
-        if (currentHour >= activeHoursEnd) {
-          daysToAdd = 1;
-        }
-
-        const nextActive = new Date(userTime);
-        nextActive.setDate(nextActive.getDate() + daysToAdd);
-        nextActive.setHours(nextActiveHour, 0, 0, 0);
-
-        const msUntilActive = nextActive.getTime() - userTime.getTime();
-        const hoursLeft = Math.floor(msUntilActive / 3600000);
-        const minutesLeft = Math.ceil((msUntilActive % 3600000) / 60000);
-
-        if (hoursLeft > 0) {
-          setNextActiveTime(`${hoursLeft}h ${minutesLeft}m`);
-        } else {
-          setNextActiveTime(
-            `${minutesLeft} minute${minutesLeft !== 1 ? "s" : ""}`,
-          );
-        }
-        setTimeUntilNextFetch("");
-      }
-    };
-
-    updateTimes();
-    const interval = setInterval(updateTimes, 60000);
-    return () => clearInterval(interval);
-  }, [userTimezone, activeHoursStart, activeHoursEnd]);
-
   const isCurrentPostLiked = currentPost
     ? likedPostIds.has(currentPost.id)
     : false;
@@ -432,16 +341,6 @@ export function useReplyQueue({
     // Processing state
     isProcessing,
     isSkippingAll,
-    isRefreshing,
-    refreshesRemaining,
-    forceRefreshAllowed,
-    forceRefreshLimit,
-    // Time state
-    timeUntilNextFetch,
-    isWithinActiveHours,
-    nextActiveTime,
-    activeHoursStart,
-    activeHoursEnd,
     // Handlers
     handleReaction,
     goBack,
@@ -451,6 +350,5 @@ export function useReplyQueue({
     handleReply,
     moveToNext,
     skipAllPosts,
-    handleForceRefresh,
   };
 }

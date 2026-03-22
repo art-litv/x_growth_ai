@@ -25,12 +25,9 @@ interface QueuedPost {
 interface RepliesViewSwitcherProps {
   initialQueue: QueuedPost[];
   userTimezone: string;
-  activeHoursStart: number;
-  activeHoursEnd: number;
   twitterCharacterLimit?: number;
-  forceRefreshAllowed: boolean;
-  forceRefreshRemaining: number;
-  forceRefreshLimit: number;
+  dailyFetchesRemaining: number;
+  dailyFetchLimit: number;
 }
 
 export function RepliesViewSwitcher(props: RepliesViewSwitcherProps) {

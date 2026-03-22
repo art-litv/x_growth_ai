@@ -1,6 +1,9 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import LanguageDetect from "languagedetect";
-import { fetchListTweets } from "@/lib/twitter/lists";
+import {
+  fetchListTweets,
+  fetchListTweetsUnofficial,
+} from "@/lib/twitter/lists";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 
 const langDetector = new LanguageDetect();
@@ -73,9 +76,26 @@ export function containsBanWord(text: string, banWords: string[]): boolean {
   return banWords.some((word) => lowerText.includes(word.toLowerCase()));
 }
 
+export type FetchProgress =
+  | { type: "source_start"; sourceName: string }
+  | { type: "entity_start"; sourceName: string; entityName: string }
+  | {
+      type: "entity_complete";
+      sourceName: string;
+      entityName: string;
+      postsCount: number;
+    }
+  | {
+      type: "source_complete";
+      sourceName: string;
+      totalPosts: number;
+    };
+
 export interface FetchPostsForUserOptions {
   maxPostsToAdd?: number;
   skipNotification?: boolean;
+  fetchAllSources?: boolean;
+  onProgress?: (progress: FetchProgress) => void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onPostsInserted?: (insertedPosts: any[]) => Promise<void>;
 }
@@ -100,6 +120,15 @@ export async function fetchPostsForUser(
   const allowedLanguages = user.allowed_languages || DEFAULT_ALLOWED_LANGUAGES;
   const banWords = user.ban_words || DEFAULT_BAN_WORDS;
   const maxPostsToAdd = options?.maxPostsToAdd;
+  const fetchAllSources = options?.fetchAllSources ?? false;
+  const onProgress = options?.onProgress;
+
+  const SOURCE_DISPLAY_NAMES: Record<ContentSourceType, string> = {
+    authors: "author groups",
+    communities: "communities",
+    topics: "topics",
+    keywords: "keywords",
+  };
 
   if (typeof maxPostsToAdd === "number" && maxPostsToAdd <= 0) {
     console.log(`No remaining post budget for user ${user.id} - skipping`);
@@ -321,23 +350,28 @@ export async function fetchPostsForUser(
   }>;
 
   for (const source of sourcePriorities) {
-    if (postsToAdd.length > 0) {
+    if (!fetchAllSources && postsToAdd.length > 0) {
       console.log(
         `✓ Found ${postsToAdd.length} posts - stopping source iteration`,
       );
       break;
     }
 
+    const sourceDisplayName = SOURCE_DISPLAY_NAMES[source.source_type] || source.source_type;
+    const postsBeforeSource = postsToAdd.length;
+
     console.log(
       `\n--- Processing source: ${source.source_type.toUpperCase()} (priority: ${source.priority}) ---`,
     );
+
+    onProgress?.({ type: "source_start", sourceName: sourceDisplayName });
 
     switch (source.source_type) {
       case "authors": {
         // Fetch author groups with twitter_list_id for list-based fetching
         const { data: authorGroups } = await supabase
           .from("author_groups")
-          .select("id, name, twitter_list_id")
+          .select("id, name, twitter_list_id, is_public_reference")
           .eq("user_id", user.id)
           .not("twitter_list_id", "is", null);
 
@@ -345,6 +379,7 @@ export async function fetchPostsForUser(
           id: string;
           name: string;
           twitter_list_id: string;
+          is_public_reference: boolean;
         }>;
 
         // Apply selected group filter if configured
@@ -365,62 +400,32 @@ export async function fetchPostsForUser(
           break;
         }
 
-        let accessToken = await getValidTwitterToken(user.id, {
-          supabase,
-          validateToken: false,
-        });
-
-        if (!accessToken) {
-          console.log(
-            `  No valid Twitter token — skipping ${groupsToFetch.length} list(s)`,
-          );
-          break;
-        }
-
-        console.log(
-          `  Lists to fetch: ${groupsToFetch.length} (official API)`,
+        // Split into public (unofficial API) and private (official API) groups
+        const publicGroups = groupsToFetch.filter(
+          (g) => g.is_public_reference,
+        );
+        const privateGroups = groupsToFetch.filter(
+          (g) => !g.is_public_reference,
         );
 
-        for (const group of groupsToFetch) {
+        console.log(
+          `  Lists to fetch: ${publicGroups.length} public (unofficial API), ${privateGroups.length} private (official API)`,
+        );
+
+        // Fetch public lists via unofficial twitterapi.io API (no user token needed)
+        for (const group of publicGroups) {
           if (hasReachedPostBudget()) break;
 
           console.log(
-            `  Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id})`,
+            `  Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id}) [unofficial API]`,
           );
+          onProgress?.({ type: "entity_start", sourceName: sourceDisplayName, entityName: group.name });
 
           try {
-            let allTweets;
-
-            try {
-              allTweets = await fetchListTweets(
-                accessToken,
-                group.twitter_list_id,
-              );
-            } catch (error) {
-              if (!isTwitterAuthError(error)) {
-                throw error;
-              }
-
-              console.log(
-                `    Access token rejected for list fetch, refreshing and retrying once`,
-              );
-
-              const refreshedAccessToken = await getValidTwitterToken(
-                user.id,
-                { supabase },
-              );
-
-              if (!refreshedAccessToken) {
-                throw error;
-              }
-
-              accessToken = refreshedAccessToken;
-              allTweets = await fetchListTweets(
-                accessToken,
-                group.twitter_list_id,
-              );
-            }
-
+            const allTweets = await fetchListTweetsUnofficial(
+              apiKey,
+              group.twitter_list_id,
+            );
             apiCallsUsed++;
 
             const recentCutoff = new Date(Date.now() - 60 * 60 * 1000);
@@ -439,11 +444,97 @@ export async function fetchPostsForUser(
               true,
             );
             console.log(`    Posts added after filtering: ${addedCount}`);
+            onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: group.name, postsCount: addedCount });
           } catch (e) {
             console.error(
-              `Error fetching list tweets for "${group.name}":`,
+              `Error fetching list tweets for "${group.name}" (unofficial):`,
               e,
             );
+            onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: group.name, postsCount: 0 });
+          }
+        }
+
+        // Fetch private lists via official X API (requires user token)
+        if (privateGroups.length > 0) {
+          let accessToken = await getValidTwitterToken(user.id, {
+            supabase,
+            validateToken: false,
+          });
+
+          if (!accessToken) {
+            console.log(
+              `  No valid Twitter token — skipping ${privateGroups.length} private list(s)`,
+            );
+            break;
+          }
+
+          for (const group of privateGroups) {
+            if (hasReachedPostBudget()) break;
+
+            console.log(
+              `  Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id}) [official API]`,
+            );
+            onProgress?.({ type: "entity_start", sourceName: sourceDisplayName, entityName: group.name });
+
+            try {
+              let allTweets;
+
+              try {
+                allTweets = await fetchListTweets(
+                  accessToken,
+                  group.twitter_list_id,
+                );
+              } catch (error) {
+                if (!isTwitterAuthError(error)) {
+                  throw error;
+                }
+
+                console.log(
+                  `    Access token rejected for list fetch, refreshing and retrying once`,
+                );
+
+                const refreshedAccessToken = await getValidTwitterToken(
+                  user.id,
+                  { supabase },
+                );
+
+                if (!refreshedAccessToken) {
+                  throw error;
+                }
+
+                accessToken = refreshedAccessToken;
+                allTweets = await fetchListTweets(
+                  accessToken,
+                  group.twitter_list_id,
+                );
+              }
+
+              apiCallsUsed++;
+
+              const recentCutoff = new Date(Date.now() - 60 * 60 * 1000);
+              const tweets = allTweets.filter(
+                (t) => new Date(t.createdAt) >= recentCutoff,
+              );
+
+              console.log(
+                `    Raw tweets: ${allTweets.length}, after 1h filter: ${tweets.length}`,
+              );
+              const addedCount = processTweets(
+                tweets,
+                "author",
+                group.name,
+                undefined,
+                true,
+              );
+              console.log(`    Posts added after filtering: ${addedCount}`);
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: group.name, postsCount: addedCount });
+            } catch (e) {
+              console.error(
+                `Error fetching list tweets for "${group.name}":`,
+                e,
+              );
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: group.name, postsCount: 0 });
+            }
           }
         }
         break;
@@ -491,6 +582,7 @@ export async function fetchPostsForUser(
 
           console.log(`  API Endpoint: ${endpoint}`);
           console.log(`  Query: ${combinedQuery}`);
+          onProgress?.({ type: "entity_start", sourceName: sourceDisplayName, entityName: combinedQuery });
 
           try {
             const searchUrl = new URL(endpoint);
@@ -514,13 +606,16 @@ export async function fetchPostsForUser(
                 selectedKeywords,
               );
               console.log(`  Posts added after filtering: ${addedCount}`);
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: combinedQuery, postsCount: addedCount });
             } else {
               console.log(
                 `  API error: ${response.status} ${response.statusText}`,
               );
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: combinedQuery, postsCount: 0 });
             }
           } catch (e) {
             console.error(`Error fetching topic posts:`, e);
+            onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: combinedQuery, postsCount: 0 });
           }
         } else {
           console.log(`  No topic keywords found - skipping`);
@@ -541,6 +636,7 @@ export async function fetchPostsForUser(
 
           console.log(`  API Endpoint: ${endpoint}`);
           console.log(`  Query: ${combinedQuery}`);
+          onProgress?.({ type: "entity_start", sourceName: sourceDisplayName, entityName: combinedQuery });
 
           try {
             const searchUrl = new URL(endpoint);
@@ -564,13 +660,16 @@ export async function fetchPostsForUser(
                 selectedKeywords,
               );
               console.log(`  Posts added after filtering: ${addedCount}`);
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: combinedQuery, postsCount: addedCount });
             } else {
               console.log(
                 `  API error: ${response.status} ${response.statusText}`,
               );
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: combinedQuery, postsCount: 0 });
             }
           } catch (e) {
             console.error(`Error fetching keyword posts:`, e);
+            onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: combinedQuery, postsCount: 0 });
           }
         } else {
           console.log(`  No keywords configured - skipping`);
@@ -613,6 +712,7 @@ export async function fetchPostsForUser(
             const communityName = communityData.name;
 
             console.log(`  Community: ${communityName}`);
+            onProgress?.({ type: "entity_start", sourceName: sourceDisplayName, entityName: communityName });
 
             try {
               const communityUrl = new URL(
@@ -644,15 +744,18 @@ export async function fetchPostsForUser(
                   MIN_FOLLOWERS_COMMUNITY,
                 );
                 console.log(`    Added (1k+ followers): ${addedCount}`);
+                onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: communityName, postsCount: addedCount });
 
                 if (hasReachedPostBudget()) {
                   break;
                 }
               } else {
                 console.log(`    API error: ${response.status}`);
+                onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: communityName, postsCount: 0 });
               }
             } catch (e) {
               console.error(`Error fetching ${communityName}:`, e);
+              onProgress?.({ type: "entity_complete", sourceName: sourceDisplayName, entityName: communityName, postsCount: 0 });
             }
           }
         } else {
@@ -661,6 +764,8 @@ export async function fetchPostsForUser(
         break;
       }
     }
+
+    onProgress?.({ type: "source_complete", sourceName: sourceDisplayName, totalPosts: postsToAdd.length - postsBeforeSource });
   }
 
   console.log(`\n========== FETCH COMPLETE ==========`);
