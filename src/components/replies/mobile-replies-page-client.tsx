@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { MobileSwipeCard } from "./mobile-swipe-card";
 import { MobileEngageSheet } from "./mobile-engage-sheet";
 import { useReplyQueue } from "@/hooks/use-reply-queue";
@@ -13,6 +14,7 @@ interface QueuedPost {
   twitter_author_display_name: string | null;
   twitter_author_avatar_url: string | null;
   post_content: string;
+  post_media: ReplyGuyMediaItem[] | null;
   post_media_urls: string[] | null;
   source_type: string;
   source_keyword: string | null;
@@ -22,6 +24,7 @@ interface QueuedPost {
   reply_suggestions: string[] | null;
   status: string;
   twitter_author_follower_count: number | null;
+  is_quote_reply?: boolean | null;
 }
 
 interface MobileRepliesPageClientProps {

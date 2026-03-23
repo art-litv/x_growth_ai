@@ -4,6 +4,12 @@ import {
   fetchListTweets,
   fetchListTweetsUnofficial,
 } from "@/lib/twitter/lists";
+import {
+  extractMediaUrls,
+  extractPostMedia,
+  extractTweetText,
+  type ReplyGuyMediaItem,
+} from "@/lib/twitter/post-media";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 
 const langDetector = new LanguageDetect();
@@ -33,30 +39,6 @@ export interface SourcePriority {
   selected_topic_ids: string[] | null;
   selected_author_group_ids: string[] | null;
   selected_community_ids: string[] | null;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function extractMediaUrls(tweet: any): string[] | null {
-  const mediaUrls: string[] = [];
-  const mediaSources = [
-    tweet.media,
-    tweet.extendedEntities?.media,
-    tweet.entities?.media,
-    tweet.extended_entities?.media,
-  ];
-
-  for (const mediaArray of mediaSources) {
-    if (Array.isArray(mediaArray)) {
-      for (const m of mediaArray) {
-        const url = m.media_url_https || m.media_url || m.url;
-        if (url && !mediaUrls.includes(url)) {
-          mediaUrls.push(url);
-        }
-      }
-    }
-  }
-
-  return mediaUrls.length > 0 ? mediaUrls : null;
 }
 
 export function detectLanguage(text: string): string | null {
@@ -100,6 +82,34 @@ export function isReplyTweet(tweet: any): boolean {
 
   return referencedTweets.some(
     (referencedTweet: { type?: string }) => referencedTweet?.type === "replied_to",
+  );
+}
+
+// twitterapi.io can expose quote tweets via multiple field names depending on endpoint.
+// Preserve that signal so Reply Guy can distinguish quote replies from direct comments.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function isQuoteTweet(tweet: any): boolean {
+  if (
+    tweet?.isQuote ||
+    tweet?.isQuoteStatus ||
+    tweet?.quoted_tweet ||
+    tweet?.quotedTweet ||
+    tweet?.quoted_status_id ||
+    tweet?.quoted_status_id_str ||
+    tweet?.quotedStatusId ||
+    tweet?.quotedStatusIdStr
+  ) {
+    return true;
+  }
+
+  const referencedTweets = Array.isArray(tweet?.referencedTweets)
+    ? tweet.referencedTweets
+    : Array.isArray(tweet?.referenced_tweets)
+      ? tweet.referenced_tweets
+      : [];
+
+  return referencedTweets.some(
+    (referencedTweet: { type?: string }) => referencedTweet?.type === "quoted",
   );
 }
 
@@ -203,12 +213,14 @@ export async function fetchPostsForUser(
     twitter_author_avatar_url: string;
     twitter_author_follower_count?: number;
     post_content: string;
+    post_media: ReplyGuyMediaItem[] | null;
     post_media_urls: string[] | null;
     source_type: string;
     source_keyword: string;
     expires_at: string;
     fetched_at: string;
     twitter_created_at: string;
+    is_quote_reply: boolean;
   }> = [];
 
   const now = new Date();
@@ -269,7 +281,8 @@ export async function fetchPostsForUser(
 
       const followerCount =
         tweet.author?.followers || tweet.user?.followers_count || 0;
-      const tweetContent = tweet.text || tweet.full_text || "";
+      const tweetContent = extractTweetText(tweet);
+      const tweetMedia = extractPostMedia(tweet);
       const authorName =
         tweet.author?.userName || tweet.user?.screen_name || "unknown";
 
@@ -334,12 +347,14 @@ export async function fetchPostsForUser(
         twitter_author_follower_count:
           tweet.author?.followers || tweet.user?.followers_count || 0,
         post_content: tweetContent,
-        post_media_urls: extractMediaUrls(tweet),
+        post_media: tweetMedia,
+        post_media_urls: extractMediaUrls(tweetMedia),
         source_type: sourceType,
         source_keyword: matchedKeyword,
         expires_at: expiresAt.toISOString(),
         fetched_at: nowIso,
         twitter_created_at: tweetDate.toISOString(),
+        is_quote_reply: isQuoteTweet(tweet),
       });
       addedCount++;
 

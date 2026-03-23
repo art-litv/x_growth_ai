@@ -29,6 +29,8 @@ import { toast } from "sonner";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter } from "next/navigation";
+import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
+import { ReplyGuyPostBody } from "./reply-guy-post-body";
 
 interface Post {
   id: string;
@@ -38,11 +40,13 @@ interface Post {
   twitter_author_avatar_url: string | null;
   twitter_author_follower_count: number | null;
   post_content: string;
+  post_media: ReplyGuyMediaItem[] | null;
   post_media_urls: string[] | null;
   twitter_created_at: string | null;
   expires_at: string;
   status: string;
   source_type: string | null;
+  is_quote_reply?: boolean | null;
 }
 
 interface SinglePostClientProps {
@@ -283,34 +287,17 @@ export function SinglePostClient({
               </div>
             </div>
 
-            <p className="text-md mb-4 whitespace-pre-wrap">
-              {post.post_content
-                .replace(/https?:\/\/t\.co\/\S+/g, "")
-                .trim()
-                .split(/(#\w+)/g)
-                .map((part, i) =>
-                  part.startsWith("#") ? (
-                    <span key={i} className="text-primary">
-                      {part}
-                    </span>
-                  ) : (
-                    part
-                  ),
-                )}
-            </p>
-
-            {post.post_media_urls && post.post_media_urls.length > 0 && (
-              <div className="grid gap-2 mb-4">
-                {post.post_media_urls.map((url, index) => (
-                  <img
-                    key={index}
-                    src={url}
-                    alt={`Post media ${index + 1}`}
-                    className="rounded-lg max-h-50 w-full object-cover"
-                  />
-                ))}
-              </div>
-            )}
+            <div className="mb-4">
+              <ReplyGuyPostBody
+                content={post.post_content}
+                media={post.post_media}
+                mediaUrls={post.post_media_urls}
+                tweetId={post.twitter_post_id}
+                isQuoteReply={post.is_quote_reply}
+                textClassName="text-md whitespace-pre-wrap"
+                mediaClassName="rounded-lg max-h-50 w-full object-cover"
+              />
+            </div>
 
             <div className="flex flex-col gap-2 mb-4">
               <div className="flex items-center gap-3">

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
+import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 
 interface QueuedPost {
   id: string;
@@ -12,6 +13,7 @@ interface QueuedPost {
   twitter_author_display_name: string | null;
   twitter_author_avatar_url: string | null;
   post_content: string;
+  post_media: ReplyGuyMediaItem[] | null;
   post_media_urls: string[] | null;
   source_type: string;
   source_keyword: string | null;
@@ -21,6 +23,7 @@ interface QueuedPost {
   reply_suggestions: string[] | null;
   status: string;
   twitter_author_follower_count: number | null;
+  is_quote_reply?: boolean | null;
 }
 
 interface UseReplyQueueProps {

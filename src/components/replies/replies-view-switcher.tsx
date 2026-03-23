@@ -1,6 +1,7 @@
 "use client";
 
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { RepliesPageClient } from "./replies-page-client";
 import { MobileRepliesPageClient } from "./mobile-replies-page-client";
 
@@ -11,6 +12,7 @@ interface QueuedPost {
   twitter_author_display_name: string | null;
   twitter_author_avatar_url: string | null;
   post_content: string;
+  post_media: ReplyGuyMediaItem[] | null;
   post_media_urls: string[] | null;
   source_type: string;
   source_keyword: string | null;
@@ -20,6 +22,7 @@ interface QueuedPost {
   reply_suggestions: string[] | null;
   status: string;
   twitter_author_follower_count: number | null;
+  is_quote_reply?: boolean | null;
 }
 
 interface RepliesViewSwitcherProps {

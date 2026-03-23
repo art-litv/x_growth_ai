@@ -33,7 +33,9 @@ import { formatDistanceToNow } from "date-fns";
 import { AlertTriangle } from "lucide-react";
 import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
+import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { EngageNewPosts } from "./engage-new-posts";
+import { ReplyGuyPostBody } from "./reply-guy-post-body";
 
 interface QueuedPost {
   id: string;
@@ -42,6 +44,7 @@ interface QueuedPost {
   twitter_author_display_name: string | null;
   twitter_author_avatar_url: string | null;
   post_content: string;
+  post_media: ReplyGuyMediaItem[] | null;
   post_media_urls: string[] | null;
   source_type: string;
   source_keyword: string | null;
@@ -51,6 +54,7 @@ interface QueuedPost {
   reply_suggestions: string[] | null;
   status: string;
   twitter_author_follower_count: number | null;
+  is_quote_reply?: boolean | null;
 }
 
 interface RepliesPageClientProps {
@@ -487,35 +491,17 @@ export function RepliesPageClient({
                   </div>
                 </div>
 
-                <p className="text-md mb-4 whitespace-pre-wrap">
-                  {currentPost.post_content
-                    .replace(/https?:\/\/t\.co\/\S+/g, "")
-                    .trim()
-                    .split(/(#\w+)/g)
-                    .map((part, i) =>
-                      part.startsWith("#") ? (
-                        <span key={i} className="text-primary">
-                          {part}
-                        </span>
-                      ) : (
-                        part
-                      ),
-                    )}
-                </p>
-
-                {currentPost.post_media_urls &&
-                  currentPost.post_media_urls.length > 0 && (
-                    <div className="grid gap-2 mb-4">
-                      {currentPost.post_media_urls.map((url, index) => (
-                        <img
-                          key={index}
-                          src={url}
-                          alt={`Post media ${index + 1}`}
-                          className="rounded-lg max-h-50 w-full object-cover"
-                        />
-                      ))}
-                    </div>
-                  )}
+                <div className="mb-4">
+                  <ReplyGuyPostBody
+                    content={currentPost.post_content}
+                    media={currentPost.post_media}
+                    mediaUrls={currentPost.post_media_urls}
+                    tweetId={currentPost.twitter_post_id}
+                    isQuoteReply={currentPost.is_quote_reply}
+                    textClassName="text-md whitespace-pre-wrap"
+                    mediaClassName="rounded-lg max-h-50 w-full object-cover"
+                  />
+                </div>
 
                 <div className="flex flex-col gap-2 mb-4">
                   <div className="flex items-center gap-3">

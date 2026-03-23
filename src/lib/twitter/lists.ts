@@ -1,4 +1,5 @@
 import { TwitterApi } from "twitter-api-v2";
+import { extractTweetText } from "@/lib/twitter/post-media";
 
 /**
  * Create a private Twitter list.
@@ -169,7 +170,7 @@ export async function fetchListTweetsUnofficial(
       };
     }) => ({
       id: tweet.id || "",
-      text: tweet.text || tweet.full_text || "",
+      text: extractTweetText(tweet),
       createdAt:
         tweet.createdAt || tweet.created_at || new Date().toISOString(),
       author: {

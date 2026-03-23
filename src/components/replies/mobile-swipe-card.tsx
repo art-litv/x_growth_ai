@@ -5,6 +5,7 @@ import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import {
   Flame,
   ExternalLink,
@@ -13,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { ReplyGuyPostBody } from "./reply-guy-post-body";
 
 interface QueuedPost {
   id: string;
@@ -21,6 +23,7 @@ interface QueuedPost {
   twitter_author_display_name: string | null;
   twitter_author_avatar_url: string | null;
   post_content: string;
+  post_media: ReplyGuyMediaItem[] | null;
   post_media_urls: string[] | null;
   source_type: string;
   source_keyword: string | null;
@@ -30,6 +33,7 @@ interface QueuedPost {
   reply_suggestions: string[] | null;
   status: string;
   twitter_author_follower_count: number | null;
+  is_quote_reply?: boolean | null;
 }
 
 interface MobileSwipeCardProps {
@@ -79,10 +83,6 @@ export function MobileSwipeCard({
     }
     isDragging.current = false;
   };
-
-  const postContent = post.post_content
-    .replace(/https?:\/\/t\.co\/\S+/g, "")
-    .trim();
 
   return (
     <div className="relative w-full">
@@ -208,32 +208,16 @@ export function MobileSwipeCard({
                   )}
               </div>
 
-              {/* Post content */}
-              <p className="text-sm whitespace-pre-wrap leading-relaxed">
-                {postContent.split(/(#\w+)/g).map((part, i) =>
-                  part.startsWith("#") ? (
-                    <span key={i} className="text-primary">
-                      {part}
-                    </span>
-                  ) : (
-                    part
-                  ),
-                )}
-              </p>
-
-              {/* Media */}
-              {post.post_media_urls && post.post_media_urls.length > 0 && (
-                <div className="grid gap-2">
-                  {post.post_media_urls.map((url, index) => (
-                    <img
-                      key={index}
-                      src={url}
-                      alt={`Post media ${index + 1}`}
-                      className="rounded-xl max-h-56 w-full object-cover"
-                    />
-                  ))}
-                </div>
-              )}
+              <ReplyGuyPostBody
+                content={post.post_content}
+                media={post.post_media}
+                mediaUrls={post.post_media_urls}
+                tweetId={post.twitter_post_id}
+                isQuoteReply={post.is_quote_reply}
+                textClassName="text-sm whitespace-pre-wrap leading-relaxed"
+                mediaClassName="rounded-xl max-h-56 w-full object-cover"
+                compact
+              />
 
               {/* Source badges */}
               <div className="flex flex-wrap gap-2">
