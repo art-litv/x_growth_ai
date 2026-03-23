@@ -76,6 +76,33 @@ export function containsBanWord(text: string, banWords: string[]): boolean {
   return banWords.some((word) => lowerText.includes(word.toLowerCase()));
 }
 
+// twitterapi.io payloads can mark replies in slightly different ways depending on endpoint.
+// Keep them out of the reply-guy queue so we only surface standalone posts.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function isReplyTweet(tweet: any): boolean {
+  if (tweet?.isReply) return true;
+
+  if (
+    tweet?.inReplyToId ||
+    tweet?.inReplyToStatusId ||
+    tweet?.inReplyToStatusIdStr ||
+    tweet?.in_reply_to_status_id ||
+    tweet?.in_reply_to_status_id_str
+  ) {
+    return true;
+  }
+
+  const referencedTweets = Array.isArray(tweet?.referencedTweets)
+    ? tweet.referencedTweets
+    : Array.isArray(tweet?.referenced_tweets)
+      ? tweet.referenced_tweets
+      : [];
+
+  return referencedTweets.some(
+    (referencedTweet: { type?: string }) => referencedTweet?.type === "replied_to",
+  );
+}
+
 export type FetchProgress =
   | { type: "source_start"; sourceName: string }
   | { type: "entity_start"; sourceName: string; entityName: string }
@@ -253,6 +280,13 @@ export async function fetchPostsForUser(
           console.log(
             `    SKIP ${authorName} (${followerCount}): already seen`,
           );
+        continue;
+      }
+
+      if (isReplyTweet(tweet)) {
+        if (shouldLog) {
+          console.log(`    SKIP ${authorName} (${followerCount}): reply/comment`);
+        }
         continue;
       }
 
