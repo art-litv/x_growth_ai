@@ -11,6 +11,7 @@ When users ask you to perform tasks, check if any of the available skills below 
 How to use skills:
 - Invoke: `npx openskills read <skill-name>` (run in your shell)
   - For multiple: `npx openskills read skill-one,skill-two`
+- Codex-native repo skills may also live under `.codex/skills/<skill-name>/SKILL.md`
 - The skill content will load with detailed instructions on how to complete the task
 - Base directory provided in output for resolving bundled resources (references/, scripts/, assets/)
 
@@ -49,6 +50,12 @@ Usage notes:
 <skill>
 <name>web-design-guidelines</name>
 <description>Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site against best practices".</description>
+<location>project</location>
+</skill>
+
+<skill>
+<name>pre-push-build</name>
+<description>Run `npm run build` before pushing commits to `origin`. Use when asked to push a branch, publish commits to the remote, or prepare a commit for `git push origin ...`. If the build fails, do not push.</description>
 <location>project</location>
 </skill>
 
