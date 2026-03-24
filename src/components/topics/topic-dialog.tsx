@@ -25,6 +25,7 @@ import {
   Check,
   FileText,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { DocumentUpload } from "@/components/topics/document-upload";
 
@@ -55,6 +56,7 @@ export interface TopicFormData {
   defaultToneOfVoice: string | null;
   authorUsername: string | null;
   selectedKeywordIds: string[];
+  autoIncludeInSources?: boolean;
 }
 
 export interface TopicDialogProps {
@@ -69,6 +71,7 @@ export interface TopicDialogProps {
   keywords: Keyword[];
   isLoading?: boolean;
   onSubmit: (data: TopicFormData) => Promise<void>;
+  hasTopicsSource?: boolean;
 }
 
 const PRESET_COLORS = [
@@ -194,6 +197,7 @@ export function TopicDialog({
   keywords,
   isLoading = false,
   onSubmit,
+  hasTopicsSource = false,
 }: TopicDialogProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -205,6 +209,7 @@ export function TopicDialog({
   const [selectedAuthor, setSelectedAuthor] = useState<Author | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [documentsDialogOpen, setDocumentsDialogOpen] = useState(false);
+  const [autoIncludeInSources, setAutoIncludeInSources] = useState(true);
 
   useEffect(() => {
     if (open) {
@@ -228,6 +233,7 @@ export function TopicDialog({
         setDefaultToneOfVoice(defaultTone);
         setSelectedKeywordIds([]);
         setSelectedAuthor(null);
+        setAutoIncludeInSources(true);
       }
     }
   }, [open, mode, initialData, defaultTone]);
@@ -252,6 +258,7 @@ export function TopicDialog({
         defaultToneOfVoice,
         authorUsername: selectedAuthor?.username || null,
         selectedKeywordIds,
+        autoIncludeInSources: mode === "create" ? autoIncludeInSources : undefined,
       });
       onOpenChange(false);
     } finally {
@@ -354,6 +361,24 @@ export function TopicDialog({
                   </div>
                   <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                 </button>
+              </div>
+            )}
+
+            {mode === "create" && hasTopicsSource && (
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="auto-include"
+                  checked={autoIncludeInSources}
+                  onCheckedChange={(checked) =>
+                    setAutoIncludeInSources(checked === true)
+                  }
+                />
+                <label
+                  htmlFor="auto-include"
+                  className="text-sm text-muted-foreground cursor-pointer select-none"
+                >
+                  Include in content sources
+                </label>
               </div>
             )}
 

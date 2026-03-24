@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Plus, Search, Check, Users, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
@@ -58,8 +59,22 @@ export function CommunitiesTab({
     new Set(),
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [hasCommunitiesSource, setHasCommunitiesSource] = useState(false);
+  const [autoIncludeInSources, setAutoIncludeInSources] = useState(true);
 
   const supabase = createClient();
+
+  useEffect(() => {
+    fetch("/api/content-sources/priorities")
+      .then((r) => r.json())
+      .then((data) => {
+        const hasCommunities = (data.priorities || []).some(
+          (p: { source_type: string }) => p.source_type === "communities",
+        );
+        setHasCommunitiesSource(hasCommunities);
+      })
+      .catch(() => {});
+  }, []);
 
   const followedCommunities = allCommunities.filter((c) =>
     followedCommunityIds.includes(c.id),
@@ -134,6 +149,20 @@ export function CommunitiesTab({
       }
 
       onFollowedIdsChange([...newIds]);
+
+      if (autoIncludeInSources && hasCommunitiesSource && toAdd.length > 0) {
+        for (const communityId of toAdd) {
+          fetch("/api/content-sources/priorities", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              source_type: "communities",
+              item_id: communityId,
+            }),
+          }).catch(console.error);
+        }
+      }
+
       setDialogOpen(false);
       toast.success(`Following ${newIds.size} communities`);
     } catch (error) {
@@ -294,6 +323,24 @@ export function CommunitiesTab({
               </div>
             )}
           </div>
+
+          {hasCommunitiesSource && newSelectionsCount > 0 && (
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="auto-include-communities"
+                checked={autoIncludeInSources}
+                onCheckedChange={(checked) =>
+                  setAutoIncludeInSources(checked === true)
+                }
+              />
+              <label
+                htmlFor="auto-include-communities"
+                className="text-sm text-muted-foreground cursor-pointer select-none"
+              >
+                Include in content sources
+              </label>
+            </div>
+          )}
 
           <DialogFooter className="mt-4">
             <div className="flex items-center justify-between w-full">

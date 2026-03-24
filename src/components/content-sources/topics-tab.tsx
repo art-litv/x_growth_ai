@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -68,7 +68,20 @@ export function TopicsTab({
   );
   const [isLoading, setIsLoading] = useState(false);
   const [documents, setDocuments] = useState<TopicDocument[]>([]);
+  const [hasTopicsSource, setHasTopicsSource] = useState(false);
   const supabase = createClient();
+
+  useEffect(() => {
+    fetch("/api/content-sources/priorities")
+      .then((r) => r.json())
+      .then((data) => {
+        const hasTopics = (data.priorities || []).some(
+          (p: { source_type: string }) => p.source_type === "topics",
+        );
+        setHasTopicsSource(hasTopics);
+      })
+      .catch(() => {});
+  }, []);
 
   const filteredCategories = categories.filter((c) =>
     c.name.toLowerCase().includes(searchQuery.toLowerCase()),
@@ -132,6 +145,18 @@ export function TopicsTab({
         };
 
         onCategoriesChange([...categories, categoryWithRelations]);
+
+        if (data.autoIncludeInSources && newCategory.id) {
+          fetch("/api/content-sources/priorities", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              source_type: "topics",
+              item_id: newCategory.id,
+            }),
+          }).catch(console.error);
+        }
+
         toast.success("Topic created");
       } else if (editingCategory) {
         // Update via API
@@ -288,6 +313,7 @@ export function TopicsTab({
         keywords={keywords}
         isLoading={isLoading}
         onSubmit={handleSubmit}
+        hasTopicsSource={hasTopicsSource}
       />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

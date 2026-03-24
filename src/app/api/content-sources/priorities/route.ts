@@ -49,6 +49,84 @@ export async function GET() {
   return NextResponse.json({ priorities: priorities || [] });
 }
 
+export async function PATCH(request: Request) {
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = await request.json();
+  const { source_type, item_id } = body as {
+    source_type: ContentSourceType;
+    item_id: string;
+  };
+
+  if (!source_type || !item_id) {
+    return NextResponse.json(
+      { error: "source_type and item_id are required" },
+      { status: 400 },
+    );
+  }
+
+  const columnMap: Record<ContentSourceType, string | null> = {
+    topics: "selected_topic_ids",
+    authors: "selected_author_group_ids",
+    communities: "selected_community_ids",
+    keywords: null,
+  };
+
+  const column = columnMap[source_type];
+  if (!column) {
+    return NextResponse.json(
+      { error: "Cannot auto-include for this source type" },
+      { status: 400 },
+    );
+  }
+
+  // Find existing priority for this source type
+  const { data: existing } = await supabase
+    .from("content_source_priorities")
+    .select("id, selected_topic_ids, selected_author_group_ids, selected_community_ids")
+    .eq("user_id", user.id)
+    .eq("source_type", source_type)
+    .single();
+
+  if (!existing) {
+    return NextResponse.json({ updated: false, reason: "no_source_configured" });
+  }
+
+  const currentIds: string[] =
+    (column === "selected_topic_ids"
+      ? existing.selected_topic_ids
+      : column === "selected_author_group_ids"
+        ? existing.selected_author_group_ids
+        : existing.selected_community_ids) || [];
+
+  if (currentIds.includes(item_id)) {
+    return NextResponse.json({ updated: false, reason: "already_included" });
+  }
+
+  const { error } = await supabase
+    .from("content_source_priorities")
+    .update({ [column]: [...currentIds, item_id] })
+    .eq("id", existing.id);
+
+  if (error) {
+    console.error("Error updating priority:", error);
+    return NextResponse.json(
+      { error: "Failed to update priority" },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ updated: true });
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
 

@@ -175,6 +175,8 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   );
 
   const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
+  const [hasAuthorsSource, setHasAuthorsSource] = useState(false);
+  const [autoIncludeInSources, setAutoIncludeInSources] = useState(true);
 
   // Collapsible & selection state
   const EXPANDED_STORAGE_KEY = "authors-tab-expanded-groups";
@@ -203,6 +205,15 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       .then((r) => r.json())
       .then((d) => {
         if (typeof d.max === "number") setMaxAuthorGroups(d.max);
+      })
+      .catch(() => {});
+    fetch("/api/content-sources/priorities")
+      .then((r) => r.json())
+      .then((data) => {
+        const hasAuthors = (data.priorities || []).some(
+          (p: { source_type: string }) => p.source_type === "authors",
+        );
+        setHasAuthorsSource(hasAuthors);
       })
       .catch(() => {});
   }, []);
@@ -444,6 +455,17 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
               ...(newAuthors as ContentAuthor[]),
             ]);
           }
+        }
+
+        if (autoIncludeInSources && hasAuthorsSource && group.id) {
+          fetch("/api/content-sources/priorities", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              source_type: "authors",
+              item_id: group.id,
+            }),
+          }).catch(console.error);
         }
 
         setPublicListDialogOpen(false);
@@ -822,6 +844,17 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           throw new Error(data.error || "Failed to import list");
         }
 
+        if (autoIncludeInSources && hasAuthorsSource && data.group?.id) {
+          fetch("/api/content-sources/priorities", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              source_type: "authors",
+              item_id: data.group.id,
+            }),
+          }).catch(console.error);
+        }
+
         toast.success(
           `Imported ${data.authorsAdded} authors from "${list.name}"`,
         );
@@ -1170,6 +1203,24 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             </div>
           )}
 
+          {hasAuthorsSource && (
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="auto-include-import"
+                checked={autoIncludeInSources}
+                onCheckedChange={(checked) =>
+                  setAutoIncludeInSources(checked === true)
+                }
+              />
+              <label
+                htmlFor="auto-include-import"
+                className="text-sm text-muted-foreground cursor-pointer select-none"
+              >
+                Include in content sources
+              </label>
+            </div>
+          )}
+
           <DialogFooter className="mt-4">
             <div className="flex items-center justify-between w-full">
               <span className="text-sm text-muted-foreground">
@@ -1370,6 +1421,24 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
                   );
                 })}
               </div>
+            </div>
+          )}
+
+          {hasAuthorsSource && (
+            <div className="flex items-center space-x-2 pt-2 shrink-0">
+              <Checkbox
+                id="auto-include-authors"
+                checked={autoIncludeInSources}
+                onCheckedChange={(checked) =>
+                  setAutoIncludeInSources(checked === true)
+                }
+              />
+              <label
+                htmlFor="auto-include-authors"
+                className="text-sm text-muted-foreground cursor-pointer select-none"
+              >
+                Include in content sources
+              </label>
             </div>
           )}
 
