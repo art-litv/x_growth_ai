@@ -39,12 +39,10 @@ interface QueuedPost {
 interface MobileSwipeCardProps {
   post: QueuedPost;
   isNew: boolean;
-  canGoBack: boolean;
   isProcessing: boolean;
   isUnavailable: boolean;
   onSkip: () => void;
   onEngage: () => void;
-  onGoBack: () => void;
 }
 
 const SWIPE_THRESHOLD = 120;
@@ -52,12 +50,10 @@ const SWIPE_THRESHOLD = 120;
 export function MobileSwipeCard({
   post,
   isNew,
-  canGoBack,
   isProcessing,
   isUnavailable,
   onSkip,
   onEngage,
-  onGoBack,
 }: MobileSwipeCardProps) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 0, 200], [-12, 0, 12]);
@@ -101,29 +97,17 @@ export function MobileSwipeCard({
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.2 }}
         >
-          {/* SKIP overlay */}
+          {/* Left-side skip highlight */}
           <motion.div
             style={{ opacity: skipOpacity }}
-            className="absolute inset-0 rounded-2xl bg-red-500/15 flex items-center justify-end pr-8 pointer-events-none z-10"
-          >
-            <div className="border-4 border-red-500 rounded-lg px-3 py-1 rotate-12">
-              <span className="text-red-500 font-black text-2xl tracking-wider">
-                SKIP
-              </span>
-            </div>
-          </motion.div>
+            className="absolute inset-y-0 left-0 w-3 rounded-l-2xl bg-red-500 pointer-events-none z-10"
+          />
 
-          {/* ENGAGE overlay */}
+          {/* Right-side engage highlight */}
           <motion.div
             style={{ opacity: engageOpacity }}
-            className="absolute inset-0 rounded-2xl bg-green-500/15 flex items-center justify-start pl-8 pointer-events-none z-10"
-          >
-            <div className="border-4 border-green-500 rounded-lg px-3 py-1 -rotate-12">
-              <span className="text-green-500 font-black text-2xl tracking-wider">
-                ENGAGE
-              </span>
-            </div>
-          </motion.div>
+            className="absolute inset-y-0 right-0 w-3 rounded-r-2xl bg-green-500 pointer-events-none z-10"
+          />
 
           {isUnavailable ? (
             <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">

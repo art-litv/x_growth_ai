@@ -74,24 +74,20 @@ export function MobileRepliesPageClient({
       <MobileSwipeCard
         post={rq.currentPost}
         isNew={!!rq.isNew}
-        canGoBack={rq.canGoBack}
         isProcessing={rq.isProcessing}
         isUnavailable={rq.isCurrentPostUnavailable}
         onSkip={() => rq.handleReaction("skip")}
         onEngage={() => setEngageSheetOpen(true)}
-        onGoBack={rq.goBack}
       />
       <MobileEngageSheet
         open={engageSheetOpen}
         onOpenChange={setEngageSheetOpen}
         authorUsername={rq.currentPost.twitter_author_username}
         twitterCharacterLimit={twitterCharacterLimit}
-        isLiked={rq.isCurrentPostLiked}
         isProcessing={rq.isProcessing}
         suggestions={rq.suggestions}
         isLoadingSuggestions={rq.isLoadingSuggestions}
         regeneratingStyle={rq.regeneratingStyle}
-        onToggleLike={() => rq.handleReaction("like")}
         onLoadSuggestions={() => rq.loadSuggestions()}
         onRegenerateSuggestion={rq.regenerateSuggestion}
         onSubmit={handleEngageSubmit}

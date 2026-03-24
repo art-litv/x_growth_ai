@@ -24,12 +24,10 @@ interface MobileEngageSheetProps {
   onOpenChange: (open: boolean) => void;
   authorUsername: string;
   twitterCharacterLimit: number;
-  isLiked: boolean;
   isProcessing: boolean;
   suggestions: Suggestion[];
   isLoadingSuggestions: boolean;
   regeneratingStyle: string | null;
-  onToggleLike: () => void;
   onLoadSuggestions: () => void;
   onRegenerateSuggestion: (style: string) => void;
   onSubmit: (replyText: string, shouldLike: boolean) => void;
@@ -40,23 +38,20 @@ export function MobileEngageSheet({
   onOpenChange,
   authorUsername,
   twitterCharacterLimit,
-  isLiked,
   isProcessing,
   suggestions,
   isLoadingSuggestions,
   regeneratingStyle,
-  onToggleLike,
   onLoadSuggestions,
   onRegenerateSuggestion,
   onSubmit,
 }: MobileEngageSheetProps) {
   const [replyText, setReplyText] = useState("");
-  const [localLiked, setLocalLiked] = useState(isLiked);
+  const [localLiked, setLocalLiked] = useState(false);
 
-  // Sync localLiked when sheet opens
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
-      setLocalLiked(isLiked);
+      setLocalLiked(false);
       setReplyText("");
       onLoadSuggestions();
     }
