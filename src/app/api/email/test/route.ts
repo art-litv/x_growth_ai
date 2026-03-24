@@ -40,10 +40,10 @@ function getTemplateConfig(template: string) {
     case "new-posts-available":
     default:
       return {
-        subject: "🔥 3 new posts waiting for your reply!",
+        subject: "🔥 Stay on track: 3 new posts are ready",
         react: NewPostsAvailableEmail({
           postCount: 3,
-          repliesUrl: `${appUrl}/replies`,
+          repliesUrl: `${appUrl}/reply-guy/new-posts`,
         }),
       };
   }

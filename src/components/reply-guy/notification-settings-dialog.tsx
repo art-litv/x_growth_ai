@@ -8,70 +8,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Loader2, Bell, BellOff, Clock } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Loader2, Bell, Clock } from "lucide-react";
 import { toast } from "sonner";
+import {
+  DEFAULT_REMINDER_TIME,
+  MAX_REMINDER_TIME,
+  MIN_REMINDER_TIME,
+} from "@/lib/notifications/reminder-settings";
 
 interface NotificationSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-type NotificationFrequency =
-  | "default"
-  | "occasionally"
-  | "rare"
-  | "daily"
-  | "disabled";
-
-interface FrequencyOption {
-  value: NotificationFrequency;
-  label: string;
-  description: string;
-  icon: React.ReactNode;
-}
-
-const FREQUENCY_OPTIONS: FrequencyOption[] = [
-  {
-    value: "default",
-    label: "Hourly",
-    description: "Get notified every hour with new posts",
-    icon: <Bell className="h-4 w-4" />,
-  },
-  {
-    value: "occasionally",
-    label: "Bi-hourly",
-    description: "Get notified every 2 hours with accumulated posts",
-    icon: <Clock className="h-4 w-4" />,
-  },
-  {
-    value: "rare",
-    label: "Twice a day",
-    description: "Get notified every 4 hours with accumulated posts",
-    icon: <Clock className="h-4 w-4" />,
-  },
-  {
-    value: "daily",
-    label: "Once a day",
-    description: "Get one daily digest with all new posts",
-    icon: <Clock className="h-4 w-4" />,
-  },
-  {
-    value: "disabled",
-    label: "Disabled",
-    description: "Never receive email notifications",
-    icon: <BellOff className="h-4 w-4" />,
-  },
-];
-
 export function NotificationSettingsDialog({
   open,
   onOpenChange,
 }: NotificationSettingsDialogProps) {
-  const [frequency, setFrequency] = useState<NotificationFrequency>("default");
+  const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [reminderTime, setReminderTime] = useState(DEFAULT_REMINDER_TIME);
+  const [timezone, setTimezone] = useState("UTC");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -87,7 +47,9 @@ export function NotificationSettingsDialog({
       const res = await fetch("/api/user/notification-settings");
       if (res.ok) {
         const data = await res.json();
-        setFrequency(data.notification_frequency || "default");
+        setReminderTime(data.notification_time || DEFAULT_REMINDER_TIME);
+        setRemindersEnabled(data.notifications_enabled !== false);
+        setTimezone(data.timezone || "UTC");
       }
     } catch (error) {
       console.error("Failed to load notification settings:", error);
@@ -102,18 +64,22 @@ export function NotificationSettingsDialog({
       const res = await fetch("/api/user/notification-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notification_frequency: frequency }),
+        body: JSON.stringify({
+          notification_time: reminderTime,
+          notifications_enabled: remindersEnabled,
+        }),
       });
 
       if (res.ok) {
-        toast.success("Notification settings updated");
+        toast.success("Reminder settings updated");
         onOpenChange(false);
       } else {
-        toast.error("Failed to update settings");
+        const data = await res.json().catch(() => null);
+        toast.error(data?.error || "Failed to update reminder settings");
       }
     } catch (error) {
       console.error("Failed to save notification settings:", error);
-      toast.error("Failed to update settings");
+      toast.error("Failed to update reminder settings");
     } finally {
       setIsSaving(false);
     }
@@ -125,11 +91,12 @@ export function NotificationSettingsDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5" />
-            Email Notifications
+            Email Reminders
           </DialogTitle>
           <DialogDescription>
-            Choose how often you want to receive email notifications about new
-            posts.
+            Pick one reminder time in your timezone. Commeta will send it
+            between 09:00 and 22:00 so you can check new posts and stay on
+            track with your daily goals.
           </DialogDescription>
         </DialogHeader>
 
@@ -139,47 +106,50 @@ export function NotificationSettingsDialog({
           </div>
         ) : (
           <div className="space-y-4">
-            <RadioGroup
-              value={frequency}
-              onValueChange={(value: string) =>
-                setFrequency(value as NotificationFrequency)
-              }
-              className="flex flex-col gap-2"
-            >
-              {FREQUENCY_OPTIONS.map((option) => (
-                <div
-                  key={option.value}
-                  className="relative flex items-start space-x-3 rounded-lg border p-3 cursor-pointer hover:bg-accent/50 transition-colors"
-                  onClick={() => setFrequency(option.value)}
-                >
-                  {option.value === "default" && (
-                    <Badge
-                      variant="secondary"
-                      className="absolute -top-2 -right-2 text-xs"
-                    >
-                      Recommended
-                    </Badge>
-                  )}
-                  <RadioGroupItem
-                    value={option.value}
-                    id={option.value}
-                    className="mt-0.5"
-                  />
-                  <div className="flex-1 space-y-1">
-                    <Label
-                      htmlFor={option.value}
-                      className="flex items-center gap-2 font-medium cursor-pointer"
-                    >
-                      {option.icon}
-                      {option.label}
-                    </Label>
-                    <p className="text-sm text-muted-foreground">
-                      {option.description}
-                    </p>
-                  </div>
+            <div className="rounded-lg border p-4 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="email-reminders-enabled"
+                    className="flex items-center gap-2 font-medium"
+                  >
+                    <Bell className="h-4 w-4" />
+                    Enable email reminders
+                  </Label>
+                  <p className="text-sm text-muted-foreground">
+                    Reminders are sent using your timezone: {timezone}
+                  </p>
                 </div>
-              ))}
-            </RadioGroup>
+                <Switch
+                  id="email-reminders-enabled"
+                  checked={remindersEnabled}
+                  onCheckedChange={setRemindersEnabled}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label
+                  htmlFor="reminder-time"
+                  className="flex items-center gap-2 font-medium"
+                >
+                  <Clock className="h-4 w-4" />
+                  Reminder time
+                </Label>
+                <Input
+                  id="reminder-time"
+                  type="time"
+                  min={MIN_REMINDER_TIME}
+                  max={MAX_REMINDER_TIME}
+                  step={60}
+                  value={reminderTime}
+                  onChange={(event) => setReminderTime(event.target.value)}
+                  disabled={!remindersEnabled}
+                />
+                <p className="text-sm text-muted-foreground">
+                  Default is 12:00. The latest allowed time is 22:00.
+                </p>
+              </div>
+            </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => onOpenChange(false)}>

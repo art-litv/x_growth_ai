@@ -174,9 +174,6 @@ export interface FetchPostsUser {
   id: string;
   email: string | null;
   twitter_username: string | null;
-  notification_frequency: string | null;
-  last_notification_sent_at: string | null;
-  pending_notification_count: number | null;
   allowed_languages: string[] | null;
   ban_words: string[] | null;
 }

@@ -13,6 +13,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/new-posts-reminder",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/update-analytics",
       "schedule": "0 * * * *"
     },

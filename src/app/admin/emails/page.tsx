@@ -9,9 +9,9 @@ import { toast } from "sonner";
 const templates = [
   {
     id: "new-posts-available",
-    name: "New Posts Available",
+    name: "Daily Goals Reminder",
     description:
-      "Notifies users that new posts are waiting for their reply. Uses mock data: 3 posts.",
+      "Reminds users to engage with queued new posts so they stay on pace with their daily goals. Uses mock data: 3 posts.",
   },
   {
     id: "pending-replies",

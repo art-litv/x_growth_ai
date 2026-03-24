@@ -101,7 +101,7 @@ export async function POST() {
     const { data: userData, error: userError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, daily_force_refresh_count, daily_force_refresh_reset_at",
+        "id, email, twitter_username, allowed_languages, ban_words, daily_force_refresh_count, daily_force_refresh_reset_at",
       )
       .eq("id", user.id)
       .single();

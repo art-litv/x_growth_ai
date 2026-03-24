@@ -1,14 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-const FREQUENCY_HOURS: Record<string, number> = {
-  default: 1,
-  occasionally: 2,
-  rare: 4,
-  daily: 24,
-  disabled: 0,
-};
-
 export async function GET() {
   try {
     const supabase = await createClient();
@@ -27,14 +19,7 @@ export async function GET() {
       .eq("user_id", user.id)
       .single();
 
-    // Get notification frequency from users table
-    const { data: userData } = await supabase
-      .from("users")
-      .select("notification_frequency")
-      .eq("id", user.id)
-      .single();
-
-    if (!settings || !userData) {
+    if (!settings) {
       return NextResponse.json({ shouldWarn: false });
     }
 
@@ -45,15 +30,7 @@ export async function GET() {
         settings.daily_comments_goal || 0,
       ) || 5;
 
-    const frequency = userData.notification_frequency || "default";
-
-    if (frequency === "disabled") {
-      return NextResponse.json({ shouldWarn: false });
-    }
-
-    const frequencyHours = FREQUENCY_HOURS[frequency] || 1;
-    // Formula: daily_goal / frequency_hours = min posts needed
-    const minPostsNeeded = Math.ceil(dailyGoal / frequencyHours);
+    const minPostsNeeded = dailyGoal;
 
     // Only warn after at least one fetch has happened
     const { count: totalEver } = await supabase

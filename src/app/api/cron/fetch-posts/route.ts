@@ -1,23 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { resend } from "@/lib/resend";
-import { NewPostsAvailableEmail } from "@/lib/email/new-posts-available";
-import { render } from "@react-email/components";
 import {
   logCronJobStart,
   logCronJobSuccess,
   logCronJobFailure,
 } from "@/lib/supabase/cron-logger";
 import { fetchPostsForUser } from "@/lib/twitter/fetch-posts-for-user";
-
-// Notification frequency intervals in hours
-const FREQUENCY_INTERVALS: Record<string, number> = {
-  default: 0, // Send immediately
-  occasionally: 2,
-  rare: 4,
-  daily: 24,
-  disabled: Infinity,
-};
 
 const CRON_DAILY_POST_LIMITS = {
   basic: 50,
@@ -67,29 +55,6 @@ function normalizeDailyCronPostUsage(
   };
 }
 
-// Check if notification should be sent based on frequency settings
-function shouldSendNotification(
-  frequency: string | null,
-  lastSentAt: string | null,
-): boolean {
-  const freq = frequency || "default";
-
-  if (freq === "disabled") return false;
-  if (freq === "default") return true;
-
-  const intervalHours = FREQUENCY_INTERVALS[freq] || 0;
-  if (intervalHours === 0) return true;
-
-  if (!lastSentAt) return true;
-
-  const lastSent = new Date(lastSentAt);
-  const now = new Date();
-  const hoursSinceLastSent =
-    (now.getTime() - lastSent.getTime()) / (1000 * 60 * 60);
-
-  return hoursSinceLastSent >= intervalHours;
-}
-
 // Cron job to fetch posts for all users with Twitter API keys
 export async function GET() {
   const runId = await logCronJobStart("fetch-posts");
@@ -120,7 +85,7 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, notification_frequency, last_notification_sent_at, pending_notification_count, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at, is_admin",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at, is_admin",
       )
       .eq("onboarding_completed", true)
       .eq("is_suspended", false);
@@ -199,80 +164,6 @@ export async function GET() {
 
         const added = await fetchPostsForUser(supabase, user, apiKey, {
           maxPostsToAdd: remainingCronPostBudget,
-          onPostsInserted: async (insertedPosts) => {
-            // Handle email notifications
-            if (user.email && insertedPosts.length > 0) {
-              const shouldSend = shouldSendNotification(
-                user.notification_frequency,
-                user.last_notification_sent_at,
-              );
-
-              if (shouldSend) {
-                const pendingCount = user.pending_notification_count || 0;
-                const totalPostCount = insertedPosts.length + pendingCount;
-
-                const baseUrl =
-                  process.env.NEXT_PUBLIC_APP_URL ||
-                  "https://x-growth-ai.vercel.app";
-
-                try {
-                  const emailHtml = await render(
-                    NewPostsAvailableEmail({
-                      postCount: totalPostCount,
-                      repliesUrl: `${baseUrl}/replies`,
-                    }),
-                  );
-
-                  const threadId = `<Commeta-posts-${user.id}@aisosupport.space>`;
-
-                  await resend.emails.send({
-                    from: "Commeta <notifications@aisosupport.space>",
-                    to: user.email,
-                    subject: `🔥 New posts waiting for your reply!`,
-                    html: emailHtml,
-                    headers: {
-                      "X-Entity-Ref-ID": `Commeta-${Date.now()}`,
-                      "List-Unsubscribe": `<mailto:unsubscribe@aisosupport.space?subject=unsubscribe>`,
-                      "List-Id": "<notifications.Commeta.aisosupport.space>",
-                      Precedence: "bulk",
-                      References: threadId,
-                      "In-Reply-To": threadId,
-                    },
-                  });
-
-                  await supabase
-                    .from("users")
-                    .update({
-                      last_notification_sent_at: new Date().toISOString(),
-                      pending_notification_count: 0,
-                    })
-                    .eq("id", user.id);
-
-                  console.log(
-                    `Email sent to ${user.email} with ${totalPostCount} posts`,
-                  );
-                } catch (emailError) {
-                  console.error(
-                    `Failed to send email notification:`,
-                    emailError,
-                  );
-                }
-              } else {
-                await supabase
-                  .from("users")
-                  .update({
-                    pending_notification_count:
-                      (user.pending_notification_count || 0) +
-                      insertedPosts.length,
-                  })
-                  .eq("id", user.id);
-
-                console.log(
-                  `Skipped email for ${user.email} (frequency: ${user.notification_frequency}), added ${insertedPosts.length} to pending`,
-                );
-              }
-            }
-          },
         });
 
         if (added > 0) {

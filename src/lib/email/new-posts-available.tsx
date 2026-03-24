@@ -14,8 +14,8 @@ export function NewPostsAvailableEmail({
 }: NewPostsAvailableProps) {
   const previewText =
     postCount === 1
-      ? "There's 1 fresh post waiting for your reply"
-      : `There are ${postCount} fresh posts waiting for your replies`;
+      ? "1 new post is ready to help you make progress on today's goals"
+      : `${postCount} new posts are ready to help you make progress on today's goals`;
 
   return (
     <html>
@@ -90,7 +90,7 @@ export function NewPostsAvailableEmail({
                       color: "#1a1a1a",
                     }}
                   >
-                    New posts available
+                    Stay on track today
                   </td>
                 </tr>
 
@@ -107,8 +107,8 @@ export function NewPostsAvailableEmail({
                     }}
                   >
                     {postCount === 1
-                      ? "There's 1 fresh post waiting for your reply. Engage now to grow your presence on X."
-                      : `There are ${postCount} fresh posts waiting for your replies. Engage now to grow your presence on X.`}
+                      ? "You have 1 new post ready to review. Jump in now to keep moving toward today's engagement goals on X."
+                      : `You have ${postCount} new posts ready to review. Jump in now to keep moving toward today's engagement goals on X.`}
                   </td>
                 </tr>
 
@@ -136,7 +136,7 @@ export function NewPostsAvailableEmail({
                               textDecoration: "none",
                             }}
                           >
-                            View Posts &amp; Reply
+                            Engage with New Posts
                           </a>
                         </td>
                       </tr>

@@ -38,6 +38,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { PLAN_LIMITS } from "@/lib/plans/limits";
 import type { PlanLimits } from "@/lib/plans/limits";
+import { formatReminderSetting } from "@/lib/notifications/reminder-settings";
 
 interface User {
   id: string;
@@ -227,9 +228,10 @@ export default function AdminUsersPage() {
     },
     {
       key: "notification_frequency",
-      header: "Notifications",
+      header: "Reminder",
       width: 120,
       minWidth: 100,
+      render: (value) => formatReminderSetting(value as string | null),
     },
     {
       key: "created_at",

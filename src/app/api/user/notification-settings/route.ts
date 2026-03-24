@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  DEFAULT_REMINDER_TIME,
+  isValidReminderTime,
+  parseReminderSettings,
+  serializeReminderSettings,
+} from "@/lib/notifications/reminder-settings";
 
 export async function GET() {
   const supabase = await createClient();
@@ -14,7 +20,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("users")
-    .select("notification_frequency")
+    .select("notification_frequency, timezone")
     .eq("id", user.id)
     .single();
 
@@ -22,8 +28,13 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  const reminderSettings = parseReminderSettings(data?.notification_frequency);
+
   return NextResponse.json({
-    notification_frequency: data?.notification_frequency || "default",
+    notification_frequency: data?.notification_frequency,
+    notification_time: reminderSettings.time,
+    notifications_enabled: reminderSettings.enabled,
+    timezone: data?.timezone || "UTC",
   });
 }
 
@@ -39,31 +50,63 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json();
-  const { notification_frequency } = body;
+  const {
+    notification_time,
+    notifications_enabled,
+    notification_frequency,
+  } = body;
 
-  const validFrequencies = [
-    "default",
-    "occasionally",
-    "rare",
-    "daily",
-    "disabled",
-  ];
+  let serializedValue: string;
 
-  if (!validFrequencies.includes(notification_frequency)) {
+  if (typeof notifications_enabled === "boolean") {
+    if (
+      notifications_enabled &&
+      (!notification_time || !isValidReminderTime(notification_time))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Reminder time must be between 09:00 and 22:00 in the user's timezone",
+        },
+        { status: 400 },
+      );
+    }
+
+    serializedValue = serializeReminderSettings({
+      enabled: notifications_enabled,
+      time: notification_time || DEFAULT_REMINDER_TIME,
+    });
+  } else if (
+    typeof notification_frequency === "string" &&
+    (notification_frequency === "disabled" ||
+      isValidReminderTime(notification_frequency))
+  ) {
+    serializedValue = notification_frequency;
+  } else {
     return NextResponse.json(
-      { error: "Invalid notification frequency" },
+      {
+        error:
+          "Invalid reminder settings. Use a time between 09:00 and 22:00 or disable reminders.",
+      },
       { status: 400 },
     );
   }
 
   const { error } = await supabase
     .from("users")
-    .update({ notification_frequency })
+    .update({ notification_frequency: serializedValue })
     .eq("id", user.id);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, notification_frequency });
+  const reminderSettings = parseReminderSettings(serializedValue);
+
+  return NextResponse.json({
+    success: true,
+    notification_frequency: serializedValue,
+    notification_time: reminderSettings.time,
+    notifications_enabled: reminderSettings.enabled,
+  });
 }
