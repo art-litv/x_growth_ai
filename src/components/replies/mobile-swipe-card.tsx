@@ -222,12 +222,6 @@ export function MobileSwipeCard({
                       </Badge>
                     ))}
               </div>
-
-              {/* Swipe hint */}
-              <div className="flex justify-between text-xs text-muted-foreground/60 pt-2">
-                <span>← Skip</span>
-                <span>Engage →</span>
-              </div>
             </div>
           )}
         </motion.div>
