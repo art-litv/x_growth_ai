@@ -1,0 +1,346 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import {
+  getPlanLimits,
+  getEffectiveLimits,
+  isPlanName,
+  PLAN_LIMITS,
+  ADMIN_LIMITS,
+  getUserPlan,
+  checkFeatureAllowed,
+  checkNumericLimit,
+  checkDailyAuthorOps,
+  incrementPostCount,
+} from "@/lib/plans/limits";
+import { createMockSupabase, createDataBuilder } from "../../helpers/mock-supabase";
+
+describe("getPlanLimits", () => {
+  it("returns correct limits for basic plan", () => {
+    const limits = getPlanLimits("basic");
+    expect(limits.maxAuthors).toBe(100);
+    expect(limits.maxTopics).toBe(3);
+    expect(limits.allowAutoposting).toBe(false);
+    expect(limits.maxPostsPerMonth).toBe(60);
+  });
+
+  it("returns correct limits for pro plan", () => {
+    const limits = getPlanLimits("pro");
+    expect(limits.maxAuthors).toBe(350);
+    expect(limits.allowAutoposting).toBe(true);
+    expect(limits.maxPostsPerMonth).toBe(300);
+  });
+
+  it("returns correct limits for max plan", () => {
+    const limits = getPlanLimits("max");
+    expect(limits.maxAuthors).toBe(1000);
+    expect(limits.maxPostsPerMonth).toBe(1000);
+    expect(limits.allowBusinessDocs).toBe(true);
+  });
+
+  it("returns basic limits for unknown plan", () => {
+    const limits = getPlanLimits("unknown" as any);
+    expect(limits).toEqual(PLAN_LIMITS.basic);
+  });
+});
+
+describe("getEffectiveLimits", () => {
+  it("returns base limits when no overrides", () => {
+    const limits = getEffectiveLimits("basic", null);
+    expect(limits).toEqual(PLAN_LIMITS.basic);
+  });
+
+  it("merges overrides into base limits", () => {
+    const limits = getEffectiveLimits("basic", { maxAuthors: 500 });
+    expect(limits.maxAuthors).toBe(500);
+    expect(limits.maxTopics).toBe(3); // unchanged
+    expect(limits.plan).toBe("basic"); // plan stays from base
+  });
+
+  it("does not allow overriding plan name", () => {
+    const limits = getEffectiveLimits("basic", { plan: "max" } as any);
+    expect(limits.plan).toBe("basic");
+  });
+});
+
+describe("isPlanName", () => {
+  it.each(["basic", "pro", "max", "open_beta"])(
+    "returns true for %s",
+    (plan) => {
+      expect(isPlanName(plan)).toBe(true);
+    },
+  );
+
+  it.each(["free", "enterprise", "", "Basic"])("returns false for %s", (plan) => {
+    expect(isPlanName(plan)).toBe(false);
+  });
+});
+
+describe("ADMIN_LIMITS", () => {
+  it("has infinite values for all numeric limits", () => {
+    expect(ADMIN_LIMITS.maxAuthors).toBe(Infinity);
+    expect(ADMIN_LIMITS.maxPostsPerMonth).toBe(Infinity);
+    expect(ADMIN_LIMITS.maxDailyReplyGuyPosts).toBe(Infinity);
+  });
+
+  it("has all boolean features enabled", () => {
+    expect(ADMIN_LIMITS.allowAutoposting).toBe(true);
+    expect(ADMIN_LIMITS.allowImages).toBe(true);
+    expect(ADMIN_LIMITS.allowBusinessDocs).toBe(true);
+  });
+});
+
+describe("getUserPlan", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns the user's plan from database", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "pro",
+        subscription_status: "active",
+        monthly_post_count: 10,
+        monthly_post_reset_at: new Date(
+          Date.now() + 7 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await getUserPlan(supabase as any, "user-1");
+    expect(result.plan).toBe("pro");
+    expect(result.monthlyPostCount).toBe(10);
+    expect(result.isAdmin).toBe(false);
+  });
+
+  it("defaults to basic for unknown plan", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "unknown_plan",
+        subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await getUserPlan(supabase as any, "user-1");
+    expect(result.plan).toBe("basic");
+  });
+
+  it("resets monthly post count when past reset date", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "pro",
+        subscription_status: "active",
+        monthly_post_count: 50,
+        monthly_post_reset_at: new Date(
+          Date.now() - 24 * 60 * 60 * 1000,
+        ).toISOString(), // yesterday
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await getUserPlan(supabase as any, "user-1");
+    expect(result.monthlyPostCount).toBe(0);
+    // Verify update was called to reset
+    expect(supabase.from).toHaveBeenCalledWith("users");
+  });
+
+  it("throws on database error", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: "DB error" },
+    });
+    supabase._mockTable("users", builder);
+
+    await expect(getUserPlan(supabase as any, "user-1")).rejects.toEqual({
+      message: "DB error",
+    });
+  });
+});
+
+describe("checkFeatureAllowed", () => {
+  it("returns true for admin users regardless of feature", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "basic",
+        subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: true,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkFeatureAllowed(
+      supabase as any,
+      "admin-1",
+      "allowAutoposting",
+    );
+    expect(result).toBe(true);
+  });
+
+  it("returns false for basic plan users on autoposting", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "basic",
+        subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkFeatureAllowed(
+      supabase as any,
+      "user-1",
+      "allowAutoposting",
+    );
+    expect(result).toBe(false);
+  });
+});
+
+describe("checkNumericLimit", () => {
+  it("allows when under limit", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "pro",
+        subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkNumericLimit(
+      supabase as any,
+      "user-1",
+      "maxAuthors",
+      100,
+    );
+    expect(result.allowed).toBe(true);
+    expect(result.max).toBe(350);
+  });
+
+  it("denies when at limit", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "basic",
+        subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkNumericLimit(
+      supabase as any,
+      "user-1",
+      "maxAuthors",
+      100,
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.max).toBe(100);
+  });
+
+  it("always allows for admin", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "basic",
+        subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: true,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkNumericLimit(
+      supabase as any,
+      "admin-1",
+      "maxAuthors",
+      99999,
+    );
+    expect(result.allowed).toBe(true);
+    expect(result.max).toBe(Infinity);
+  });
+});
+
+describe("incrementPostCount", () => {
+  it("uses RPC when available", async () => {
+    const supabase = createMockSupabase();
+    supabase.rpc = vi.fn().mockResolvedValue({ data: 5, error: null });
+
+    const result = await incrementPostCount(supabase as any, "user-1", 1);
+    expect(result).toBe(5);
+    expect(supabase.rpc).toHaveBeenCalledWith("increment_monthly_post_count", {
+      p_user_id: "user-1",
+      p_count: 1,
+    });
+  });
+
+  it("falls back to manual update when RPC fails", async () => {
+    const supabase = createMockSupabase();
+    supabase.rpc = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { message: "RPC error" } });
+
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: { monthly_post_count: 4 },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await incrementPostCount(supabase as any, "user-1", 1);
+    expect(result).toBe(5);
+  });
+});
