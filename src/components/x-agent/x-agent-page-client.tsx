@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Database,
-  Settings as SettingsIcon,
   Info,
   Telescope,
   Link as LinkIcon,
@@ -17,7 +16,6 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { DataGroupsDrawer } from "./data-groups-drawer";
-import { SettingsDrawer } from "./settings-drawer";
 import { PromptInput } from "./prompt-input";
 import { AgentResults } from "./agent-results";
 import { AgentProgress } from "./agent-progress";
@@ -60,7 +58,6 @@ export function XAgentPageClient({
   const [groups, setGroups] = useState<DataGroup[]>(initialGroups);
   const [settings, setSettings] = useState<AgentSettings>(initialSettings);
   const [sourcesDrawerOpen, setSourcesDrawerOpen] = useState(false);
-  const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
 
   // Prompt state
   const [prompt, setPrompt] = useState("");
@@ -95,18 +92,7 @@ export function XAgentPageClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Refresh history after a run completes
-  useEffect(() => {
-    if (
-      currentRun &&
-      (currentRun.status === "completed" || currentRun.status === "failed") &&
-      !isRunning
-    ) {
-      fetchRunHistory();
-    }
-  }, [currentRun?.status, isRunning]);
-
-  const fetchRunHistory = async () => {
+  const fetchRunHistory = useCallback(async () => {
     try {
       const res = await fetch("/api/x-agent/runs");
       if (res.ok) {
@@ -116,7 +102,18 @@ export function XAgentPageClient({
     } catch {
       // Silent fail
     }
-  };
+  }, []);
+
+  // Refresh history after a run completes
+  useEffect(() => {
+    if (
+      currentRun &&
+      (currentRun.status === "completed" || currentRun.status === "failed") &&
+      !isRunning
+    ) {
+      fetchRunHistory();
+    }
+  }, [currentRun, fetchRunHistory, isRunning]);
 
   const handleRun = useCallback(() => {
     const formData = new FormData();
@@ -269,15 +266,7 @@ export function XAgentPageClient({
               onClick={() => setSourcesDrawerOpen(true)}
             >
               <Database className="h-4 w-4 mr-1.5" />
-              Sources
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSettingsDrawerOpen(true)}
-            >
-              <SettingsIcon className="h-4 w-4 mr-1.5" />
-              Settings
+              Sources & Settings
             </Button>
           </div>
         </div>
@@ -335,10 +324,6 @@ export function XAgentPageClient({
         onOpenChange={setSourcesDrawerOpen}
         groups={groups}
         onGroupsChange={setGroups}
-      />
-      <SettingsDrawer
-        open={settingsDrawerOpen}
-        onOpenChange={setSettingsDrawerOpen}
         settings={settings}
         onSettingsChange={setSettings}
       />

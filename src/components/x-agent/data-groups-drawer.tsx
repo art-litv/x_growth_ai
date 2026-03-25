@@ -10,6 +10,10 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import {
   Trash2,
   Upload,
@@ -37,11 +41,20 @@ interface DataGroup {
   source_count: number;
 }
 
+interface AgentSettings {
+  id: string;
+  auto_add_to_content_machine: boolean;
+  voice_style_id: string | null;
+  general_prompt: string | null;
+}
+
 interface SourcesDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groups: DataGroup[];
   onGroupsChange: (groups: DataGroup[]) => void;
+  settings: AgentSettings;
+  onSettingsChange: (settings: AgentSettings) => void;
 }
 
 function getFaviconUrl(url: string): string {
@@ -64,6 +77,8 @@ export function DataGroupsDrawer({
   onOpenChange,
   groups,
   onGroupsChange,
+  settings,
+  onSettingsChange,
 }: SourcesDrawerProps) {
   const [sources, setSources] = useState<DataSource[]>([]);
   const [loadingSources, setLoadingSources] = useState(false);
@@ -71,6 +86,8 @@ export function DataGroupsDrawer({
   const [addingLink, setAddingLink] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [localSettings, setLocalSettings] = useState<AgentSettings>(settings);
   const [initialized, setInitialized] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -121,6 +138,12 @@ export function DataGroupsDrawer({
 
     init();
   }, [open, initialized, group, onGroupsChange]);
+
+  useEffect(() => {
+    if (open) {
+      setLocalSettings(settings);
+    }
+  }, [open, settings]);
 
   const handleAddLink = async () => {
     if (!linkInput.trim() || !group) return;
@@ -225,11 +248,42 @@ export function DataGroupsDrawer({
     }
   };
 
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    try {
+      const res = await fetch("/api/x-agent/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          auto_add_to_content_machine: localSettings.auto_add_to_content_machine,
+          voice_style_id: localSettings.voice_style_id,
+          general_prompt: localSettings.general_prompt,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed to save settings");
+      }
+
+      const { settings: updated } = await res.json();
+      onSettingsChange(updated);
+      setLocalSettings(updated);
+      toast.success("Settings saved");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to save settings",
+      );
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
         <SheetHeader>
-          <SheetTitle>Sources</SheetTitle>
+          <SheetTitle>Sources & Settings</SheetTitle>
           <SheetDescription>
             {sources.length} source{sources.length !== 1 ? "s" : ""} attached for research context.
           </SheetDescription>
@@ -355,6 +409,76 @@ export function DataGroupsDrawer({
             <p className="text-xs text-muted-foreground">
               PDF, DOCX, PPTX, images, audio, video (max 50MB)
             </p>
+          </div>
+
+          <div className="border-t pt-6 space-y-6">
+            <div className="space-y-1">
+              <h3 className="text-sm font-medium">Agent Settings</h3>
+              <p className="text-xs text-muted-foreground">
+                Configure default behavior for agent-generated posts and research runs.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <Label>Auto-add to Content Machine</Label>
+                <p className="text-xs text-muted-foreground">
+                  Automatically add generated posts to your content queue.
+                </p>
+              </div>
+              <Switch
+                checked={localSettings.auto_add_to_content_machine}
+                onCheckedChange={(checked) =>
+                  setLocalSettings((current) => ({
+                    ...current,
+                    auto_add_to_content_machine: checked,
+                  }))
+                }
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Voice Style</Label>
+              <ToneOfVoicePicker
+                value={localSettings.voice_style_id}
+                onChange={(styleId) =>
+                  setLocalSettings((current) => ({
+                    ...current,
+                    voice_style_id: styleId,
+                  }))
+                }
+                showAuthorStyle={false}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>General Prompt</Label>
+              <p className="text-xs text-muted-foreground">
+                Default instructions appended to every agent run.
+              </p>
+              <Textarea
+                value={localSettings.general_prompt || ""}
+                onChange={(e) =>
+                  setLocalSettings((current) => ({
+                    ...current,
+                    general_prompt: e.target.value,
+                  }))
+                }
+                placeholder="e.g. Focus on actionable insights. Keep a professional tone."
+                rows={4}
+              />
+            </div>
+
+            <Button
+              onClick={handleSaveSettings}
+              disabled={savingSettings}
+              className="w-full"
+            >
+              {savingSettings ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : null}
+              Save Settings
+            </Button>
           </div>
         </div>
       </SheetContent>
