@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { XAgentPageClient } from "@/components/x-agent/x-agent-page-client";
+import { parseAgentSettingsMeta } from "@/lib/x-agent/agent-settings-meta";
 
 export const dynamic = "force-dynamic";
 
@@ -14,10 +15,11 @@ export default async function XAgentPage() {
 
   const { data: userData } = await supabase
     .from("users")
-    .select("is_admin")
+    .select("is_admin, timezone")
     .eq("id", user.id)
     .single();
   const isAdmin = userData?.is_admin ?? false;
+  const timezone = userData?.timezone || "UTC";
 
   // Fetch data groups with source counts
   const { data: rawGroups } = await supabase
@@ -49,6 +51,8 @@ export default async function XAgentPage() {
       .single();
     settings = newSettings;
   }
+
+  const parsedSettings = parseAgentSettingsMeta(settings?.general_prompt);
 
   // Fetch recent agent runs with posts
   const { data: rawRuns } = await supabase
@@ -82,13 +86,16 @@ export default async function XAgentPage() {
   return (
     <XAgentPageClient
       isAdmin={isAdmin}
+      userTimezone={timezone}
       initialGroups={groups}
       initialSettings={{
         id: settings?.id || "",
         auto_add_to_content_machine:
           settings?.auto_add_to_content_machine || false,
         voice_style_id: settings?.voice_style_id || null,
-        general_prompt: settings?.general_prompt || null,
+        general_prompt: parsedSettings.generalPrompt,
+        daily_schedule_enabled: parsedSettings.dailyScheduleEnabled,
+        daily_schedule_time: parsedSettings.dailyScheduleTime,
       }}
       initialRuns={(rawRuns || []).map((r) => ({
         id: r.id,

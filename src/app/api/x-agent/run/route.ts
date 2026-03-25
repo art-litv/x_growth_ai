@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { callXAIWithTools } from "@/lib/ai/xai-tools";
 import { uploadFileToGemini } from "@/lib/gemini/client";
 import { createGeneratedPost } from "@/lib/supabase/queries/posts";
@@ -89,13 +89,35 @@ export async function POST(request: Request) {
           return;
         }
 
-        // Auth check
-        const supabase = await createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+        const cronSecret = request.headers.get("x-cron-secret");
+        const internalUserId = request.headers.get("x-agent-user-id");
+        const isInternalCronRequest =
+          cronSecret &&
+          internalUserId &&
+          process.env.CRON_SECRET &&
+          cronSecret === process.env.CRON_SECRET;
 
-        if (!user) {
+        const supabase = isInternalCronRequest
+          ? await createServiceClient()
+          : await createClient();
+
+        let actingUserId = internalUserId || null;
+
+        if (!isInternalCronRequest) {
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+
+          if (!user) {
+            send({ type: "error", message: "Unauthorized" });
+            closeStream();
+            return;
+          }
+
+          actingUserId = user.id;
+        }
+
+        if (!actingUserId) {
           send({ type: "error", message: "Unauthorized" });
           closeStream();
           return;
@@ -114,7 +136,7 @@ export async function POST(request: Request) {
         const { data: run, error: runError } = await supabase
           .from("agent_runs")
           .insert({
-            user_id: user.id,
+            user_id: actingUserId,
             prompt,
             data_group_id: dataGroupId,
             status: "running",
@@ -572,7 +594,7 @@ export async function POST(request: Request) {
           const { data: agentSettings } = await supabase
             .from("agent_settings")
             .select("auto_add_to_content_machine")
-            .eq("user_id", user.id)
+            .eq("user_id", actingUserId)
             .single();
 
           const autoAdd = agentSettings?.auto_add_to_content_machine || false;
@@ -664,7 +686,7 @@ Respond with ONLY valid JSON in this exact format:
             if (autoAdd) {
               try {
                 const generatedPost = await createGeneratedPost(supabase, {
-                  user_id: user.id,
+                  user_id: actingUserId,
                   title: post.title,
                   content: post.content,
                   scheduled_date: new Date().toISOString(),
@@ -737,11 +759,27 @@ Respond with ONLY valid JSON in this exact format:
 
         // Try to mark the run as failed in DB (run may not exist yet if error was early)
         try {
-          const supabase = await createClient();
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (user) {
+          const cronSecret = request.headers.get("x-cron-secret");
+          const internalUserId = request.headers.get("x-agent-user-id");
+          const isInternalCronRequest =
+            cronSecret &&
+            internalUserId &&
+            process.env.CRON_SECRET &&
+            cronSecret === process.env.CRON_SECRET;
+          const supabase = isInternalCronRequest
+            ? await createServiceClient()
+            : await createClient();
+
+          let actingUserId = internalUserId || null;
+
+          if (!isInternalCronRequest) {
+            const {
+              data: { user },
+            } = await supabase.auth.getUser();
+            actingUserId = user?.id || null;
+          }
+
+          if (actingUserId) {
             // Find latest running run for this user and mark it failed
             await supabase
               .from("agent_runs")
@@ -750,7 +788,7 @@ Respond with ONLY valid JSON in this exact format:
                 error_message: errMsg,
                 completed_at: new Date().toISOString(),
               })
-              .eq("user_id", user.id)
+              .eq("user_id", actingUserId)
               .eq("status", "running")
               .order("created_at", { ascending: false })
               .limit(1);

@@ -46,6 +46,8 @@ interface AgentSettings {
   auto_add_to_content_machine: boolean;
   voice_style_id: string | null;
   general_prompt: string | null;
+  daily_schedule_enabled: boolean;
+  daily_schedule_time: string;
 }
 
 interface SourcesDrawerProps {
@@ -54,6 +56,7 @@ interface SourcesDrawerProps {
   groups: DataGroup[];
   onGroupsChange: (groups: DataGroup[]) => void;
   settings: AgentSettings;
+  userTimezone: string;
   onSettingsChange: (settings: AgentSettings) => void;
 }
 
@@ -78,6 +81,7 @@ export function DataGroupsDrawer({
   groups,
   onGroupsChange,
   settings,
+  userTimezone,
   onSettingsChange,
 }: SourcesDrawerProps) {
   const [sources, setSources] = useState<DataSource[]>([]);
@@ -258,6 +262,8 @@ export function DataGroupsDrawer({
           auto_add_to_content_machine: localSettings.auto_add_to_content_machine,
           voice_style_id: localSettings.voice_style_id,
           general_prompt: localSettings.general_prompt,
+          daily_schedule_enabled: localSettings.daily_schedule_enabled,
+          daily_schedule_time: localSettings.daily_schedule_time,
         }),
       });
 
@@ -467,6 +473,46 @@ export function DataGroupsDrawer({
                 placeholder="e.g. Focus on actionable insights. Keep a professional tone."
                 rows={4}
               />
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <Label>Run Research Daily</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Scheduled runs use your latest research prompt and current
+                    sources/settings.
+                  </p>
+                </div>
+                <Switch
+                  checked={localSettings.daily_schedule_enabled}
+                  onCheckedChange={(checked) =>
+                    setLocalSettings((current) => ({
+                      ...current,
+                      daily_schedule_enabled: checked,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Daily Run Time</Label>
+                <Input
+                  type="time"
+                  value={localSettings.daily_schedule_time}
+                  onChange={(e) =>
+                    setLocalSettings((current) => ({
+                      ...current,
+                      daily_schedule_time: e.target.value,
+                    }))
+                  }
+                  step={60}
+                  disabled={!localSettings.daily_schedule_enabled}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Runs once per day in your timezone: {userTimezone}
+                </p>
+              </div>
             </div>
 
             <Button

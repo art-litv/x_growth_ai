@@ -35,6 +35,8 @@ interface AgentSettings {
   auto_add_to_content_machine: boolean;
   voice_style_id: string | null;
   general_prompt: string | null;
+  daily_schedule_enabled: boolean;
+  daily_schedule_time: string;
 }
 
 interface PastedLink {
@@ -44,6 +46,7 @@ interface PastedLink {
 
 interface XAgentPageClientProps {
   isAdmin: boolean;
+  userTimezone: string;
   initialGroups: DataGroup[];
   initialSettings: AgentSettings;
   initialRuns: AgentRun[];
@@ -51,6 +54,7 @@ interface XAgentPageClientProps {
 
 export function XAgentPageClient({
   isAdmin,
+  userTimezone,
   initialGroups,
   initialSettings,
   initialRuns,
@@ -173,7 +177,7 @@ export function XAgentPageClient({
     } catch {
       toast.error("Failed to stop run");
     }
-  }, [currentRun, setCurrentRun]);
+  }, [currentRun, fetchRunHistory, setCurrentRun]);
 
   const handleAddToContentMachine = async (postId: string) => {
     if (!currentRun) return;
@@ -325,6 +329,7 @@ export function XAgentPageClient({
         groups={groups}
         onGroupsChange={setGroups}
         settings={settings}
+        userTimezone={userTimezone}
         onSettingsChange={setSettings}
       />
 

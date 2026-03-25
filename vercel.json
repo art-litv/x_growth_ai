@@ -17,6 +17,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/x-agent-daily-run",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/update-analytics",
       "schedule": "0 * * * *"
     },
