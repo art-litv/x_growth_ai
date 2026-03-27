@@ -61,7 +61,17 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // Let unauthenticated API requests through (webhooks, cron, etc.)
+  // Cron routes require a shared secret
+  const isCronRoute = request.nextUrl.pathname.startsWith("/api/cron");
+  if (isCronRoute) {
+    const cronSecret = request.headers.get("x-cron-secret");
+    if (!process.env.CRON_SECRET || cronSecret !== process.env.CRON_SECRET) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return supabaseResponse;
+  }
+
+  // Let unauthenticated API requests through (webhooks, etc.)
   if (isApiRoute) {
     return supabaseResponse;
   }

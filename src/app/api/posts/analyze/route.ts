@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { primaryModel, fallbackModel } from "@/lib/ai/models";
+import { createClient } from "@/lib/supabase/server";
+import { checkFeatureAllowed } from "@/lib/plans/limits";
 
 interface TweetData {
   author: {
@@ -128,6 +130,28 @@ For each component, provide:
 
 export async function POST(request: Request) {
   try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const allowed = await checkFeatureAllowed(
+      supabase,
+      user.id,
+      "allowAiInsights",
+    );
+
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "AI insights are not available on your current plan" },
+        { status: 403 },
+      );
+    }
+
     const { url } = await request.json();
 
     if (!url) {

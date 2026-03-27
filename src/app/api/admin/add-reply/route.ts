@@ -1,16 +1,32 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-);
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 const TWITTER_API_KEY = process.env.TWITTER_API_KEY;
 
 export async function POST(request: Request) {
   try {
+    const authClient = await createClient();
+    const {
+      data: { user },
+    } = await authClient.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { data: adminCheck } = await authClient
+      .from("users")
+      .select("is_admin")
+      .eq("id", user.id)
+      .single();
+
+    if (!adminCheck?.is_admin) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const supabase = await createServiceClient();
+
     const { tweetUrl, userId } = await request.json();
 
     if (!tweetUrl || !userId) {

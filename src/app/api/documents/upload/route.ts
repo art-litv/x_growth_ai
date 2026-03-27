@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { checkFeatureAllowed } from "@/lib/plans/limits";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const MAX_DOCS_PER_CATEGORY = 5;
@@ -20,6 +21,22 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const canUseBusinessDocs = await checkFeatureAllowed(
+      supabase,
+      user.id,
+      "allowBusinessDocs",
+    );
+
+    if (!canUseBusinessDocs) {
+      return NextResponse.json(
+        {
+          error:
+            "Business Documents are not available on your current plan. Upgrade to Max to unlock this feature.",
+        },
+        { status: 403 },
+      );
     }
 
     const formData = await request.formData();
