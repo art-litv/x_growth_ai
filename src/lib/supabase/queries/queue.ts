@@ -1,13 +1,15 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import type { TablesInsert, TablesUpdate } from "@/types/database";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 type Client = SupabaseClient;
 
 export async function getPostQueue(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("post_queue")
     .select("*")
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .eq("status", "pending")
     .gt("expires_at", new Date().toISOString())
     .order("twitter_created_at", { ascending: false });
@@ -71,10 +73,11 @@ export async function markPostAsReacted(
 }
 
 export async function expireOldPosts(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { error } = await supabase
     .from("post_queue")
     .update({ status: "expired" })
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .eq("status", "pending")
     .lt("expires_at", new Date().toISOString());
 
@@ -82,10 +85,11 @@ export async function expireOldPosts(supabase: Client, userId: string) {
 }
 
 export async function getQueueCount(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { count, error } = await supabase
     .from("post_queue")
     .select("*", { count: "exact", head: true })
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .eq("status", "pending")
     .gt("expires_at", new Date().toISOString());
 
@@ -98,19 +102,21 @@ export async function markPostAsSeen(
   userId: string,
   twitterPostId: string,
 ) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { error } = await supabase
     .from("seen_posts")
-    .insert({ user_id: userId, twitter_post_id: twitterPostId });
+    .insert({ user_id: workspaceUserId, twitter_post_id: twitterPostId });
 
   // Ignore duplicate errors
   if (error && !error.message.includes("duplicate")) throw error;
 }
 
 export async function getSeenPostIds(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("seen_posts")
     .select("twitter_post_id")
-    .eq("user_id", userId);
+    .eq("user_id", workspaceUserId);
 
   if (error) throw error;
   return data.map((p) => p.twitter_post_id);

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/tooltip";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
+import { getClientOrganizationContext } from "@/lib/organization/client";
 
 export function AutopostingToggle() {
   const supabase = createClient();
@@ -18,21 +19,9 @@ export function AutopostingToggle() {
 
   useEffect(() => {
     const loadSetting = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) return;
-
-      const { data } = await supabase
-        .from("user_settings")
-        .select("autoposting_enabled")
-        .eq("user_id", user.id)
-        .single();
-
-      if (data) {
-        setEnabled(data.autoposting_enabled || false);
-      }
+      const response = await fetch("/api/settings/autoposting");
+      const data = await response.json();
+      setEnabled(Boolean(data.enabled));
       setIsLoading(false);
     };
 

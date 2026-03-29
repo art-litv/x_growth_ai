@@ -5,6 +5,7 @@ import {
   getEffectiveLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -16,6 +17,7 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   try {
     const body = await request.json();
@@ -37,7 +39,7 @@ export async function POST(request: Request) {
     const { count, error: countError } = await supabase
       .from("categories")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id);
+      .eq("user_id", accountUserId);
 
     if (countError) {
       console.error("[categories] Count error:", countError);
@@ -61,7 +63,7 @@ export async function POST(request: Request) {
     const { data: newCategory, error: insertError } = await supabase
       .from("categories")
       .insert({
-        user_id: user.id,
+        user_id: accountUserId,
         name: name.trim(),
         description: description?.trim() || null,
         color: color || null,
@@ -113,6 +115,7 @@ export async function PATCH(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   try {
     const body = await request.json();
@@ -130,7 +133,7 @@ export async function PATCH(request: Request) {
       .from("categories")
       .select("id")
       .eq("id", category_id)
-      .eq("user_id", user.id)
+      .eq("user_id", accountUserId)
       .single();
 
     if (fetchError || !existing) {

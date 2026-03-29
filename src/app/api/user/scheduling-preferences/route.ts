@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function PUT(request: Request) {
   try {
@@ -11,6 +12,7 @@ export async function PUT(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { startTime, timeGap } = await request.json();
 
@@ -20,7 +22,7 @@ export async function PUT(request: Request) {
         scheduling_start_time: startTime,
         scheduling_time_gap: timeGap,
       })
-      .eq("id", user.id);
+      .eq("id", accountUserId);
 
     if (error) {
       console.error("Failed to update scheduling preferences:", error);
@@ -50,11 +52,12 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { data, error } = await supabase
       .from("users")
       .select("scheduling_start_time, scheduling_time_gap")
-      .eq("id", user.id)
+      .eq("id", accountUserId)
       .single();
 
     if (error) {

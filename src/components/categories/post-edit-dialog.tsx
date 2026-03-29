@@ -42,6 +42,7 @@ import { format } from "date-fns";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { getClientOrganizationContext } from "@/lib/organization/client";
 
 interface ScheduledPost {
   id: string;
@@ -144,15 +145,12 @@ export function PostEditDialog({
   // Load global autoposting setting
   useEffect(() => {
     const loadGlobalSetting = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
+      const context = await getClientOrganizationContext();
 
       const { data } = await supabase
         .from("user_settings")
         .select("autoposting_enabled")
-        .eq("user_id", user.id)
+        .eq("user_id", context.accountUserId)
         .single();
 
       if (data) {

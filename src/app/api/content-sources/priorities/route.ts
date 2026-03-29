@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export type ContentSourceType =
   | "communities"
@@ -31,11 +32,12 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const { data: priorities, error } = await supabase
     .from("content_source_priorities")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .order("priority", { ascending: true });
 
   if (error) {
@@ -59,6 +61,7 @@ export async function PATCH(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const body = await request.json();
   const { source_type, item_id } = body as {
@@ -92,7 +95,7 @@ export async function PATCH(request: Request) {
   const { data: existing } = await supabase
     .from("content_source_priorities")
     .select("id, selected_topic_ids, selected_author_group_ids, selected_community_ids")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .eq("source_type", source_type)
     .single();
 
@@ -137,6 +140,7 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const body = await request.json();
   const { priorities } = body as {
@@ -181,7 +185,7 @@ export async function POST(request: Request) {
     await supabase
       .from("content_source_priorities")
       .delete()
-      .eq("user_id", user.id);
+      .eq("user_id", accountUserId);
 
     // Insert new priorities
     if (priorities.length > 0) {
@@ -189,7 +193,7 @@ export async function POST(request: Request) {
         .from("content_source_priorities")
         .insert(
           priorities.map((p) => ({
-            user_id: user.id,
+            user_id: accountUserId,
             source_type: p.source_type,
             priority: p.priority,
             is_enabled: p.is_enabled,

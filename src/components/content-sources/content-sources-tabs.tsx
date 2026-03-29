@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { getClientOrganizationContext } from "@/lib/organization/client";
+import type { ContentSourceTab } from "@/lib/organization/access";
 
 const tabs = [
   {
@@ -38,6 +41,22 @@ const tabs = [
 
 export function ContentSourcesTabs() {
   const pathname = usePathname();
+  const [allowedTabs, setAllowedTabs] = useState<ContentSourceTab[] | null>(
+    null,
+  );
+
+  useEffect(() => {
+    getClientOrganizationContext()
+      .then((context) => setAllowedTabs(context.capabilities.contentSourceTabs))
+      .catch(() => setAllowedTabs(null));
+  }, []);
+
+  const visibleTabs =
+    allowedTabs === null
+      ? tabs
+      : tabs.filter((tab) =>
+          allowedTabs.includes(tab.name.toLowerCase() as ContentSourceTab),
+        );
 
   return (
     <div className="space-y-4">
@@ -48,7 +67,7 @@ export function ContentSourcesTabs() {
       />
       <div className="border-b">
         <nav className="-mb-px flex gap-4">
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const isActive = pathname === tab.href;
             return (
               <Link

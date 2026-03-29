@@ -17,6 +17,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { TOPIC_DATA } from "@/lib/topics";
+import { getClientOrganizationContext } from "@/lib/organization/client";
 
 interface Community {
   id: string;
@@ -113,10 +114,7 @@ export function CommunitiesTab({
   const saveSelections = async () => {
     setIsSaving(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      const context = await getClientOrganizationContext();
 
       const currentIds = new Set(followedCommunityIds);
       const newIds = pendingSelections;
@@ -128,14 +126,14 @@ export function CommunitiesTab({
         await supabase
           .from("user_communities")
           .delete()
-          .eq("user_id", user.id)
+          .eq("user_id", context.accountUserId)
           .in("community_id", toRemove);
       }
 
       if (toAdd.length > 0) {
         await supabase.from("user_communities").insert(
           toAdd.map((communityId) => ({
-            user_id: user.id,
+            user_id: context.accountUserId,
             community_id: communityId,
           })),
         );
@@ -145,7 +143,7 @@ export function CommunitiesTab({
         await supabase
           .from("user_recommended_authors_cache")
           .delete()
-          .eq("user_id", user.id);
+          .eq("user_id", context.accountUserId);
       }
 
       onFollowedIdsChange([...newIds]);
@@ -175,21 +173,18 @@ export function CommunitiesTab({
 
   const unfollowCommunity = async (communityId: string) => {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      const context = await getClientOrganizationContext();
 
       await supabase
         .from("user_communities")
         .delete()
-        .eq("user_id", user.id)
+        .eq("user_id", context.accountUserId)
         .eq("community_id", communityId);
 
       await supabase
         .from("user_recommended_authors_cache")
         .delete()
-        .eq("user_id", user.id);
+        .eq("user_id", context.accountUserId);
 
       onFollowedIdsChange(
         followedCommunityIds.filter((id) => id !== communityId),

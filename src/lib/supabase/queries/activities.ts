@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 type Client = SupabaseClient;
 
@@ -16,10 +17,11 @@ export async function recordActivity(
   referenceId?: string,
   tags?: string[],
 ) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("user_activities")
     .insert({
-      user_id: userId,
+      user_id: workspaceUserId,
       activity_type: activityType,
       reference_id: referenceId,
       tags: tags || [],
@@ -30,18 +32,19 @@ export async function recordActivity(
   if (error) throw error;
 
   // Update streak after recording activity
-  await supabase.rpc("check_and_update_streak", { p_user_id: userId });
+  await supabase.rpc("check_and_update_streak", { p_user_id: workspaceUserId });
 
   return data;
 }
 
 export async function getTodayActivities(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const today = new Date().toISOString().split("T")[0];
 
   const { data, error } = await supabase
     .from("user_activities")
     .select("*")
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .eq("activity_date", today);
 
   if (error) throw error;
@@ -60,10 +63,11 @@ export async function getTodayActivityCounts(supabase: Client, userId: string) {
 }
 
 export async function getTotalActivityStats(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("user_activities")
     .select("activity_type")
-    .eq("user_id", userId);
+    .eq("user_id", workspaceUserId);
 
   if (error) throw error;
 
@@ -100,10 +104,11 @@ export async function deleteActivity(
   activityType: ActivityType,
   referenceId: string,
 ) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { error } = await supabase
     .from("user_activities")
     .delete()
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .eq("activity_type", activityType)
     .eq("reference_id", referenceId);
 
@@ -111,16 +116,17 @@ export async function deleteActivity(
 }
 
 export async function getStreak(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("streaks")
     .select("*")
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .single();
 
   if (error?.code === "PGRST116") {
     const { data: newStreak, error: insertError } = await supabase
       .from("streaks")
-      .insert({ user_id: userId, current_streak: 0, longest_streak: 0 })
+      .insert({ user_id: workspaceUserId, current_streak: 0, longest_streak: 0 })
       .select()
       .single();
 

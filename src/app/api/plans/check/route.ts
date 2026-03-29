@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getUserPlan, getEffectiveLimits, countLimitedAuthors, countAuthorGroups } from "@/lib/plans/limits";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function GET(request: Request) {
   try {
@@ -15,6 +16,7 @@ export async function GET(request: Request) {
 
     const url = new URL(request.url);
     const feature = url.searchParams.get("feature");
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const userPlan = await getUserPlan(supabase, user.id);
     const limits = getEffectiveLimits(
@@ -48,7 +50,7 @@ export async function GET(request: Request) {
           const { count } = await supabase
             .from("user_communities")
             .select("community_id", { count: "exact", head: true })
-            .eq("user_id", user.id);
+            .eq("user_id", accountUserId);
           currentCount = count ?? 0;
           break;
         }
@@ -56,7 +58,7 @@ export async function GET(request: Request) {
           const { count } = await supabase
             .from("user_topics")
             .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id);
+            .eq("user_id", accountUserId);
           currentCount = count ?? 0;
           break;
         }
@@ -68,7 +70,7 @@ export async function GET(request: Request) {
           const { count } = await supabase
             .from("content_source_priorities")
             .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id)
+            .eq("user_id", accountUserId)
             .eq("is_enabled", true);
           currentCount = count ?? 0;
           break;

@@ -44,6 +44,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { TOPIC_DATA } from "@/lib/topics";
+import { getClientOrganizationContext } from "@/lib/organization/client";
 
 import {
   Tooltip,
@@ -240,15 +241,12 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   }, [groups]);
 
   const loadGroups = async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
+    const context = await getClientOrganizationContext();
 
     const { data, error } = await supabase
       .from("author_groups")
       .select("*")
-      .eq("user_id", user.id)
+      .eq("user_id", context.accountUserId)
       .order("created_at", { ascending: true });
 
     if (!error && data) {
@@ -439,22 +437,14 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         setGroups([...groups, group]);
 
         // Fetch the newly stored authors for this group
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (user) {
-          const { data: newAuthors } = await supabase
-            .from("user_content_authors")
-            .select("*")
-            .eq("user_id", user.id)
-            .eq("group_id", group.id);
+        const { data: newAuthors } = await supabase
+          .from("user_content_authors")
+          .select("*")
+          .eq("user_id", (await getClientOrganizationContext()).accountUserId)
+          .eq("group_id", group.id);
 
-          if (newAuthors && newAuthors.length > 0) {
-            onAuthorsChange([
-              ...userAuthors,
-              ...(newAuthors as ContentAuthor[]),
-            ]);
-          }
+        if (newAuthors && newAuthors.length > 0) {
+          onAuthorsChange([...userAuthors, ...(newAuthors as ContentAuthor[])]);
         }
 
         if (autoIncludeInSources && hasAuthorsSource && group.id) {
@@ -865,7 +855,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
       const { data: refreshedAuthors } = await supabase
         .from("user_content_authors")
         .select("*")
-        .eq("user_id", (await supabase.auth.getUser()).data.user!.id)
+        .eq("user_id", (await getClientOrganizationContext()).accountUserId)
         .order("created_at", { ascending: false });
       if (refreshedAuthors) {
         onAuthorsChange(refreshedAuthors as ContentAuthor[]);

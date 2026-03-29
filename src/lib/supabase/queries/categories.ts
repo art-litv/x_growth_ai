@@ -1,9 +1,11 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import type { TablesUpdate } from "@/types/database";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 type Client = SupabaseClient;
 
 export async function getCategories(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("categories")
     .select(
@@ -16,7 +18,7 @@ export async function getCategories(supabase: Client, userId: string) {
       category_followers (*)
     `
     )
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .order("created_at", { ascending: true });
 
   if (error) throw error;
@@ -48,9 +50,10 @@ export async function createCategory(
   userId: string,
   name: string
 ) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("categories")
-    .insert({ user_id: userId, name })
+    .insert({ user_id: workspaceUserId, name })
     .select()
     .single();
 

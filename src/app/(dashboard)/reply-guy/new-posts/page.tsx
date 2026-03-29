@@ -9,6 +9,7 @@ import {
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export default async function NewPostsPage() {
   const supabase = await createClient();
@@ -17,10 +18,11 @@ export default async function NewPostsPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const [queue, userData, planData] = await Promise.all([
     getPostQueue(supabase, user.id),
-    getUser(supabase, user.id),
+    getUser(supabase, accountUserId),
     getUserPlan(supabase, user.id),
   ]);
 
@@ -54,7 +56,7 @@ export default async function NewPostsPage() {
       await serviceSupabase
         .from("post_queue")
         .update({ status: "expired" })
-        .eq("user_id", user.id)
+        .eq("user_id", accountUserId)
         .eq("status", "pending");
 
       effectiveQueue = [];

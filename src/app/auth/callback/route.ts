@@ -1,5 +1,6 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
+import { ensureUserAndOrganizationAccess } from "@/lib/organization/service";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -16,23 +17,8 @@ export async function GET(request: Request) {
       } = await supabase.auth.getUser();
 
       if (user) {
-        // Check if user exists in users table
-        const { data: existingUser } = await supabase
-          .from("users")
-          .select("id")
-          .eq("id", user.id)
-          .single();
-
-        // Create user record if it doesn't exist
-        if (!existingUser) {
-          await supabase.from("users").insert({
-            id: user.id,
-            email: user.email!,
-            full_name: user.user_metadata?.full_name || null,
-            avatar_url: user.user_metadata?.avatar_url || null,
-            onboarding_completed: false,
-          });
-        }
+        const serviceSupabase = await createServiceClient();
+        await ensureUserAndOrganizationAccess(serviceSupabase, user);
       }
 
       const forwardedHost = request.headers.get("x-forwarded-host");

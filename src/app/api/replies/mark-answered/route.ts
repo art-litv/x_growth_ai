@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,6 +12,7 @@ export async function POST(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { replyId } = await request.json();
 
@@ -25,7 +27,7 @@ export async function POST(request: NextRequest) {
       .from("post_replies")
       .update({ is_answered: true, updated_at: new Date().toISOString() })
       .eq("id", replyId)
-      .eq("user_id", user.id);
+      .eq("user_id", accountUserId);
 
     if (error) {
       console.error("Error marking reply as answered:", error);

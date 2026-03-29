@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { AuthorsPage as AuthorsPageClient } from "@/components/content-sources/authors-page";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -11,12 +12,13 @@ export default async function AuthorsPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   // Get user's content authors
   const { data: userAuthors } = await supabase
     .from("user_content_authors")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .order("created_at", { ascending: false })
     .returns<
       {
@@ -38,7 +40,7 @@ export default async function AuthorsPage() {
   const { data: userCommunities } = await supabase
     .from("user_communities")
     .select("community_id")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .returns<{ community_id: string }[]>();
 
   const communityIds = userCommunities?.map((uc) => uc.community_id) || [];

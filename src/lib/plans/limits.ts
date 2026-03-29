@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export type PlanName = "basic" | "pro" | "max" | "open_beta";
 
@@ -167,6 +168,13 @@ export function isPlanName(value: string): value is PlanName {
   );
 }
 
+async function resolveWorkspaceUserId(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<string> {
+  return resolveWorkspaceAccountUserId(supabase, userId);
+}
+
 /**
  * Fetch the user's current plan from the `users` table.
  * Also resets `monthly_post_count` if the reset date has passed.
@@ -182,12 +190,13 @@ export async function getUserPlan(
   isAdmin: boolean;
   planLimitsOverride: Partial<PlanLimits> | null;
 }> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   const { data, error } = await supabase
     .from("users")
     .select(
       "subscription_plan, subscription_status, monthly_post_count, monthly_post_reset_at, subscription_period_end, is_admin, plan_limits_override",
     )
-    .eq("id", userId)
+    .eq("id", workspaceUserId)
     .single();
 
   if (error) throw error;
@@ -213,7 +222,7 @@ export async function getUserPlan(
           1,
         ).toISOString(),
       })
-      .eq("id", userId);
+      .eq("id", workspaceUserId);
   }
 
   return {
@@ -235,8 +244,9 @@ export async function incrementPostCount(
   userId: string,
   count: number = 1,
 ): Promise<number> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   const { data, error } = await supabase.rpc("increment_monthly_post_count", {
-    p_user_id: userId,
+    p_user_id: workspaceUserId,
     p_count: count,
   });
 
@@ -250,7 +260,7 @@ export async function incrementPostCount(
     const { data: user, error: fetchErr } = await supabase
       .from("users")
       .select("monthly_post_count")
-      .eq("id", userId)
+      .eq("id", workspaceUserId)
       .single();
 
     if (fetchErr) {
@@ -265,7 +275,7 @@ export async function incrementPostCount(
     const { error: updateErr } = await supabase
       .from("users")
       .update({ monthly_post_count: newCount })
-      .eq("id", userId);
+      .eq("id", workspaceUserId);
 
     if (updateErr) {
       console.error(
@@ -332,9 +342,10 @@ export async function checkDailyAuthorOps(
   userId: string,
   opsCount: number,
 ): Promise<{ allowed: boolean; remaining: number }> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
     supabase,
-    userId,
+    workspaceUserId,
   );
   if (isAdmin) return { allowed: true, remaining: Infinity };
 
@@ -342,7 +353,7 @@ export async function checkDailyAuthorOps(
   const { data: userData, error: userError } = await supabase
     .from("users")
     .select("daily_author_ops_count, daily_author_ops_date, onboarding_completed")
-    .eq("id", userId)
+    .eq("id", workspaceUserId)
     .single();
 
   if (userError) throw userError;
@@ -376,10 +387,11 @@ export async function incrementDailyAuthorOps(
   userId: string,
   count: number,
 ): Promise<void> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   const { data, error: fetchError } = await supabase
     .from("users")
     .select("daily_author_ops_count, daily_author_ops_date, onboarding_completed")
-    .eq("id", userId)
+    .eq("id", workspaceUserId)
     .single();
 
   if (fetchError) throw fetchError;
@@ -399,7 +411,7 @@ export async function incrementDailyAuthorOps(
       daily_author_ops_count: currentCount + count,
       daily_author_ops_date: today,
     })
-    .eq("id", userId);
+    .eq("id", workspaceUserId);
 
   if (updateError) throw updateError;
 }
@@ -413,11 +425,12 @@ export async function countLimitedAuthors(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<number> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   // Get group IDs that are public references (from our DB)
   const { data: excludedGroups } = await supabase
     .from("author_groups")
     .select("id")
-    .eq("user_id", userId)
+    .eq("user_id", workspaceUserId)
     .eq("is_public_reference", true);
 
   const excludedGroupIds = (excludedGroups || []).map((g) => g.id);
@@ -426,7 +439,7 @@ export async function countLimitedAuthors(
   let query = supabase
     .from("user_content_authors")
     .select("id", { count: "exact", head: true })
-    .eq("user_id", userId);
+    .eq("user_id", workspaceUserId);
 
   if (excludedGroupIds.length > 0) {
     query = query.not("group_id", "in", `(${excludedGroupIds.join(",")})`);
@@ -449,10 +462,11 @@ export async function countAuthorGroups(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<number> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   const { count, error } = await supabase
     .from("author_groups")
     .select("id", { count: "exact", head: true })
-    .eq("user_id", userId);
+    .eq("user_id", workspaceUserId);
 
   if (error) {
     console.error("[countAuthorGroups] Error:", error);

@@ -6,6 +6,7 @@ import {
   getEffectiveLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function CommunitiesPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   // Get all twitter communities
   const { data: allCommunities } = await supabase
@@ -27,7 +29,7 @@ export default async function CommunitiesPage() {
   const { data: userCommunities } = (await supabase
     .from("user_communities")
     .select("community_id")
-    .eq("user_id", user.id)) as { data: { community_id: string }[] | null };
+    .eq("user_id", accountUserId)) as { data: { community_id: string }[] | null };
 
   const followedCommunityIds =
     userCommunities?.map((uc) => uc.community_id) || [];

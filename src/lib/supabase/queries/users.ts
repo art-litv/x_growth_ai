@@ -1,13 +1,15 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import type { TablesUpdate } from "@/types/database";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 type Client = SupabaseClient;
 
 export async function getUser(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("users")
     .select("*")
-    .eq("id", userId)
+    .eq("id", workspaceUserId)
     .single();
 
   if (error) throw error;
@@ -35,6 +37,7 @@ export async function completeOnboarding(supabase: Client, userId: string) {
 }
 
 export async function getUserWithSettings(supabase: Client, userId: string) {
+  const workspaceUserId = await resolveWorkspaceAccountUserId(supabase, userId);
   const { data, error } = await supabase
     .from("users")
     .select(
@@ -43,7 +46,7 @@ export async function getUserWithSettings(supabase: Client, userId: string) {
       user_settings (*)
     `
     )
-    .eq("id", userId)
+    .eq("id", workspaceUserId)
     .single();
 
   if (error) throw error;

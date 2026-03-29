@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { getUserPlan, getEffectiveLimits } from "@/lib/plans/limits";
 import { fetchPostsForUser } from "@/lib/twitter/fetch-posts-for-user";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function GET() {
   try {
@@ -14,6 +15,7 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
       supabase,
@@ -37,7 +39,7 @@ export async function GET() {
       .select(
         "daily_force_refresh_count, daily_force_refresh_reset_at",
       )
-      .eq("id", user.id)
+      .eq("id", accountUserId)
       .single();
 
     if (error) throw error;
@@ -78,6 +80,7 @@ export async function POST() {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
       supabase,
@@ -103,7 +106,7 @@ export async function POST() {
       .select(
         "id, email, twitter_username, allowed_languages, ban_words, daily_force_refresh_count, daily_force_refresh_reset_at",
       )
-      .eq("id", user.id)
+      .eq("id", accountUserId)
       .single();
 
     if (userError) throw userError;
@@ -166,7 +169,7 @@ export async function POST() {
         daily_force_refresh_reset_at: resetAt,
         last_force_refresh_at: now.toISOString(),
       })
-      .eq("id", user.id);
+      .eq("id", accountUserId);
 
     return NextResponse.json({
       success: true,

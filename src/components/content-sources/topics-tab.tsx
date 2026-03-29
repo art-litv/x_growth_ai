@@ -110,11 +110,6 @@ export function TopicsTab({
   const handleSubmit = async (data: TopicFormData) => {
     setIsLoading(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
       if (dialogMode === "create") {
         // Create via API (enforces backend limit)
         const res = await fetch("/api/content-sources/categories", {

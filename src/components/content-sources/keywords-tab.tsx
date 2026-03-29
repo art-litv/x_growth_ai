@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, X, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import { getClientOrganizationContext } from "@/lib/organization/client";
 
 interface Keyword {
   id: string;
@@ -35,14 +36,11 @@ export function KeywordsTab({ keywords, onKeywordsChange }: KeywordsTabProps) {
 
     setIsAdding(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
+      const context = await getClientOrganizationContext();
 
       const { data, error } = await supabase
         .from("keywords")
-        .insert({ user_id: user.id, keyword })
+        .insert({ user_id: context.accountUserId, keyword })
         .select()
         .single();
 

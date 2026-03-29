@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { getOrganizationCapabilities } from "@/lib/organization/access";
+import {
+  canShowSidebarItem,
+  getSidebarAccountLabel,
+} from "@/lib/organization/sidebar";
+
+describe("organization sidebar visibility", () => {
+  it("fails closed before capabilities are loaded", () => {
+    expect(canShowSidebarItem("/settings", null)).toBe(false);
+    expect(canShowSidebarItem("/categories", null)).toBe(false);
+  });
+
+  it("shows only reply-guy navigation for reply-guy members", () => {
+    const capabilities = getOrganizationCapabilities({
+      role: "reply_guy",
+      workspacePlan: "max",
+    });
+
+    expect(canShowSidebarItem("/reply-guy/new-posts", capabilities)).toBe(true);
+    expect(canShowSidebarItem("/post-analyzer", capabilities)).toBe(true);
+    expect(canShowSidebarItem("/content-sources/authors", capabilities)).toBe(
+      true,
+    );
+    expect(canShowSidebarItem("/", capabilities)).toBe(false);
+    expect(canShowSidebarItem("/categories", capabilities)).toBe(false);
+    expect(canShowSidebarItem("/settings", capabilities)).toBe(false);
+    expect(canShowSidebarItem("/settings/billing", capabilities)).toBe(false);
+    expect(canShowSidebarItem("/organization", capabilities)).toBe(false);
+  });
+
+  it("shows the member role instead of the owner's plan in the sidebar account label", () => {
+    expect(getSidebarAccountLabel("reply_guy", "max")).toBe("Reply Guy");
+    expect(getSidebarAccountLabel("content_creator", "max")).toBe(
+      "Content Creator",
+    );
+    expect(getSidebarAccountLabel("owner", "max")).toBe("Max Plan");
+  });
+});

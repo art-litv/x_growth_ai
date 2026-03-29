@@ -6,6 +6,7 @@ import {
   FetchProgress,
 } from "@/lib/twitter/fetch-posts-for-user";
 import { expireOldPosts } from "@/lib/supabase/queries/queue";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function POST() {
   try {
@@ -20,6 +21,7 @@ export async function POST() {
         headers: { "Content-Type": "application/json" },
       });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
       supabase,
@@ -42,7 +44,7 @@ export async function POST() {
       .select(
         "id, email, twitter_username, allowed_languages, ban_words, daily_force_refresh_count, daily_force_refresh_reset_at",
       )
-      .eq("id", user.id)
+      .eq("id", accountUserId)
       .single();
 
     if (userError) throw userError;
@@ -87,7 +89,7 @@ export async function POST() {
     );
 
     // Expire old posts before fetching
-    await expireOldPosts(serviceSupabase, user.id);
+    await expireOldPosts(serviceSupabase, accountUserId);
 
     const encoder = new TextEncoder();
     let totalPosts = 0;
@@ -122,7 +124,7 @@ export async function POST() {
               daily_force_refresh_reset_at: resetAt,
               last_force_refresh_at: now.toISOString(),
             })
-            .eq("id", user.id);
+            .eq("id", accountUserId);
 
           sendEvent({
             type: "complete",

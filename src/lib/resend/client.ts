@@ -1,5 +1,7 @@
 import { Resend } from "resend";
+import { render } from "@react-email/components";
 import { FeedbackSubmittedEmail } from "@/lib/email/feedback-submitted";
+import { OrganizationInviteEmail } from "@/lib/email/organization-invite";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -79,6 +81,15 @@ interface SendFeedbackNotificationParams {
   pageUrl: string | null;
 }
 
+interface SendOrganizationInviteEmailParams {
+  to: string;
+  inviteUrl: string;
+  invitedByEmail: string | null;
+  invitedEmail: string;
+  roleLabel: string;
+  roleDescription: string;
+}
+
 export async function sendFeedbackNotification({
   adminEmails,
   type,
@@ -114,6 +125,38 @@ export async function sendFeedbackNotification({
     return { success: true };
   } catch (error) {
     console.error("[feedback] Failed to send admin notification:", error);
+    return { success: false, error };
+  }
+}
+
+export async function sendOrganizationInviteEmail({
+  to,
+  inviteUrl,
+  invitedByEmail,
+  invitedEmail,
+  roleLabel,
+  roleDescription,
+}: SendOrganizationInviteEmailParams) {
+  try {
+    const html = await render(
+      OrganizationInviteEmail({
+        acceptUrl: inviteUrl,
+        invitedByEmail,
+        invitedEmail,
+        roleLabel,
+        roleDescription,
+      }),
+    );
+
+    await resend.emails.send({
+      from: "Commeta <notifications@aisosupport.space>",
+      to,
+      subject: "You were invited to join a Commeta workspace",
+      html,
+    });
+    return { success: true };
+  } catch (error) {
+    console.error("[organization-invite] Failed to send invite email:", error);
     return { success: false, error };
   }
 }

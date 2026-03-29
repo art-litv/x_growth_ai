@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkFeatureAllowed } from "@/lib/plans/limits";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function PATCH(request: Request) {
   try {
@@ -14,6 +15,7 @@ export async function PATCH(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     // Plan enforcement: autoposting requires Pro+
     if (enabled) {
@@ -39,7 +41,7 @@ export async function PATCH(request: Request) {
         autoposting_enabled: enabled,
         updated_at: new Date().toISOString(),
       })
-      .eq("user_id", user.id);
+      .eq("user_id", accountUserId);
 
     if (error) {
       console.error("Failed to update autoposting setting:", error);
@@ -69,11 +71,12 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     const { data, error } = await supabase
       .from("user_settings")
       .select("autoposting_enabled")
-      .eq("user_id", user.id)
+      .eq("user_id", accountUserId)
       .single();
 
     if (error) {

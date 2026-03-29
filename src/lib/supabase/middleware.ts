@@ -1,5 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  canAccessApiPath,
+  canAccessDashboardPath,
+  getDefaultContentSourcesPath,
+  getDefaultDashboardPath,
+} from "@/lib/organization/access";
+import { getOrganizationContextForUser } from "@/lib/organization/server";
+import { createServiceClient } from "@/lib/supabase/server";
+import { ensureUserAndOrganizationAccess } from "@/lib/organization/service";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -33,8 +42,18 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (user) {
+    const serviceSupabase = await createServiceClient();
+    await ensureUserAndOrganizationAccess(serviceSupabase, user);
+  }
+
   // Define public routes that don't require authentication
-  const publicRoutes = ["/login", "/signup", "/auth/callback"];
+  const publicRoutes = [
+    "/login",
+    "/signup",
+    "/auth/callback",
+    "/organization/accept",
+  ];
   const isPublicRoute = publicRoutes.some((route) =>
     request.nextUrl.pathname.startsWith(route),
   );
@@ -44,6 +63,11 @@ export async function updateSession(request: NextRequest) {
 
   // Block suspended users from all API routes
   if (isApiRoute && user) {
+    const organizationContext = await getOrganizationContextForUser(user.id);
+    if (!canAccessApiPath(request.nextUrl.pathname, organizationContext.capabilities)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { data: apiUserData } = await supabase
       .from("users")
       .select("is_suspended")
@@ -106,6 +130,23 @@ export async function updateSession(request: NextRequest) {
     if (userData && !userData.onboarding_completed) {
       const url = request.nextUrl.clone();
       url.pathname = "/onboarding";
+      return NextResponse.redirect(url);
+    }
+
+    const organizationContext = await getOrganizationContextForUser(user.id);
+    if (
+      !request.nextUrl.pathname.startsWith("/onboarding") &&
+      !request.nextUrl.pathname.startsWith("/pricing") &&
+      !request.nextUrl.pathname.startsWith("/beta-expired") &&
+      !canAccessDashboardPath(
+        request.nextUrl.pathname,
+        organizationContext.capabilities,
+      )
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = request.nextUrl.pathname.startsWith("/content-sources")
+        ? getDefaultContentSourcesPath(organizationContext.capabilities)
+        : getDefaultDashboardPath(organizationContext.capabilities);
       return NextResponse.redirect(url);
     }
 

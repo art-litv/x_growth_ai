@@ -5,6 +5,7 @@ import {
   getEffectiveLimits,
   ADMIN_LIMITS,
 } from "@/lib/plans/limits";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -20,6 +21,7 @@ export async function PUT(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
     // Fetch user's plan to determine limits
     const userPlan = await getUserPlan(supabase, user.id);
@@ -61,7 +63,7 @@ export async function PUT(request: Request) {
         daily_posts_goal: validatedPostsGoal,
         updated_at: new Date().toISOString(),
       })
-      .eq("user_id", user.id);
+      .eq("user_id", accountUserId);
 
     if (error) {
       console.error("Failed to update settings:", error);

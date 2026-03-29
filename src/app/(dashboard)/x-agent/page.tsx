@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { XAgentPageClient } from "@/components/x-agent/x-agent-page-client";
 import { parseAgentSettingsMeta } from "@/lib/x-agent/agent-settings-meta";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,12 @@ export default async function XAgentPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const { data: userData } = await supabase
     .from("users")
     .select("is_admin, timezone")
-    .eq("id", user.id)
+    .eq("id", accountUserId)
     .single();
   const isAdmin = userData?.is_admin ?? false;
   const timezone = userData?.timezone || "UTC";
@@ -25,7 +27,7 @@ export default async function XAgentPage() {
   const { data: rawGroups } = await supabase
     .from("agent_data_groups")
     .select("*, agent_data_sources(id)")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .order("created_at", { ascending: false });
 
   const groups = (rawGroups || []).map((g) => ({
@@ -39,14 +41,14 @@ export default async function XAgentPage() {
   const { data: existingSettings } = await supabase
     .from("agent_settings")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .single();
 
   let settings = existingSettings;
   if (!settings) {
     const { data: newSettings } = await supabase
       .from("agent_settings")
-      .insert({ user_id: user.id })
+      .insert({ user_id: accountUserId })
       .select()
       .single();
     settings = newSettings;
@@ -79,7 +81,7 @@ export default async function XAgentPage() {
       )
     `,
     )
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .order("created_at", { ascending: false })
     .limit(20);
 

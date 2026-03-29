@@ -31,6 +31,15 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
+import { getClientOrganizationContext } from "@/lib/organization/client";
+import type {
+  OrganizationCapabilities,
+  OrganizationRole,
+} from "@/lib/organization/access";
+import {
+  canShowSidebarItem,
+  getSidebarAccountLabel,
+} from "@/lib/organization/sidebar";
 
 type NavChild = {
   name: string;
@@ -72,14 +81,10 @@ interface UserInfo {
   avatarUrl: string | null;
   isAdmin: boolean;
   subscriptionPlan: string;
+  organizationRole: OrganizationRole;
   isBlueVerified: boolean;
+  capabilities: OrganizationCapabilities | null;
 }
-
-const PLAN_LABELS: Record<string, string> = {
-  basic: "Basic Plan",
-  pro: "Pro Plan",
-  max: "Max Plan",
-};
 
 const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
 
@@ -129,16 +134,22 @@ export function Sidebar() {
 
         const { data: userData } = await supabase
           .from("users")
-          .select("is_admin, subscription_plan, is_blue_verified")
+          .select("is_admin, is_blue_verified")
           .eq("id", user.id)
           .single();
+
+        const organizationContext = await getClientOrganizationContext().catch(
+          () => null,
+        );
 
         setUserInfo({
           fullName,
           avatarUrl,
           isAdmin: userData?.is_admin || false,
-          subscriptionPlan: userData?.subscription_plan || "basic",
+          subscriptionPlan: organizationContext?.workspacePlan || "basic",
+          organizationRole: organizationContext?.role || "owner",
           isBlueVerified: userData?.is_blue_verified || false,
+          capabilities: organizationContext?.capabilities ?? null,
         });
       }
     };
@@ -286,6 +297,20 @@ export function Sidebar() {
     );
   };
 
+  const visibleNavigation = userInfo
+    ? navigation.filter((item) =>
+        canShowSidebarItem(item.href ?? "", userInfo.capabilities),
+      )
+    : [];
+
+  if (userInfo?.capabilities?.canAccessOrganization) {
+    visibleNavigation.splice(visibleNavigation.length - 2, 0, {
+      name: "Organization",
+      href: "/organization",
+      icon: Shield,
+    });
+  }
+
   return (
     <>
       {/* Desktop sidebar */}
@@ -313,8 +338,10 @@ export function Sidebar() {
               <TooltipContent side="right">
                 <p className="font-semibold">{userInfo?.fullName || "User"}</p>
                 <p className="text-xs opacity-75">
-                  {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                    "Basic Plan"}
+                  {getSidebarAccountLabel(
+                    userInfo?.organizationRole ?? null,
+                    userInfo?.subscriptionPlan ?? "basic",
+                  )}
                 </p>
               </TooltipContent>
             </Tooltip>
@@ -340,8 +367,10 @@ export function Sidebar() {
                     )}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {PLAN_LABELS[userInfo?.subscriptionPlan ?? "basic"] ??
-                      "Basic Plan"}
+                    {getSidebarAccountLabel(
+                      userInfo?.organizationRole ?? null,
+                      userInfo?.subscriptionPlan ?? "basic",
+                    )}
                   </span>
                 </div>
               </div>
@@ -353,8 +382,8 @@ export function Sidebar() {
         {/* Navigation */}
         <nav className={cn("flex-1 space-y-1", isCollapsed ? "px-2" : "px-3")}>
           {isCollapsed
-            ? navigation.map((item) => renderCollapsedNavItem(item))
-            : navigation.map((item) => renderNavItem(item))}
+            ? visibleNavigation.map((item) => renderCollapsedNavItem(item))
+            : visibleNavigation.map((item) => renderNavItem(item))}
         </nav>
 
         {/* Admin link */}

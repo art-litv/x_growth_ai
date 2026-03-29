@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCategories } from "@/lib/supabase/queries/categories";
 import { CategoriesPageClient } from "@/components/categories/categories-page-client";
 import { getUserPlan, getPlanLimits, ADMIN_LIMITS } from "@/lib/plans/limits";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 // Disable caching to always fetch fresh user preferences
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export default async function CategoriesPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const { plan, isAdmin } = await getUserPlan(supabase, user.id);
   const limits = isAdmin ? ADMIN_LIMITS : getPlanLimits(plan);
@@ -24,14 +26,14 @@ export default async function CategoriesPage() {
   const { data: keywords } = await supabase
     .from("keywords")
     .select("*")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .order("keyword", { ascending: true });
 
   // Get user settings for daily posts goal and default tone
   const { data: settings } = await supabase
     .from("user_settings")
     .select("daily_posts_goal, default_tone_of_voice")
-    .eq("user_id", user.id)
+    .eq("user_id", accountUserId)
     .single<{
       daily_posts_goal: number | null;
       default_tone_of_voice: string | null;
@@ -43,7 +45,7 @@ export default async function CategoriesPage() {
     .select(
       "scheduling_start_time, scheduling_time_gap, twitter_character_limit",
     )
-    .eq("id", user.id)
+    .eq("id", accountUserId)
     .single<{
       scheduling_start_time: string | null;
       scheduling_time_gap: number | null;
@@ -86,7 +88,7 @@ export default async function CategoriesPage() {
         schedule_runs (voice_style_id, author_username)
       `,
       )
-      .eq("user_id", user.id)
+      .eq("user_id", accountUserId)
       .not("scheduled_date", "is", null)
       .order("scheduled_date", { ascending: true });
 

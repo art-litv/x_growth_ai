@@ -2,6 +2,7 @@ import { TwitterApi } from "twitter-api-v2";
 import { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { decryptNullable, encryptNullable } from "@/lib/crypto/tokens";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -16,11 +17,12 @@ export async function getValidTwitterToken(
   options?: GetValidTwitterTokenOptions,
 ): Promise<string | null> {
   const supabase = options?.supabase ?? (await createClient());
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, userId);
 
   const { data: userData } = await supabase
     .from("users")
     .select("twitter_access_token_encrypted, twitter_refresh_token_encrypted")
-    .eq("id", userId)
+    .eq("id", accountUserId)
     .single();
 
   const accessToken = decryptNullable(userData?.twitter_access_token_encrypted);
@@ -65,7 +67,7 @@ export async function getValidTwitterToken(
             ? encryptNullable(newRefreshToken)
             : null,
         })
-        .eq("id", userId);
+        .eq("id", accountUserId);
 
       return newAccessToken;
     } catch (refreshError) {
@@ -77,7 +79,7 @@ export async function getValidTwitterToken(
         .select(
           "twitter_access_token_encrypted, twitter_refresh_token_encrypted",
         )
-        .eq("id", userId)
+        .eq("id", accountUserId)
         .single();
 
       const freshAccessToken = decryptNullable(
@@ -99,7 +101,7 @@ export async function getValidTwitterToken(
           twitter_access_token_encrypted: null,
           twitter_refresh_token_encrypted: null,
         })
-        .eq("id", userId);
+        .eq("id", accountUserId);
 
       return null;
     }

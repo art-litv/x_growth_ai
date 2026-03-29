@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { RequiredSourcesOverlay } from "@/components/reply-guy/required-sources-overlay";
 import { GoalsWarningOverlay } from "@/components/reply-guy/goals-warning-overlay";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export default async function ReplyGuyLayout({
   children,
@@ -19,6 +20,7 @@ export default async function ReplyGuyLayout({
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
+  const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const [
     { data: priorities },
@@ -28,17 +30,17 @@ export default async function ReplyGuyLayout({
     supabase
       .from("content_source_priorities")
       .select("id, is_enabled")
-      .eq("user_id", user.id),
+      .eq("user_id", accountUserId),
     supabase
       .from("post_queue")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
+      .eq("user_id", accountUserId)
       .eq("status", "pending")
       .gt("expires_at", new Date().toISOString()),
     supabase
       .from("post_replies")
       .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
+      .eq("user_id", accountUserId)
       .or("is_answered.is.null,is_answered.eq.false"),
   ]);
 
