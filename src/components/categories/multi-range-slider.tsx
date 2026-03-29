@@ -37,6 +37,13 @@ export function MultiRangeSlider({
   const containerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState<number | null>(null);
 
+  const getSegmentLabel = useCallback((category: CategoryDistribution) => {
+    const percentage = Math.round(category.percentage);
+    return category.percentage >= 15
+      ? `${category.categoryName} - ${percentage}%`
+      : `${percentage}%`;
+  }, []);
+
   const handleMouseDown = useCallback((index: number) => {
     setIsDragging(index);
   }, []);
@@ -122,13 +129,18 @@ export function MultiRangeSlider({
 
   if (categories.length === 1) {
     return (
-      <div className={cn("space-y-2", className)}>
-        <div className="h-10 rounded-md overflow-hidden flex">
+      <div className={cn("w-full min-w-0 max-w-full space-y-2", className)}>
+        <div className="flex h-10 w-full max-w-full overflow-hidden rounded-md">
           <div
-            className="h-full flex items-center justify-center text-white text-sm font-medium"
-            style={{ width: "100%", backgroundColor: categories[0].color }}
+            className="flex h-full w-full min-w-0 items-center justify-center overflow-hidden px-2 text-xs font-medium text-white"
+            style={{
+              backgroundColor: categories[0].color,
+            }}
+            title={`${categories[0].categoryName} - 100%`}
           >
-            {categories[0].categoryName} - 100%
+            <span className="block w-full truncate text-center leading-none">
+              {categories[0].categoryName} - 100%
+            </span>
           </div>
         </div>
       </div>
@@ -136,49 +148,52 @@ export function MultiRangeSlider({
   }
 
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("w-full min-w-0 max-w-full space-y-2", className)}>
       <div
         ref={containerRef}
-        className="h-10 rounded-md overflow-hidden flex relative select-none"
+        className="relative flex h-10 w-full max-w-full select-none overflow-hidden rounded-md"
       >
         {categories.map((category, index) => (
           <div
             key={category.categoryId}
-            className="h-full flex items-center justify-center text-white text-xs font-medium relative"
+            className="relative flex h-full min-w-0 items-center justify-center overflow-hidden text-[10px] font-medium text-white sm:text-xs"
             style={{
               width: `${category.percentage}%`,
               backgroundColor: category.color,
             }}
+            title={`${category.categoryName} - ${Math.round(category.percentage)}%`}
           >
-            <span className="truncate px-1">
-              {category.percentage >= 15 ? `${category.categoryName} - ` : ""}
-              {Math.round(category.percentage)}%
+            <span className="block w-full truncate px-1.5 text-center leading-none">
+              {getSegmentLabel(category)}
             </span>
             {index < categories.length - 1 && (
               <div
-                className="absolute right-0 top-0 bottom-0 w-3 cursor-ew-resize z-10 flex items-center justify-center hover:bg-black/20 transition-colors"
+                className="absolute right-0 top-0 bottom-0 z-10 flex w-3 cursor-ew-resize items-center justify-center transition-colors hover:bg-black/20"
                 onMouseDown={(e) => {
                   e.preventDefault();
                   handleMouseDown(index);
                 }}
               >
-                <div className="w-0.5 h-6 bg-white/50 rounded-full" />
+                <div className="h-6 w-0.5 rounded-full bg-white/50" />
               </div>
             )}
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 max-h-16 overflow-y-auto">
+      <div className="flex max-w-full flex-wrap gap-x-3 gap-y-1 overflow-y-auto">
         {categories.map((category) => (
           <div
             key={category.categoryId}
-            className="flex items-center gap-1.5 text-xs min-w-0"
+            className="flex min-w-0 max-w-full items-center gap-1.5 text-xs"
           >
             <div
               className="w-3 h-3 rounded-sm shrink-0"
               style={{ backgroundColor: category.color }}
             />
-            <span className="text-muted-foreground truncate">
+            <span
+              className="block max-w-full truncate text-muted-foreground"
+              title={`${category.categoryName}: ${Math.round(category.percentage)}%`}
+            >
               {category.categoryName}: {Math.round(category.percentage)}%
             </span>
           </div>

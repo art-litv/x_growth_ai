@@ -101,7 +101,6 @@ export function SchedulePostsDialog({
       const categoryTone = category?.default_tone_of_voice || defaultTone;
       const style = VOICE_STYLES.find((s) => s.id === categoryTone);
       if (style) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setVoiceStyle(style);
       }
       // Preselect author from category if available
@@ -168,7 +167,6 @@ export function SchedulePostsDialog({
   useEffect(() => {
     if (selectedCategories.length > 0) {
       const percentages = calculateDistribution(selectedCategories.length);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedCategories((prev) =>
         prev.map((c, i) => ({
           ...c,
@@ -321,12 +319,12 @@ export function SchedulePostsDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="w-[72rem] !max-w-3xl">
+      <DialogContent className="w-[72rem] !max-w-3xl overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>Schedule posts</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* Date Range Selection */}
           <div className="space-y-2">
             <Label>Schedule for</Label>
@@ -394,7 +392,7 @@ export function SchedulePostsDialog({
 
           {/* Distribution Slider */}
           {selectedCategories.length ? (
-            <div className="space-y-2">
+            <div className="min-w-0 max-w-full space-y-2">
               <Label>Distribution</Label>
               <MultiRangeSlider
                 categories={selectedCategories}
