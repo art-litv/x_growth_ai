@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useReplyGuy } from "@/components/reply-guy/reply-guy-context";
 import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
@@ -28,18 +27,15 @@ interface QueuedPost {
 
 interface UseReplyQueueProps {
   initialQueue: QueuedPost[];
-  userTimezone: string;
   twitterCharacterLimit?: number;
   mobileMode?: boolean;
 }
 
 export function useReplyQueue({
   initialQueue,
-  userTimezone,
   mobileMode = false,
 }: UseReplyQueueProps) {
   const { decrementQueueCount, setQueueCount } = useReplyGuy();
-  const router = useRouter();
 
   const [queue, setQueue] = useState(initialQueue);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -76,7 +72,19 @@ export function useReplyQueue({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQueueKey, setQueueCount]);
 
-  const currentPost = queue[currentIndex];
+  useEffect(() => {
+    if (queue.length === 0) {
+      setCurrentIndex(0);
+      return;
+    }
+
+    setCurrentIndex((prev) => Math.min(prev, queue.length - 1));
+  }, [queue.length]);
+
+  const currentPost =
+    queue.length > 0
+      ? queue[Math.min(currentIndex, queue.length - 1)]
+      : undefined;
 
   // Queue expiry timer: check every 60s if youngest post is >2 hours old
   useEffect(() => {
@@ -103,24 +111,28 @@ export function useReplyQueue({
   }, [queue, setQueueCount]);
 
   const moveToNext = useCallback(() => {
+    if (!currentPost) return;
+
     setSuggestions([]);
+    const removalIndex = queue.findIndex((post) => post.id === currentPost.id);
+    if (removalIndex === -1) return;
 
-    setLastRemovedPost(queue[currentIndex]);
+    const nextQueue = queue.filter((post) => post.id !== currentPost.id);
+    const nextIndex =
+      nextQueue.length === 0 ? 0 : Math.min(removalIndex, nextQueue.length - 1);
 
-    const newQueue = queue.filter((_, i) => i !== currentIndex);
-    setQueue(newQueue);
+    setQueue(nextQueue);
+    setLastRemovedPost(currentPost);
     decrementQueueCount();
 
-    if (newQueue.length === 0) {
+    if (nextQueue.length === 0) {
       setCurrentIndex(0);
       setCanGoBack(false);
-    } else if (currentIndex >= newQueue.length) {
-      setCurrentIndex(newQueue.length - 1);
-      setCanGoBack(true);
     } else {
+      setCurrentIndex(nextIndex);
       setCanGoBack(true);
     }
-  }, [queue, currentIndex, decrementQueueCount]);
+  }, [queue, currentPost, decrementQueueCount]);
 
   const handleReaction = useCallback(
     async (reaction: "like" | "dislike" | "skip") => {

@@ -1,7 +1,13 @@
 "use client";
 
-import { useRef } from "react";
-import { motion, useMotionValue, useTransform, animate } from "framer-motion";
+import { useEffect, useRef } from "react";
+import {
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useTransform,
+  animate,
+} from "framer-motion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,9 +63,28 @@ export function MobileSwipeCard({
 }: MobileSwipeCardProps) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-200, 0, 200], [-12, 0, 12]);
-  const skipOpacity = useTransform(x, [-SWIPE_THRESHOLD, -40], [1, 0]);
-  const engageOpacity = useTransform(x, [40, SWIPE_THRESHOLD], [0, 1]);
+  const skipOpacity = useTransform(x, [-SWIPE_THRESHOLD, -24, 0], [1, 0.28, 0]);
+  const engageOpacity = useTransform(x, [0, 24, SWIPE_THRESHOLD], [0, 0.28, 1]);
+  const skipInsetAlpha = useTransform(
+    x,
+    [-SWIPE_THRESHOLD, -24, 0],
+    [0.6, 0.24, 0],
+  );
+  const engageInsetAlpha = useTransform(
+    x,
+    [0, 24, SWIPE_THRESHOLD],
+    [0, 0.24, 0.6],
+  );
+  const cardGlow = useMotionTemplate`
+    inset 64px 0 88px -32px rgba(239, 68, 68, ${skipInsetAlpha}),
+    inset -64px 0 88px -32px rgba(34, 197, 94, ${engageInsetAlpha})
+  `;
   const isDragging = useRef(false);
+
+  useEffect(() => {
+    x.set(0);
+    isDragging.current = false;
+  }, [post.id, x]);
 
   const handleDragEnd = async () => {
     const currentX = x.get();
@@ -86,7 +111,7 @@ export function MobileSwipeCard({
       <div className="px-4 pb-4">
         <motion.div
           key={post.id}
-          style={{ x, rotate }}
+          style={{ x, rotate, boxShadow: cardGlow }}
           drag={isUnavailable ? false : "x"}
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={0.7}
@@ -100,13 +125,13 @@ export function MobileSwipeCard({
           {/* Left-side skip highlight */}
           <motion.div
             style={{ opacity: skipOpacity }}
-            className="absolute inset-y-0 left-0 w-3 rounded-l-2xl bg-red-500 pointer-events-none z-10"
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[78%] rounded-l-2xl bg-gradient-to-r from-red-500/80 via-red-500/45 to-transparent"
           />
 
           {/* Right-side engage highlight */}
           <motion.div
             style={{ opacity: engageOpacity }}
-            className="absolute inset-y-0 right-0 w-3 rounded-r-2xl bg-green-500 pointer-events-none z-10"
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-[78%] rounded-r-2xl bg-gradient-to-l from-green-500/80 via-green-500/45 to-transparent"
           />
 
           {isUnavailable ? (
