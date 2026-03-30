@@ -65,6 +65,9 @@ export function XAgentPageClient({
 
   // Prompt state
   const [prompt, setPrompt] = useState("");
+  const [researchMode, setResearchMode] = useState<"specific" | "excessive">(
+    "specific",
+  );
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [pastedLinks, setPastedLinks] = useState<PastedLink[]>([]);
 
@@ -122,6 +125,7 @@ export function XAgentPageClient({
   const handleRun = useCallback(() => {
     const formData = new FormData();
     formData.append("prompt", prompt);
+    formData.append("researchMode", researchMode);
     formData.append("generalPrompt", settings.general_prompt || "");
     if (settings.voice_style_id) {
       formData.append("voiceStyleId", settings.voice_style_id);
@@ -146,6 +150,7 @@ export function XAgentPageClient({
     prompt,
     settings,
     groups,
+    researchMode,
     pastedLinks,
     attachedFiles,
     runAgent,
@@ -310,6 +315,8 @@ export function XAgentPageClient({
       <PromptInput
         prompt={prompt}
         onPromptChange={setPrompt}
+        researchMode={researchMode}
+        onResearchModeChange={setResearchMode}
         attachedFiles={attachedFiles}
         onAttachedFilesChange={setAttachedFiles}
         pastedLinks={pastedLinks}

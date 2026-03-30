@@ -4,6 +4,13 @@ import { useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Paperclip, Play, Loader2, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SourceChip } from "./source-chip";
 import { detectPlatform } from "@/lib/x-agent/platform-detect";
 
@@ -15,6 +22,8 @@ interface PastedLink {
 interface PromptInputProps {
   prompt: string;
   onPromptChange: (value: string) => void;
+  researchMode: "specific" | "excessive";
+  onResearchModeChange: (value: "specific" | "excessive") => void;
   attachedFiles: File[];
   onAttachedFilesChange: (files: File[]) => void;
   pastedLinks: PastedLink[];
@@ -32,6 +41,8 @@ const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
 export function PromptInput({
   prompt,
   onPromptChange,
+  researchMode,
+  onResearchModeChange,
   attachedFiles,
   onAttachedFilesChange,
   pastedLinks,
@@ -164,6 +175,31 @@ export function PromptInput({
               ))}
             </div>
           )}
+        </div>
+
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-medium">Research mode</p>
+            <p className="text-xs text-muted-foreground">
+              `Specific` uses only the attached/configured sources. `Excessive`
+              may expand research beyond them.
+            </p>
+          </div>
+
+          <Select
+            value={researchMode}
+            onValueChange={(value) =>
+              onResearchModeChange(value as "specific" | "excessive")
+            }
+          >
+            <SelectTrigger className="h-8 min-w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="specific">Specific</SelectItem>
+              <SelectItem value="excessive">Excessive</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         {/* Action buttons + Run/Stop */}

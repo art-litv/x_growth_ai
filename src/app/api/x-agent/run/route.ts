@@ -18,6 +18,7 @@ const geminiSseDispatcher = new Agent({
 });
 
 type ResearchSource = { url: string; title: string };
+type ResearchMode = "specific" | "excessive";
 
 function dedupeResearchSources(sources: ResearchSource[]): ResearchSource[] {
   const deduped: ResearchSource[] = [];
@@ -35,6 +36,89 @@ function appendUniqueSourceUrl(target: string[], url: string, limit = 20) {
     return;
   }
   target.push(url);
+}
+
+function extractGeminiText(response: {
+  candidates?: Array<{
+    content?: { parts?: Array<{ text?: string }> };
+  }>;
+}): string {
+  return (
+    response.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text || "")
+      .join("")
+      .trim() || ""
+  );
+}
+
+async function runSpecificGeminiResearch(params: {
+  prompt: string;
+  files: { uri: string; mimeType: string }[];
+  sourceUrls: string[];
+}): Promise<{ text: string; analyzedSources: string[] }> {
+  const { prompt, files, sourceUrls } = params;
+
+  const parts: Array<
+    | { text: string }
+    | { fileData: { fileUri: string; mimeType: string } }
+  > = [{ text: prompt }];
+
+  for (const file of files) {
+    parts.push({
+      fileData: {
+        fileUri: file.uri,
+        mimeType: file.mimeType,
+      },
+    });
+  }
+
+  const body: Record<string, unknown> = {
+    contents: [{ parts }],
+  };
+
+  if (sourceUrls.length > 0) {
+    body.tools = [{ url_context: {} }];
+  }
+
+  const res = await fetch(
+    `${GEMINI_API_BASE}/models/gemini-2.5-pro:generateContent?key=${GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+
+  if (!res.ok) {
+    throw new Error(`Specific research failed: ${(await res.text()).slice(0, 200)}`);
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+      url_context_metadata?: {
+        url_metadata?: Array<{
+          retrieved_url?: string;
+        }>;
+      };
+    }>;
+  };
+
+  const text = extractGeminiText(data);
+  const retrievedUrls =
+    data.candidates?.[0]?.url_context_metadata?.url_metadata
+      ?.map((item) => item.retrieved_url || "")
+      .filter(Boolean) || [];
+
+  return {
+    text,
+    analyzedSources: dedupeResearchSources(
+      (retrievedUrls.length > 0 ? retrievedUrls : sourceUrls).map((url) => ({
+        url,
+        title: url,
+      })),
+    ).map((source) => source.url),
+  };
 }
 
 export async function POST(request: Request) {
@@ -76,6 +160,10 @@ export async function POST(request: Request) {
         // Parse multipart FormData
         const formData = await request.formData();
         const prompt = formData.get("prompt") as string;
+        const researchMode =
+          (formData.get("researchMode") as ResearchMode) === "excessive"
+            ? "excessive"
+            : "specific";
         const generalPrompt = (formData.get("generalPrompt") as string) || "";
         const voiceStyleId = (formData.get("voiceStyleId") as string) || null;
         const dataGroupId = (formData.get("dataGroupId") as string) || null;
@@ -274,7 +362,7 @@ export async function POST(request: Request) {
           });
         }
 
-        // ---- RESEARCH PHASE (Gemini Deep Research with Streaming) ----
+        // ---- RESEARCH PHASE ----
         const linkContext =
           pastedLinks.length > 0
             ? `\n\nReference URLs to analyze:\n${pastedLinks.map((l) => `- ${l.url}`).join("\n")}`
@@ -288,7 +376,9 @@ export async function POST(request: Request) {
         const researchPrompt = [
           generalPrompt,
           voicePrompt ? `Tone of voice to maintain: ${voicePrompt}` : "",
-          `Research the following topic thoroughly using web search. Provide comprehensive, well-organized findings with key insights, trends, data points, and notable discussions. Structure your research clearly with sections.`,
+          researchMode === "specific"
+            ? `Research the following topic using ONLY the explicitly attached files and explicitly provided/configured URLs. Never use web search, never broaden to additional sources, and never reference any source that was not provided in this request. If the provided sources are insufficient, say so clearly instead of expanding beyond them.`
+            : `Research the following topic thoroughly using web search. Provide comprehensive, well-organized findings with key insights, trends, data points, and notable discussions. Structure your research clearly with sections.`,
           `Topic: ${prompt}`,
           linkContext,
           geminiFiles.length > 0
@@ -342,54 +432,145 @@ export async function POST(request: Request) {
           input = researchPrompt;
         }
 
-        // Create Deep Research interaction with streaming
-        const createRes = await fetch(
-          `${GEMINI_API_BASE}/interactions?alt=sse&key=${GEMINI_API_KEY}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              input,
-              agent: "deep-research-pro-preview-12-2025",
-              background: true,
-              stream: true,
-              agent_config: {
-                type: "deep-research",
-                thinking_summaries: "auto",
-              },
-            }),
-            // @ts-expect-error Node.js-specific: disable body timeout for long SSE streams
-            dispatcher: geminiSseDispatcher,
-          },
-        );
+        if (researchMode === "specific") {
+          send({
+            type: "status",
+            message: "Analyzing only the configured sources...",
+          });
+          try {
+            const specificResult = await runSpecificGeminiResearch({
+              prompt: researchPrompt,
+              files: geminiFiles,
+              sourceUrls: primaryLinkSources.map((source) => source.url),
+            });
+            researchResult = specificResult.text;
+            for (const url of specificResult.analyzedSources) {
+              appendUniqueSourceUrl(analyzedSources, url);
+            }
+          } catch (specificErr) {
+            const errMsg = `Specific research failed: ${(specificErr as Error).message}`;
+            console.error("[x-agent]", errMsg);
+            await supabase
+              .from("agent_runs")
+              .update({
+                status: "failed",
+                error_message: errMsg,
+                research_thinking_steps: thinkingSteps,
+                completed_at: new Date().toISOString(),
+              })
+              .eq("id", run.id);
+            send({ type: "error", message: errMsg });
+            closeStream();
+            return;
+          }
+        } else {
+          // Create Deep Research interaction with streaming
+          const createRes = await fetch(
+            `${GEMINI_API_BASE}/interactions?alt=sse&key=${GEMINI_API_KEY}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                input,
+                agent: "deep-research-pro-preview-12-2025",
+                background: true,
+                stream: true,
+                agent_config: {
+                  type: "deep-research",
+                  thinking_summaries: "auto",
+                },
+              }),
+              // @ts-expect-error Node.js-specific: disable body timeout for long SSE streams
+              dispatcher: geminiSseDispatcher,
+            },
+          );
 
-        if (!createRes.ok) {
-          // If multimodal failed, retry text-only once
-          if (geminiFiles.length > 0) {
-            console.warn(
-              "[x-agent] Deep Research multimodal failed, retrying text-only",
-            );
-            const retryRes = await fetch(
-              `${GEMINI_API_BASE}/interactions?alt=sse&key=${GEMINI_API_KEY}`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  input: researchPrompt,
-                  agent: "deep-research-pro-preview-12-2025",
-                  background: true,
-                  stream: true,
-                  agent_config: {
-                    type: "deep-research",
-                    thinking_summaries: "auto",
-                  },
-                }),
-                // @ts-expect-error Node.js-specific: disable body timeout for long SSE streams
-                dispatcher: geminiSseDispatcher,
-              },
-            );
-            if (!retryRes.ok) {
-              const errText = await retryRes.text();
+          if (!createRes.ok) {
+            // If multimodal failed, retry text-only once
+            if (geminiFiles.length > 0) {
+              console.warn(
+                "[x-agent] Deep Research multimodal failed, retrying text-only",
+              );
+              const retryRes = await fetch(
+                `${GEMINI_API_BASE}/interactions?alt=sse&key=${GEMINI_API_KEY}`,
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    input: researchPrompt,
+                    agent: "deep-research-pro-preview-12-2025",
+                    background: true,
+                    stream: true,
+                    agent_config: {
+                      type: "deep-research",
+                      thinking_summaries: "auto",
+                    },
+                  }),
+                  // @ts-expect-error Node.js-specific: disable body timeout for long SSE streams
+                  dispatcher: geminiSseDispatcher,
+                },
+              );
+              if (!retryRes.ok) {
+                const errText = await retryRes.text();
+                const errMsg = `Deep Research failed: ${errText.slice(0, 200)}`;
+                console.error("[x-agent]", errMsg);
+                await supabase
+                  .from("agent_runs")
+                  .update({
+                    status: "failed",
+                    error_message: errMsg,
+                    research_thinking_steps: thinkingSteps,
+                    completed_at: new Date().toISOString(),
+                  })
+                  .eq("id", run.id);
+                send({ type: "error", message: errMsg });
+                closeStream();
+                return;
+              }
+              try {
+                const retryResult = await consumeGeminiStream(
+                  retryRes,
+                  send,
+                  saveStreamState,
+                  primaryLinkSources,
+                );
+                researchResult = retryResult.text;
+                thinkingSteps.push(...retryResult.thinkingSteps);
+                stepSourcesAccum.push(...retryResult.stepSourcesAccum);
+                for (const s of retryResult.searchSources) {
+                  appendUniqueSourceUrl(analyzedSources, s.url);
+                }
+              } catch (streamErr) {
+                const errMsg = `Research stream failed: ${(streamErr as Error).message}`;
+                const isTerminated =
+                  (streamErr as Error).message === "terminated";
+                if (isTerminated) {
+                  console.warn(
+                    "[x-agent] Stream terminated (route timeout) — Gemini still running, leaving run as running",
+                  );
+                  send({
+                    type: "status",
+                    message: "Research is still running in the background...",
+                  });
+                  closeStream();
+                  return;
+                }
+                console.error("[x-agent]", errMsg);
+                await supabase
+                  .from("agent_runs")
+                  .update({
+                    status: "failed",
+                    error_message: errMsg,
+                    research_thinking_steps: thinkingSteps,
+                    completed_at: new Date().toISOString(),
+                  })
+                  .eq("id", run.id);
+                send({ type: "error", message: errMsg });
+                closeStream();
+                return;
+              }
+            } else {
+              const errText = await createRes.text();
               const errMsg = `Deep Research failed: ${errText.slice(0, 200)}`;
               console.error("[x-agent]", errMsg);
               await supabase
@@ -405,26 +586,24 @@ export async function POST(request: Request) {
               closeStream();
               return;
             }
+          } else {
             try {
-              const retryResult = await consumeGeminiStream(
-                retryRes,
+              const streamResult = await consumeGeminiStream(
+                createRes,
                 send,
                 saveStreamState,
                 primaryLinkSources,
               );
-              researchResult = retryResult.text;
-              thinkingSteps.push(...retryResult.thinkingSteps);
-              stepSourcesAccum.push(...retryResult.stepSourcesAccum);
-              for (const s of retryResult.searchSources) {
+              researchResult = streamResult.text;
+              thinkingSteps.push(...streamResult.thinkingSteps);
+              stepSourcesAccum.push(...streamResult.stepSourcesAccum);
+              for (const s of streamResult.searchSources) {
                 appendUniqueSourceUrl(analyzedSources, s.url);
               }
             } catch (streamErr) {
               const errMsg = `Research stream failed: ${(streamErr as Error).message}`;
-              const isTerminated =
-                (streamErr as Error).message === "terminated";
+              const isTerminated = (streamErr as Error).message === "terminated";
               if (isTerminated) {
-                // Route timed out but Gemini continues (background: true).
-                // Leave run as "running" — steps live in the SSE stream, not DB.
                 console.warn(
                   "[x-agent] Stream terminated (route timeout) — Gemini still running, leaving run as running",
                 );
@@ -449,66 +628,6 @@ export async function POST(request: Request) {
               closeStream();
               return;
             }
-          } else {
-            const errText = await createRes.text();
-            const errMsg = `Deep Research failed: ${errText.slice(0, 200)}`;
-            console.error("[x-agent]", errMsg);
-            await supabase
-              .from("agent_runs")
-              .update({
-                status: "failed",
-                error_message: errMsg,
-                research_thinking_steps: thinkingSteps,
-                completed_at: new Date().toISOString(),
-              })
-              .eq("id", run.id);
-            send({ type: "error", message: errMsg });
-            closeStream();
-            return;
-          }
-        } else {
-          try {
-            const streamResult = await consumeGeminiStream(
-              createRes,
-              send,
-              saveStreamState,
-              primaryLinkSources,
-            );
-            researchResult = streamResult.text;
-            thinkingSteps.push(...streamResult.thinkingSteps);
-            stepSourcesAccum.push(...streamResult.stepSourcesAccum);
-            for (const s of streamResult.searchSources) {
-              appendUniqueSourceUrl(analyzedSources, s.url);
-            }
-          } catch (streamErr) {
-            const errMsg = `Research stream failed: ${(streamErr as Error).message}`;
-            const isTerminated = (streamErr as Error).message === "terminated";
-            if (isTerminated) {
-              // Route timed out but Gemini continues (background: true).
-              // Leave run as "running" — steps live in the SSE stream, not DB.
-              console.warn(
-                "[x-agent] Stream terminated (route timeout) — Gemini still running, leaving run as running",
-              );
-              send({
-                type: "status",
-                message: "Research is still running in the background...",
-              });
-              closeStream();
-              return;
-            }
-            console.error("[x-agent]", errMsg);
-            await supabase
-              .from("agent_runs")
-              .update({
-                status: "failed",
-                error_message: errMsg,
-                research_thinking_steps: thinkingSteps,
-                completed_at: new Date().toISOString(),
-              })
-              .eq("id", run.id);
-            send({ type: "error", message: errMsg });
-            closeStream();
-            return;
           }
         }
 
@@ -663,6 +782,10 @@ Respond with ONLY valid JSON in this exact format:
           }
 
           // Insert posts and stream them
+          const autoAddStart = new Date();
+          autoAddStart.setMinutes(0, 0, 0);
+          autoAddStart.setHours(autoAddStart.getHours() + 1);
+
           for (let i = 0; i < posts.length; i++) {
             const post = posts[i];
             send({
@@ -685,11 +808,15 @@ Respond with ONLY valid JSON in this exact format:
 
             if (autoAdd) {
               try {
+                const scheduledDate = new Date(autoAddStart);
+                scheduledDate.setTime(
+                  autoAddStart.getTime() + i * 60 * 60 * 1000,
+                );
                 const generatedPost = await createGeneratedPost(supabase, {
                   user_id: actingUserId,
                   title: post.title,
                   content: post.content,
-                  scheduled_date: new Date().toISOString(),
+                  scheduled_date: scheduledDate.toISOString(),
                   from_agent: true,
                 });
                 insertData.added_to_content_machine = true;

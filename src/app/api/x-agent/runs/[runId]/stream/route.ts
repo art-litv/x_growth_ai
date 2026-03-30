@@ -771,6 +771,10 @@ Respond with ONLY valid JSON in this exact format:
       ];
     }
 
+    const autoAddStart = new Date();
+    autoAddStart.setMinutes(0, 0, 0);
+    autoAddStart.setHours(autoAddStart.getHours() + 1);
+
     for (let i = 0; i < posts.length; i++) {
       const post = posts[i];
       send({
@@ -793,11 +797,15 @@ Respond with ONLY valid JSON in this exact format:
 
       if (autoAdd) {
         try {
+          const scheduledDate = new Date(autoAddStart);
+          scheduledDate.setTime(
+            autoAddStart.getTime() + i * 60 * 60 * 1000,
+          );
           const generatedPost = await createGeneratedPost(supabase, {
             user_id: userId,
             title: post.title,
             content: post.content,
-            scheduled_date: new Date().toISOString(),
+            scheduled_date: scheduledDate.toISOString(),
             from_agent: true,
           });
           insertData.added_to_content_machine = true;
