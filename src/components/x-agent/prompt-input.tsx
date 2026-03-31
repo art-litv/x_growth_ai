@@ -181,8 +181,9 @@ export function PromptInput({
           <div className="space-y-0.5">
             <p className="text-xs font-medium">Research mode</p>
             <p className="text-xs text-muted-foreground">
-              `Specific` uses only the attached/configured sources. `Excessive`
-              may expand research beyond them.
+              `Specific` uses Deep Research with strong constraints toward the
+              attached/configured sources and should report gaps instead of
+              widening scope. `Excessive` may expand research beyond them.
             </p>
           </div>
 
