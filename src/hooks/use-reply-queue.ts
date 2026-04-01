@@ -294,6 +294,7 @@ export function useReplyQueue({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             postId: currentPost.id,
+            twitterPostId: currentPost.twitter_post_id,
           }),
         });
 

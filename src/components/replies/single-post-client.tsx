@@ -186,31 +186,45 @@ export function SinglePostClient({
     window.open(twitterUrl, "_blank");
 
     setReplyDialogOpen(false);
-    setSelectedReply("");
-    setIsProcessing(true);
+    setReplyConfirmDialogOpen(true);
+    toast.success("Opening X to post your reply...");
+  };
 
+  const confirmReplyDialog = async (confirmed: boolean) => {
+    if (!confirmed) {
+      setReplyConfirmDialogOpen(false);
+      setLikedPostCheckbox(false);
+      return;
+    }
+
+    setIsProcessing(true);
     try {
       const response = await fetch("/api/queue/mark-replied", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ postId: post.id }),
+        body: JSON.stringify({
+          postId: post.id,
+          twitterPostId: post.twitter_post_id,
+          alsoLiked: likedPostCheckbox,
+        }),
       });
 
       if (!response.ok) throw new Error("Failed to persist replied post");
 
-      toast.success("Opening X to post your reply...");
+      if (likedPostCheckbox) {
+        setIsLiked(true);
+      }
+      toast.success("Reply recorded");
       router.push("/replies");
     } catch (error) {
-      toast.error("Reply opened on X, but queue state was not saved");
+      toast.error("Reply was confirmed, but queue state was not saved");
       console.error(error);
     } finally {
+      setReplyConfirmDialogOpen(false);
+      setLikedPostCheckbox(false);
+      setSelectedReply("");
       setIsProcessing(false);
     }
-  };
-
-  const confirmReplyDialog = async (confirmed: boolean) => {
-    setReplyConfirmDialogOpen(false);
-    setLikedPostCheckbox(false);
   };
 
   if (isExpired) {

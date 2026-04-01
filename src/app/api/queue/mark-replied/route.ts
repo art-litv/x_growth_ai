@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { markPostAsReacted } from "@/lib/supabase/queries/queue";
+import { recordActivity } from "@/lib/supabase/queries/activities";
 
 export async function POST(request: Request) {
   try {
-    const { postId } = await request.json();
+    const { postId, twitterPostId, alsoLiked } = await request.json();
 
-    if (!postId) {
+    if (!postId || !twitterPostId) {
       return NextResponse.json(
-        { error: "Post ID is required" },
+        { error: "Post ID and Twitter post ID are required" },
         { status: 400 },
       );
     }
@@ -23,6 +24,11 @@ export async function POST(request: Request) {
     }
 
     await markPostAsReacted(supabase, postId, "liked");
+    await recordActivity(supabase, user.id, "comment", twitterPostId);
+
+    if (alsoLiked) {
+      await recordActivity(supabase, user.id, "like", twitterPostId);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

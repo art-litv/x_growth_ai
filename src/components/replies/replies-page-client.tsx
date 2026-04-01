@@ -306,41 +306,50 @@ export function RepliesPageClient({
   const handleReply = async () => {
     if (!currentPost || !selectedReply.trim()) return;
 
-    const postId = currentPost.id;
     const twitterUrl = `https://x.com/intent/post?in_reply_to=${currentPost.twitter_post_id}&text=${encodeURIComponent(selectedReply)}`;
     window.open(twitterUrl, "_blank");
 
     setReplyDialogOpen(false);
-    setSelectedReply("");
-    setIsProcessing(true);
+    setReplyConfirmDialogOpen(true);
+    toast.success("Opening X to post your reply...");
+  };
 
+  const confirmReplyDialog = async (confirmed: boolean) => {
+    if (!confirmed || !currentPost) {
+      setReplyConfirmDialogOpen(false);
+      setLikedPostCheckbox(false);
+      return;
+    }
+
+    setIsProcessing(true);
     try {
       const response = await fetch("/api/queue/mark-replied", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ postId }),
+        body: JSON.stringify({
+          postId: currentPost.id,
+          twitterPostId: currentPost.twitter_post_id,
+          alsoLiked: likedPostCheckbox,
+        }),
       });
 
       if (!response.ok) throw new Error("Failed to persist replied post");
 
-      setRepliedPostIds((prev) => new Set([...prev, postId]));
-      toast.success("Opening X to post your reply...");
-
-      // Only move to next if also liked
-      if (likedPostIds.has(postId)) {
-        moveToNext();
+      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
+      if (likedPostCheckbox) {
+        setLikedPostIds((prev) => new Set([...prev, currentPost.id]));
       }
+      moveToNext();
+      toast.success("Reply recorded");
     } catch (error) {
-      toast.error("Reply opened on X, but queue state was not saved");
+      toast.error("Reply was confirmed, but queue state was not saved");
       console.error(error);
     } finally {
+      setReplyConfirmDialogOpen(false);
+      setLikedPostCheckbox(false);
+      setSelectedReply("");
       setIsProcessing(false);
     }
-  };
-
-  const confirmReplyDialog = async (confirmed: boolean) => {
-    setReplyConfirmDialogOpen(false);
-    setLikedPostCheckbox(false);
   };
 
   const moveToNext = () => {
@@ -833,8 +842,7 @@ export function RepliesPageClient({
             <Button
               variant="outline"
               onClick={() => {
-                setReplyConfirmDialogOpen(false);
-                setLikedPostCheckbox(false);
+                confirmReplyDialog(false);
               }}
             >
               No, I didn&apos;t reply
