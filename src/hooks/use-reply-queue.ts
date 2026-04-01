@@ -282,20 +282,38 @@ export function useReplyQueue({
   );
 
   const handleReply = useCallback(
-    (replyText: string) => {
+    async (replyText: string) => {
       if (!currentPost || !replyText.trim()) return false;
 
       const twitterUrl = `https://x.com/intent/post?in_reply_to=${currentPost.twitter_post_id}&text=${encodeURIComponent(replyText)}`;
       window.open(twitterUrl, "_blank");
 
-      setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
-      toast.success("Opening X to post your reply...");
+      try {
+        const response = await fetch("/api/queue/mark-replied", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            postId: currentPost.id,
+          }),
+        });
 
-      // In mobile mode, sheet controls advancement. In desktop mode, auto-advance if also liked.
-      if (!mobileMode && likedPostIds.has(currentPost.id)) {
-        moveToNext();
+        if (!response.ok) {
+          throw new Error("Failed to persist replied post");
+        }
+
+        setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
+        toast.success("Opening X to post your reply...");
+
+        // In mobile mode, sheet controls advancement. In desktop mode, auto-advance if also liked.
+        if (!mobileMode && likedPostIds.has(currentPost.id)) {
+          moveToNext();
+        }
+        return true;
+      } catch (error) {
+        toast.error("Reply opened on X, but queue state was not saved");
+        console.error(error);
+        return false;
       }
-      return true;
     },
     [currentPost, mobileMode, likedPostIds, moveToNext],
   );

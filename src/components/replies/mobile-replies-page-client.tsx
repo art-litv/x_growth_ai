@@ -108,8 +108,10 @@ export function MobileRepliesPageClient({
       startNextPostLoading(displayPost.id);
     }
     if (shouldLike) await rq.handleReaction("like");
-    if (replyText) await rq.handleReply(replyText);
-    rq.moveToNext();
+    const replySaved = replyText ? await rq.handleReply(replyText) : false;
+    if (shouldLike || replySaved) {
+      rq.moveToNext();
+    }
   };
 
   if (!displayPost) {

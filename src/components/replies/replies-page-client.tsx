@@ -303,19 +303,38 @@ export function RepliesPageClient({
     }
   };
 
-  const handleReply = () => {
+  const handleReply = async () => {
     if (!currentPost || !selectedReply.trim()) return;
 
+    const postId = currentPost.id;
     const twitterUrl = `https://x.com/intent/post?in_reply_to=${currentPost.twitter_post_id}&text=${encodeURIComponent(selectedReply)}`;
     window.open(twitterUrl, "_blank");
 
-    setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
     setReplyDialogOpen(false);
     setSelectedReply("");
-    toast.success("Opening X to post your reply...");
-    // Only move to next if also liked
-    if (likedPostIds.has(currentPost.id)) {
-      moveToNext();
+    setIsProcessing(true);
+
+    try {
+      const response = await fetch("/api/queue/mark-replied", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId }),
+      });
+
+      if (!response.ok) throw new Error("Failed to persist replied post");
+
+      setRepliedPostIds((prev) => new Set([...prev, postId]));
+      toast.success("Opening X to post your reply...");
+
+      // Only move to next if also liked
+      if (likedPostIds.has(postId)) {
+        moveToNext();
+      }
+    } catch (error) {
+      toast.error("Reply opened on X, but queue state was not saved");
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
     }
   };
 

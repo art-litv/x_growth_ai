@@ -179,7 +179,7 @@ export function SinglePostClient({
     }
   };
 
-  const handleReply = () => {
+  const handleReply = async () => {
     if (!selectedReply.trim() || isExpired) return;
 
     const twitterUrl = `https://x.com/intent/post?in_reply_to=${post.twitter_post_id}&text=${encodeURIComponent(selectedReply)}`;
@@ -187,7 +187,25 @@ export function SinglePostClient({
 
     setReplyDialogOpen(false);
     setSelectedReply("");
-    toast.success("Opening X to post your reply...");
+    setIsProcessing(true);
+
+    try {
+      const response = await fetch("/api/queue/mark-replied", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId: post.id }),
+      });
+
+      if (!response.ok) throw new Error("Failed to persist replied post");
+
+      toast.success("Opening X to post your reply...");
+      router.push("/replies");
+    } catch (error) {
+      toast.error("Reply opened on X, but queue state was not saved");
+      console.error(error);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const confirmReplyDialog = async (confirmed: boolean) => {
