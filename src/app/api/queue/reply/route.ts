@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { markPostAsReacted } from "@/lib/supabase/queries/queue";
-import { recordActivity } from "@/lib/supabase/queries/activities";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 import { TwitterClient } from "@/lib/twitter/client";
 
@@ -39,9 +38,6 @@ export async function POST(request: Request) {
       .from("post_queue")
       .update({ user_reply_tweet_id: result.id })
       .eq("id", postId);
-
-    // Record activity
-    await recordActivity(supabase, user.id, "comment", twitterPostId);
 
     return NextResponse.json({
       success: true,
