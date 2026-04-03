@@ -6,21 +6,13 @@ import {
   getDashboardStats,
   getFollowerGrowthData,
   getTodayInsight,
-  saveInsight,
 } from "@/lib/supabase/queries/dashboard";
-import { generateDashboardInsight } from "@/lib/gemini/client";
+import { checkFeatureAllowed } from "@/lib/plans/limits";
 import { StatsCardV2 } from "@/components/dashboard/stats-card-v2";
 import { DailyChecklist } from "@/components/dashboard/daily-checklist";
 import { AICoachInsight } from "@/components/dashboard/ai-coach-insight";
 import { FollowerGrowthWrapper } from "@/components/dashboard/follower-growth-wrapper";
 import { PageTitle } from "@/components/ui/page-title";
-
-interface PostMetrics {
-  views_count: number | null;
-  likes_count: number | null;
-  replies_count: number | null;
-  published_at: string | null;
-}
 
 interface UserSettings {
   daily_likes_goal: number | null;
@@ -51,8 +43,7 @@ export default async function DashboardPage() {
     followerData7d,
     followerData30d,
     followerDataAll,
-    existingInsight,
-    recentPostsResult,
+    insightsAllowed,
   ] = await Promise.all([
     getDashboardStats(supabase, user.id),
     getTodayActivityCounts(supabase, user.id),
@@ -60,52 +51,16 @@ export default async function DashboardPage() {
     getFollowerGrowthData(supabase, user.id, "7d"),
     getFollowerGrowthData(supabase, user.id, "30d"),
     getFollowerGrowthData(supabase, user.id, "all"),
-    getTodayInsight(supabase, user.id),
-    supabase
-      .from("generated_posts")
-      .select("views_count, likes_count, replies_count, published_at")
-      .eq("user_id", user.id)
-      .eq("status", "published")
-      .not("published_at", "is", null)
-      .order("published_at", { ascending: false })
-      .limit(50),
+    checkFeatureAllowed(supabase, user.id, "allowAiInsights"),
   ]);
 
   // Cast to proper types
   const settings = settingsResult as unknown as UserSettings;
-  const recentPosts = recentPostsResult as unknown as {
-    data: PostMetrics[] | null;
-  };
 
-  // Generate AI insight if not cached for today
-  let insight = existingInsight;
-  if (!insight) {
-    const postsForInsight = (recentPosts.data || [])
-      .filter((p: PostMetrics) => p.published_at)
-      .map((p: PostMetrics) => ({
-        publishedAt: p.published_at!,
-        viewsCount: p.views_count || 0,
-        likesCount: p.likes_count || 0,
-        repliesCount: p.replies_count || 0,
-      }));
-
-    const generatedInsight = await generateDashboardInsight(postsForInsight);
-    try {
-      insight = await saveInsight(supabase, user.id, {
-        insight_text: generatedInsight.insightText,
-        action_text: generatedInsight.actionText,
-        action_time: generatedInsight.actionTime,
-      });
-    } catch {
-      insight = {
-        id: "",
-        insight_text: generatedInsight.insightText,
-        action_text: generatedInsight.actionText || null,
-        action_time: generatedInsight.actionTime || null,
-        generated_at: new Date().toISOString().split("T")[0],
-      };
-    }
-  }
+  // Fetch cached insight from cron job (only for Pro+ users)
+  const insight = insightsAllowed
+    ? await getTodayInsight(supabase, user.id)
+    : null;
 
   const calculateNetChange = (data: { followers: number }[]) => {
     if (data.length < 2) return 0;
@@ -166,9 +121,10 @@ export default async function DashboardPage() {
             postsDone={todayCounts.posts}
           />
           <AICoachInsight
-            insightText={insight.insight_text}
-            actionText={insight.action_text}
-            actionTime={insight.action_time}
+            insightText={insight?.insight_text ?? ""}
+            actionText={insight?.action_text}
+            actionTime={insight?.action_time}
+            locked={!insightsAllowed}
           />
         </div>
 
