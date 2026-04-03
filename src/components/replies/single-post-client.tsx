@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
-  ThumbsUp,
   ThumbsDown,
   MessageSquare,
   Loader2,
@@ -68,13 +67,7 @@ export function SinglePostClient({
     { style: string; reply: string }[]
   >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  const [pendingReaction, setPendingReaction] = useState<
-    "like" | "dislike" | null
-  >(null);
   const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
-  const [likedPostCheckbox, setLikedPostCheckbox] = useState(false);
-  const [isLiked, setIsLiked] = useState(false);
   const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
     null,
   );
@@ -84,7 +77,7 @@ export function SinglePostClient({
     new Date().getTime() - new Date(post.twitter_created_at).getTime() <
       60 * 60 * 1000;
 
-  const handleReaction = async (reaction: "like" | "dislike") => {
+  const handleReaction = async (reaction: "dislike") => {
     if (isExpired || isProcessing) return;
 
     setIsProcessing(true);
@@ -101,25 +94,14 @@ export function SinglePostClient({
 
       if (!response.ok) throw new Error("Failed to react");
 
-      // Action performed via Twitter API
-      if (reaction === "like") {
-        setIsLiked(true);
-        toast.success("Post liked!");
-      } else {
-        toast.success("Post skipped!");
-        router.push("/replies");
-      }
+      toast.success("Post skipped!");
+      router.push("/replies");
     } catch (error) {
       toast.error("Failed to process reaction");
       console.error(error);
     } finally {
       setIsProcessing(false);
     }
-  };
-
-  const confirmReaction = async (confirmed: boolean) => {
-    setConfirmDialogOpen(false);
-    setPendingReaction(null);
   };
 
   const loadSuggestions = async (force = false) => {
@@ -193,7 +175,6 @@ export function SinglePostClient({
   const confirmReplyDialog = async (confirmed: boolean) => {
     if (!confirmed) {
       setReplyConfirmDialogOpen(false);
-      setLikedPostCheckbox(false);
       return;
     }
 
@@ -205,15 +186,11 @@ export function SinglePostClient({
         body: JSON.stringify({
           postId: post.id,
           twitterPostId: post.twitter_post_id,
-          alsoLiked: likedPostCheckbox,
         }),
       });
 
       if (!response.ok) throw new Error("Failed to persist replied post");
 
-      if (likedPostCheckbox) {
-        setIsLiked(true);
-      }
       toast.success("Reply recorded");
       router.push("/replies");
     } catch (error) {
@@ -221,7 +198,6 @@ export function SinglePostClient({
       console.error(error);
     } finally {
       setReplyConfirmDialogOpen(false);
-      setLikedPostCheckbox(false);
       setSelectedReply("");
       setIsProcessing(false);
     }
@@ -374,27 +350,6 @@ export function SinglePostClient({
                 <MessageSquare className="h-5 w-5" />
                 Reply
               </Button>
-              {isLiked ? (
-                <Button
-                  size="lg"
-                  variant="secondary"
-                  className="gap-2"
-                  disabled
-                >
-                  <ThumbsUp className="h-5 w-5" />
-                  Liked
-                </Button>
-              ) : (
-                <Button
-                  size="lg"
-                  className="gap-2"
-                  onClick={() => handleReaction("like")}
-                  disabled={isProcessing}
-                >
-                  <ThumbsUp className="h-5 w-5" />
-                  Like
-                </Button>
-              )}
             </div>
           </CardContent>
         </Card>
@@ -494,32 +449,6 @@ export function SinglePostClient({
         </DialogContent>
       </Dialog>
 
-      {/* Like Confirmation Dialog */}
-      <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {pendingReaction === "like"
-                ? "Did you like the post?"
-                : "Skip this post?"}
-            </DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            {pendingReaction === "like"
-              ? "Please confirm if you liked the post on Twitter."
-              : "This post will be marked as skipped."}
-          </p>
-          <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => confirmReaction(false)}>
-              Cancel
-            </Button>
-            <Button onClick={() => confirmReaction(true)}>
-              {pendingReaction === "like" ? "Yes, I liked it" : "Yes, skip it"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       {/* Reply Confirmation Dialog */}
       <Dialog
         open={replyConfirmDialogOpen}
@@ -532,24 +461,11 @@ export function SinglePostClient({
           <p className="text-muted-foreground">
             Please confirm if you posted the reply on Twitter.
           </p>
-          <div className="flex items-center gap-2 pt-2">
-            <input
-              type="checkbox"
-              id="likedPost"
-              checked={likedPostCheckbox}
-              onChange={(e) => setLikedPostCheckbox(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300"
-            />
-            <label htmlFor="likedPost" className="text-sm">
-              I also liked the post
-            </label>
-          </div>
           <div className="flex justify-end gap-2 pt-4">
             <Button
               variant="outline"
               onClick={() => {
                 setReplyConfirmDialogOpen(false);
-                setLikedPostCheckbox(false);
               }}
             >
               No, I didn&apos;t reply

@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -14,14 +13,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
-  ThumbsUp,
   ThumbsDown,
   MessageSquare,
   Loader2,
   Flame,
   ExternalLink,
   ChevronLeft,
-  HeartOff,
   Users,
   Trash2,
   Undo2,
@@ -67,7 +64,6 @@ interface RepliesPageClientProps {
 
 export function RepliesPageClient({
   initialQueue,
-  userTimezone,
   twitterCharacterLimit = 280,
   dailyFetchesRemaining,
   dailyFetchLimit,
@@ -96,13 +92,7 @@ export function RepliesPageClient({
     { style: string; reply: string }[]
   >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
-  const [pendingReaction, setPendingReaction] = useState<
-    "like" | "dislike" | null
-  >(null);
   const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
-  const [likedPostCheckbox, setLikedPostCheckbox] = useState(false);
-  const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [canGoBack, setCanGoBack] = useState(false);
   const [lastRemovedPost, setLastRemovedPost] = useState<QueuedPost | null>(
     null,
@@ -116,12 +106,7 @@ export function RepliesPageClient({
   const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
     null,
   );
-  const router = useRouter();
-
   const currentPost = queue[currentIndex];
-  const isCurrentPostLiked = currentPost
-    ? likedPostIds.has(currentPost.id)
-    : false;
   const isCurrentPostUnavailable = currentPost
     ? unavailablePostIds.has(currentPost.id)
     : false;
@@ -154,7 +139,7 @@ export function RepliesPageClient({
     return () => clearInterval(interval);
   }, [queue, setQueueCount]);
 
-  const handleReaction = async (reaction: "like" | "dislike" | "skip") => {
+  const handleReaction = async (reaction: "dislike" | "skip") => {
     if (!currentPost || isProcessing) return;
 
     setIsProcessing(true);
@@ -180,17 +165,7 @@ export function RepliesPageClient({
         throw new Error("Failed to react");
       }
 
-      if (reaction === "like") {
-        setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
-        toast.success("Liked!");
-        // Only move to next if also replied
-        if (repliedPostIds.has(currentPost.id)) {
-          moveToNext();
-        }
-      } else {
-        // Skip/dislike always moves to next
-        moveToNext();
-      }
+      moveToNext();
     } catch (error) {
       toast.error("Failed to process reaction");
       console.error(error);
@@ -199,50 +174,15 @@ export function RepliesPageClient({
     }
   };
 
-  const confirmReaction = async (confirmed: boolean) => {
-    setConfirmDialogOpen(false);
-    setPendingReaction(null);
-  };
-
   const goBack = () => {
     if (canGoBack && lastRemovedPost) {
       setSuggestions([]);
       setReplyConfirmDialogOpen(false);
-      setLikedPostCheckbox(false);
       // Re-insert the last removed post at the beginning
       setQueue([lastRemovedPost, ...queue]);
       setCurrentIndex(0);
       setLastRemovedPost(null);
       setCanGoBack(false);
-    }
-  };
-
-  const removeLike = async () => {
-    if (!currentPost) return;
-
-    try {
-      // Unlike via Twitter API and rollback activity in database
-      await fetch("/api/queue/react", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          postId: currentPost.id,
-          twitterPostId: currentPost.twitter_post_id,
-          reaction: "unlike",
-        }),
-      });
-
-      // Remove from liked set
-      setLikedPostIds((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(currentPost.id);
-        return newSet;
-      });
-
-      toast.success("Like removed!");
-    } catch (error) {
-      console.error("Failed to remove like:", error);
-      toast.error("Failed to remove like");
     }
   };
 
@@ -317,7 +257,6 @@ export function RepliesPageClient({
   const confirmReplyDialog = async (confirmed: boolean) => {
     if (!confirmed || !currentPost) {
       setReplyConfirmDialogOpen(false);
-      setLikedPostCheckbox(false);
       return;
     }
 
@@ -329,16 +268,12 @@ export function RepliesPageClient({
         body: JSON.stringify({
           postId: currentPost.id,
           twitterPostId: currentPost.twitter_post_id,
-          alsoLiked: likedPostCheckbox,
         }),
       });
 
       if (!response.ok) throw new Error("Failed to persist replied post");
 
       setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
-      if (likedPostCheckbox) {
-        setLikedPostIds((prev) => new Set([...prev, currentPost.id]));
-      }
       moveToNext();
       toast.success("Reply recorded");
     } catch (error) {
@@ -346,7 +281,6 @@ export function RepliesPageClient({
       console.error(error);
     } finally {
       setReplyConfirmDialogOpen(false);
-      setLikedPostCheckbox(false);
       setSelectedReply("");
       setIsProcessing(false);
     }
@@ -355,7 +289,6 @@ export function RepliesPageClient({
   const moveToNext = () => {
     setSuggestions([]);
     setReplyConfirmDialogOpen(false);
-    setLikedPostCheckbox(false);
 
     // Store current post before removing for back functionality
     setLastRemovedPost(currentPost);
@@ -625,29 +558,7 @@ export function RepliesPageClient({
                       <span className="hidden md:inline">Reply</span>
                     </Button>
                   )}
-                  {isCurrentPostLiked ? (
-                    <>
-                      <Button
-                        size="lg"
-                        variant="destructive"
-                        className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                        onClick={removeLike}
-                        disabled={isProcessing}
-                      >
-                        <HeartOff className="h-5 w-5 md:scale-100 scale-150" />
-                        <span className="hidden md:inline">Remove Like</span>
-                      </Button>
-                      <Button
-                        size="lg"
-                        className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                        onClick={moveToNext}
-                        disabled={isProcessing}
-                      >
-                        <span className="hidden md:inline">Next</span>
-                        <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
-                      </Button>
-                    </>
-                  ) : currentPost && repliedPostIds.has(currentPost.id) ? (
+                  {currentPost && repliedPostIds.has(currentPost.id) && (
                     <Button
                       size="lg"
                       className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
@@ -656,16 +567,6 @@ export function RepliesPageClient({
                     >
                       <span className="hidden md:inline">Next</span>
                       <ArrowRight className="h-5 w-5 md:scale-100 scale-150" />
-                    </Button>
-                  ) : (
-                    <Button
-                      size="lg"
-                      className="gap-2 md:w-auto md:rounded-md w-14 h-14 md:h-10 rounded-full p-0 md:p-2"
-                      onClick={() => handleReaction("like")}
-                      disabled={isProcessing}
-                    >
-                      <ThumbsUp className="h-5 w-5 md:scale-100 scale-150" />
-                      <span className="hidden md:inline">Like</span>
                     </Button>
                   )}
                 </div>
@@ -770,22 +671,6 @@ export function RepliesPageClient({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Did you like the post?</DialogTitle>
-          </DialogHeader>
-          <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => confirmReaction(false)}>
-              No
-            </Button>
-            <Button onClick={() => confirmReaction(true)}>
-              Yes, I liked it
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       <Dialog open={skipAllDialogOpen} onOpenChange={setSkipAllDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -826,18 +711,6 @@ export function RepliesPageClient({
           <p className="text-muted-foreground">
             Please confirm if you posted the reply on Twitter.
           </p>
-          <div className="flex items-center gap-2 pt-2">
-            <input
-              type="checkbox"
-              id="likedPost"
-              checked={likedPostCheckbox}
-              onChange={(e) => setLikedPostCheckbox(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-300"
-            />
-            <label htmlFor="likedPost" className="text-sm">
-              I also liked the post
-            </label>
-          </div>
           <div className="flex justify-end gap-2 pt-4">
             <Button
               variant="outline"

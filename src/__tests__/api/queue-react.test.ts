@@ -2,7 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock server createClient
 const mockGetUser = vi.fn();
-const mockSupabase: any = {
+const mockSupabase: {
+  auth: { getUser: typeof mockGetUser };
+  from: (table: string) => {
+    select: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
+    single: ReturnType<typeof vi.fn>;
+  };
+} = {
   auth: { getUser: mockGetUser },
   from: vi.fn(),
 };
@@ -17,25 +24,10 @@ vi.mock("@/lib/supabase/queries/queue", () => ({
 
 vi.mock("@/lib/supabase/queries/activities", () => ({
   recordActivity: vi.fn().mockResolvedValue(undefined),
-  deleteActivity: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock("@/lib/twitter/refresh-token", () => ({
-  getValidTwitterToken: vi.fn().mockResolvedValue("mock-token"),
-}));
-
-vi.mock("@/lib/twitter/client", () => ({
-  TwitterClient: class MockTwitterClient {
-    async likeTweet() { return { liked: true }; }
-    async unlikeTweet() { return undefined; }
-  },
 }));
 
 import { markPostAsReacted } from "@/lib/supabase/queries/queue";
-import {
-  recordActivity,
-  deleteActivity,
-} from "@/lib/supabase/queries/activities";
+import { recordActivity } from "@/lib/supabase/queries/activities";
 
 describe("POST /api/queue/react", () => {
   beforeEach(() => {
@@ -46,10 +38,17 @@ describe("POST /api/queue/react", () => {
     });
 
     // Mock post_queue from query
-    const chainable: any = {};
-    ["select", "eq", "single"].forEach((m) => {
-      chainable[m] = vi.fn().mockReturnValue(chainable);
-    });
+    const chainable: {
+      select: ReturnType<typeof vi.fn>;
+      eq: ReturnType<typeof vi.fn>;
+      single: ReturnType<typeof vi.fn>;
+    } = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      single: vi.fn(),
+    };
+    chainable.select.mockReturnValue(chainable);
+    chainable.eq.mockReturnValue(chainable);
     chainable.single = vi.fn().mockResolvedValue({
       data: { source_keyword: "AI, tech" },
       error: null,
@@ -66,41 +65,12 @@ describe("POST /api/queue/react", () => {
       body: JSON.stringify({
         postId: "post-1",
         twitterPostId: "tw-1",
-        reaction: "like",
+        reaction: "skip",
       }),
     });
 
     const response = await POST(request);
     expect(response.status).toBe(401);
-  });
-
-  it("handles like reaction", async () => {
-    const { POST } = await import("@/app/api/queue/react/route");
-    const request = new Request("http://localhost/api/queue/react", {
-      method: "POST",
-      body: JSON.stringify({
-        postId: "post-1",
-        twitterPostId: "tw-1",
-        reaction: "like",
-      }),
-    });
-
-    const response = await POST(request);
-    const data = await response.json();
-
-    expect(data.success).toBe(true);
-    expect(markPostAsReacted).toHaveBeenCalledWith(
-      expect.anything(),
-      "post-1",
-      "liked",
-    );
-    expect(recordActivity).toHaveBeenCalledWith(
-      expect.anything(),
-      "user-1",
-      "like",
-      "tw-1",
-      expect.any(Array),
-    );
   });
 
   it("handles skip reaction", async () => {
@@ -132,14 +102,14 @@ describe("POST /api/queue/react", () => {
     );
   });
 
-  it("handles unlike reaction", async () => {
+  it("handles dislike reaction", async () => {
     const { POST } = await import("@/app/api/queue/react/route");
     const request = new Request("http://localhost/api/queue/react", {
       method: "POST",
       body: JSON.stringify({
         postId: "post-1",
         twitterPostId: "tw-1",
-        reaction: "unlike",
+        reaction: "skip",
       }),
     });
 
@@ -147,15 +117,21 @@ describe("POST /api/queue/react", () => {
     const data = await response.json();
 
     expect(data.success).toBe(true);
-    expect(deleteActivity).toHaveBeenCalledWith(
+    expect(markPostAsReacted).toHaveBeenCalledWith(
+      expect.anything(),
+      "post-1",
+      "skipped",
+    );
+    expect(recordActivity).toHaveBeenCalledWith(
       expect.anything(),
       "user-1",
-      "like",
+      "skip",
       "tw-1",
+      [],
     );
   });
 
-  it("extracts tags from source_keyword on like", async () => {
+  it("rejects like reaction", async () => {
     const { POST } = await import("@/app/api/queue/react/route");
     const request = new Request("http://localhost/api/queue/react", {
       method: "POST",
@@ -166,14 +142,10 @@ describe("POST /api/queue/react", () => {
       }),
     });
 
-    await POST(request);
+    const response = await POST(request);
+    const data = await response.json();
 
-    expect(recordActivity).toHaveBeenCalledWith(
-      expect.anything(),
-      "user-1",
-      "like",
-      "tw-1",
-      ["ai", "tech"],
-    );
+    expect(response.status).toBe(400);
+    expect(data.error).toBe("Only skip reactions are supported");
   });
 });

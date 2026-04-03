@@ -33,7 +33,6 @@ interface UseReplyQueueProps {
 
 export function useReplyQueue({
   initialQueue,
-  mobileMode = false,
 }: UseReplyQueueProps) {
   const { decrementQueueCount, setQueueCount } = useReplyGuy();
 
@@ -44,16 +43,12 @@ export function useReplyQueue({
     { style: string; reply: string }[]
   >([]);
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [likedPostIds, setLikedPostIds] = useState<Set<string>>(new Set());
   const [canGoBack, setCanGoBack] = useState(false);
   const [lastRemovedPost, setLastRemovedPost] = useState<QueuedPost | null>(
     null,
   );
   const [isSkippingAll, setIsSkippingAll] = useState(false);
   const [repliedPostIds, setRepliedPostIds] = useState<Set<string>>(new Set());
-  const [unavailablePostIds, setUnavailablePostIds] = useState<Set<string>>(
-    new Set(),
-  );
   const [regeneratingStyle, setRegeneratingStyle] = useState<string | null>(
     null,
   );
@@ -135,7 +130,7 @@ export function useReplyQueue({
   }, [queue, currentPost, decrementQueueCount]);
 
   const handleReaction = useCallback(
-    async (reaction: "like" | "dislike" | "skip") => {
+    async (reaction: "dislike" | "skip") => {
       if (!currentPost || isProcessing) return;
 
       setIsProcessing(true);
@@ -151,26 +146,10 @@ export function useReplyQueue({
         });
 
         if (!response.ok) {
-          const data = await response.json();
-          if (data.code === "POST_UNAVAILABLE") {
-            setUnavailablePostIds((prev) => new Set(prev).add(currentPost.id));
-            toast.error("This post is no longer available on X");
-            return;
-          }
           throw new Error("Failed to react");
         }
 
-        if (reaction === "like") {
-          setLikedPostIds((prev) => new Set(prev).add(currentPost.id));
-          toast.success("Liked!");
-          // In mobile mode, sheet controls advancement. In desktop mode, auto-advance if also replied.
-          if (!mobileMode && repliedPostIds.has(currentPost.id)) {
-            moveToNext();
-          }
-        } else {
-          // Skip/dislike always moves to next
-          moveToNext();
-        }
+        moveToNext();
       } catch (error) {
         toast.error("Failed to process reaction");
         console.error(error);
@@ -178,7 +157,7 @@ export function useReplyQueue({
         setIsProcessing(false);
       }
     },
-    [currentPost, isProcessing, mobileMode, repliedPostIds, moveToNext],
+    [currentPost, isProcessing, moveToNext],
   );
 
   const goBack = useCallback(() => {
@@ -190,33 +169,6 @@ export function useReplyQueue({
       setCanGoBack(false);
     }
   }, [canGoBack, lastRemovedPost]);
-
-  const removeLike = useCallback(async () => {
-    if (!currentPost) return;
-
-    try {
-      await fetch("/api/queue/react", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          postId: currentPost.id,
-          twitterPostId: currentPost.twitter_post_id,
-          reaction: "unlike",
-        }),
-      });
-
-      setLikedPostIds((prev) => {
-        const newSet = new Set(prev);
-        newSet.delete(currentPost.id);
-        return newSet;
-      });
-
-      toast.success("Like removed!");
-    } catch (error) {
-      console.error("Failed to remove like:", error);
-      toast.error("Failed to remove like");
-    }
-  }, [currentPost]);
 
   const loadSuggestions = useCallback(
     async (force = false) => {
@@ -304,11 +256,6 @@ export function useReplyQueue({
 
         setRepliedPostIds((prev) => new Set([...prev, currentPost.id]));
         toast.success("Opening X to post your reply...");
-
-        // In mobile mode, sheet controls advancement. In desktop mode, auto-advance if also liked.
-        if (!mobileMode && likedPostIds.has(currentPost.id)) {
-          moveToNext();
-        }
         return true;
       } catch (error) {
         toast.error("Reply opened on X, but queue state was not saved");
@@ -316,7 +263,7 @@ export function useReplyQueue({
         return false;
       }
     },
-    [currentPost, mobileMode, likedPostIds, moveToNext],
+    [currentPost],
   );
 
   const skipAllPosts = useCallback(async () => {
@@ -342,12 +289,7 @@ export function useReplyQueue({
     }
   }, [isSkippingAll, setQueueCount]);
 
-  const isCurrentPostLiked = currentPost
-    ? likedPostIds.has(currentPost.id)
-    : false;
-  const isCurrentPostUnavailable = currentPost
-    ? unavailablePostIds.has(currentPost.id)
-    : false;
+  const isCurrentPostUnavailable = false;
   const isNew =
     currentPost?.twitter_created_at &&
     Date.now() - new Date(currentPost.twitter_created_at).getTime() <
@@ -361,12 +303,9 @@ export function useReplyQueue({
     canGoBack,
     lastRemovedPost,
     isNew,
-    isCurrentPostLiked,
     isCurrentPostUnavailable,
     // Action sets
-    likedPostIds,
     repliedPostIds,
-    unavailablePostIds,
     // Suggestion state
     suggestions,
     setSuggestions,
@@ -378,7 +317,6 @@ export function useReplyQueue({
     // Handlers
     handleReaction,
     goBack,
-    removeLike,
     loadSuggestions,
     regenerateSuggestion,
     handleReply,

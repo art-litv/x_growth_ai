@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Heart, Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 
 interface Suggestion {
@@ -30,7 +30,7 @@ interface MobileEngageSheetProps {
   regeneratingStyle: string | null;
   onLoadSuggestions: () => void;
   onRegenerateSuggestion: (style: string) => void;
-  onSubmit: (replyText: string, shouldLike: boolean) => void;
+  onSubmit: (replyText: string) => void;
 }
 
 export function MobileEngageSheet({
@@ -47,11 +47,9 @@ export function MobileEngageSheet({
   onSubmit,
 }: MobileEngageSheetProps) {
   const [replyText, setReplyText] = useState("");
-  const [localLiked, setLocalLiked] = useState(false);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
-      setLocalLiked(false);
       setReplyText("");
       onLoadSuggestions();
     }
@@ -59,22 +57,14 @@ export function MobileEngageSheet({
   };
 
   const hasReply = replyText.trim().length > 0;
-  const hasAction = hasReply || localLiked;
-
-  const submitLabel = hasReply && localLiked
-    ? "Like & Reply"
-    : hasReply
-    ? "Reply"
-    : localLiked
-    ? "Like"
-    : "Close";
+  const submitLabel = hasReply ? "Reply" : "Close";
 
   const handleSubmit = () => {
-    if (!hasAction) {
+    if (!hasReply) {
       onOpenChange(false);
       return;
     }
-    onSubmit(replyText, localLiked);
+    onSubmit(replyText);
     setReplyText("");
     onOpenChange(false);
   };
@@ -89,24 +79,6 @@ export function MobileEngageSheet({
         </SheetHeader>
 
         <div className="px-5 pb-6 space-y-4">
-          {/* Like toggle */}
-          <button
-            onClick={() => setLocalLiked((prev) => !prev)}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-full border-2 transition-colors ${
-              localLiked
-                ? "border-rose-500 bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400"
-                : "border-muted text-muted-foreground"
-            }`}
-            type="button"
-          >
-            <Heart
-              className={`h-5 w-5 ${localLiked ? "fill-rose-500 stroke-rose-500" : ""}`}
-            />
-            <span className="text-sm font-medium">
-              {localLiked ? "Liked" : "Like"}
-            </span>
-          </button>
-
           {/* AI Suggestions */}
           <div className="space-y-2">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">

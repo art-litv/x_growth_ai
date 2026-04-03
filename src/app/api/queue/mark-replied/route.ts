@@ -5,7 +5,7 @@ import { recordActivity } from "@/lib/supabase/queries/activities";
 
 export async function POST(request: Request) {
   try {
-    const { postId, twitterPostId, alsoLiked } = await request.json();
+    const { postId, twitterPostId } = await request.json();
 
     if (!postId || !twitterPostId) {
       return NextResponse.json(
@@ -25,10 +25,6 @@ export async function POST(request: Request) {
 
     await markPostAsReacted(supabase, postId, "liked");
     await recordActivity(supabase, user.id, "comment", twitterPostId);
-
-    if (alsoLiked) {
-      await recordActivity(supabase, user.id, "like", twitterPostId);
-    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

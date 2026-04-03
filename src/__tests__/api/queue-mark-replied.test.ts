@@ -70,33 +70,4 @@ describe("POST /api/queue/mark-replied", () => {
     );
   });
 
-  it("records a like activity too when the reply confirmation includes a like", async () => {
-    const { POST } = await import("@/app/api/queue/mark-replied/route");
-    const request = new Request("http://localhost/api/queue/mark-replied", {
-      method: "POST",
-      body: JSON.stringify({
-        postId: "post-1",
-        twitterPostId: "tw-1",
-        alsoLiked: true,
-      }),
-    });
-
-    const response = await POST(request);
-
-    expect(response.status).toBe(200);
-    expect(mockRecordActivity).toHaveBeenNthCalledWith(
-      1,
-      expect.anything(),
-      "user-1",
-      "comment",
-      "tw-1",
-    );
-    expect(mockRecordActivity).toHaveBeenNthCalledWith(
-      2,
-      expect.anything(),
-      "user-1",
-      "like",
-      "tw-1",
-    );
-  });
 });

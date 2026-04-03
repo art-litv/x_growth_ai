@@ -103,13 +103,12 @@ export function MobileRepliesPageClient({
     rq.queue.length,
   ]);
 
-  const handleEngageSubmit = async (replyText: string, shouldLike: boolean) => {
+  const handleEngageSubmit = async (replyText: string) => {
     if (displayPost) {
       startNextPostLoading(displayPost.id);
     }
-    if (shouldLike) await rq.handleReaction("like");
     const replySaved = replyText ? await rq.handleReply(replyText) : false;
-    if (shouldLike || replySaved) {
+    if (replySaved) {
       rq.moveToNext();
     }
   };
