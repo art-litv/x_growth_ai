@@ -20,6 +20,10 @@ import {
 // Allow up to 5 minutes for batch generation (used both when called directly and via cron)
 export const maxDuration = 300;
 
+// Stop processing 60s before the hard timeout to exit cleanly.
+// Remaining posts will be picked up by the cron safety net (every 3 min).
+const GENERATION_TIME_BUDGET_MS = 240_000;
+
 // GET handler for Vercel cron — picks up orphaned draft posts with empty titles
 export async function GET() {
   // Build a synthetic request with no postIds so the POST handler
@@ -113,6 +117,8 @@ export async function POST(request: Request) {
 
     const twitter = createTwitterClient(bearerToken);
     let generatedCount = 0;
+    let stoppedEarly = false;
+    const generationStart = Date.now();
 
     const categoryCache = new Map<
       string,
@@ -144,6 +150,16 @@ export async function POST(request: Request) {
     >();
 
     for (const post of pendingPosts) {
+      // Stop before the hard timeout so the function exits cleanly
+      const elapsed = Date.now() - generationStart;
+      if (elapsed > GENERATION_TIME_BUDGET_MS) {
+        console.log(
+          `[generate-posts] Time budget exceeded (${Math.round(elapsed / 1000)}s). Generated ${generatedCount}/${pendingPosts.length}. Remaining posts will be picked up by cron.`,
+        );
+        stoppedEarly = true;
+        break;
+      }
+
       try {
         if (!post.category_id) {
           continue;
@@ -569,9 +585,12 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({
-      message: "Generation complete",
+      message: stoppedEarly
+        ? "Generation paused — remaining posts will be retried by cron"
+        : "Generation complete",
       generated: generatedCount,
       total: pendingPosts.length,
+      stoppedEarly,
     });
   } catch (error) {
     console.error("[generate-posts] Cron job error:", error);

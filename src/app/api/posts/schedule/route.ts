@@ -1,6 +1,5 @@
 import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { POST as generatePosts } from "@/app/api/cron/generate-posts/route";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 
 // Extend serverless function timeout so after() has enough time to generate all posts
@@ -159,29 +158,59 @@ export async function POST(request: Request) {
 
     const postIds = insertedPosts?.map((p) => p.id) || [];
 
-    // Use after() to trigger generation AFTER the response is sent.
-    // This keeps the serverless function alive until generation completes.
-    // We call the handler directly instead of self-fetching to avoid 404/URL issues.
+    // Fire parallel HTTP requests in batches of 5 posts each.
+    // Each request spawns a SEPARATE serverless invocation with its own 300s timeout,
+    // so 28 posts = 6 parallel invocations instead of 1 sequential one.
+    // The cron job (every 3 min) acts as a safety net for any stragglers.
     after(async () => {
-      try {
-        console.log(
-          `[schedule] Triggering generation for ${postIds.length} posts via after()`,
-        );
+      const baseUrl =
+        process.env.NEXT_PUBLIC_APP_URL ||
+        (process.env.VERCEL_URL
+          ? `https://${process.env.VERCEL_URL}`
+          : null);
 
-        const generateRequest = new Request(
-          "http://localhost/api/cron/generate-posts",
-          {
+      if (!baseUrl) {
+        console.error(
+          "[schedule] No base URL available for batch generation triggers",
+        );
+        return;
+      }
+
+      const BATCH_SIZE = 5;
+      const batches: string[][] = [];
+      for (let i = 0; i < postIds.length; i += BATCH_SIZE) {
+        batches.push(postIds.slice(i, i + BATCH_SIZE));
+      }
+
+      console.log(
+        `[schedule] Triggering generation for ${postIds.length} posts in ${batches.length} parallel batches`,
+      );
+
+      const results = await Promise.allSettled(
+        batches.map((batch, idx) =>
+          fetch(`${baseUrl}/api/cron/generate-posts`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ postIds }),
-          },
-        );
+            headers: {
+              "Content-Type": "application/json",
+              "x-cron-secret": process.env.CRON_SECRET || "",
+            },
+            body: JSON.stringify({ postIds: batch }),
+          }).then(async (res) => {
+            const body = await res.json().catch(() => null);
+            console.log(
+              `[schedule] Batch ${idx + 1}/${batches.length}: status=${res.status}`,
+              body,
+            );
+            return body;
+          }),
+        ),
+      );
 
-        const res = await generatePosts(generateRequest);
-        const result = await res.json();
-        console.log(`[schedule] Generation result:`, result);
-      } catch (e) {
-        console.error("[schedule] Failed to trigger generation:", e);
+      const failed = results.filter((r) => r.status === "rejected");
+      if (failed.length > 0) {
+        console.error(
+          `[schedule] ${failed.length}/${batches.length} batches failed. Cron will retry remaining posts.`,
+        );
       }
     });
 
