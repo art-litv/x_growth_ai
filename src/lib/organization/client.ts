@@ -1,7 +1,7 @@
 export interface ClientOrganizationContext {
   authUserId: string;
   accountUserId: string;
-  workspacePlan: "basic" | "pro" | "max" | "open_beta";
+  workspacePlan: "basic" | "pro" | "max";
   role: "owner" | "admin" | "reply_guy" | "content_creator";
   capabilities: {
     canAccessDashboard: boolean;

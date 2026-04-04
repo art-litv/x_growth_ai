@@ -6,6 +6,11 @@ import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { generateText } from "ai";
 import { postGenerationModel } from "@/lib/ai/models";
 import { Agent } from "undici";
+import {
+  getUserPlan,
+  getEffectiveLimits,
+  ADMIN_LIMITS,
+} from "@/lib/plans/limits";
 
 const GEMINI_API_KEY = process.env.GOOGLE_AI_API_KEY || "";
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta";
@@ -126,6 +131,42 @@ export async function POST(request: Request) {
           send({ type: "error", message: "Unauthorized" });
           closeStream();
           return;
+        }
+
+        // Enforce daily agent run limit (skip for internal cron requests)
+        if (!isInternalCronRequest) {
+          const serviceSupabase = await createServiceClient();
+          const userPlan = await getUserPlan(serviceSupabase, actingUserId);
+          const limits = userPlan.isAdmin
+            ? ADMIN_LIMITS
+            : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+          if (!limits.allowAgenticResearch) {
+            send({
+              type: "error",
+              message:
+                "Agentic Research is available on the Max plan. Upgrade to unlock this feature.",
+            });
+            closeStream();
+            return;
+          }
+
+          const todayStart = new Date();
+          todayStart.setHours(0, 0, 0, 0);
+          const { count: todayRuns } = await serviceSupabase
+            .from("agent_runs")
+            .select("id", { count: "exact", head: true })
+            .eq("user_id", actingUserId)
+            .gte("created_at", todayStart.toISOString());
+
+          if ((todayRuns ?? 0) >= limits.maxDailyAgentRuns) {
+            send({
+              type: "error",
+              message: `Daily limit reached (${limits.maxDailyAgentRuns} runs per day). Try again tomorrow.`,
+            });
+            closeStream();
+            return;
+          }
         }
 
         // Parse pasted links

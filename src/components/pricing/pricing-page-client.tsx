@@ -136,8 +136,7 @@ export function PricingPageClient({
   const [loadingPortal, setLoadingPortal] = useState(false);
 
   const isOnboarding = mode === "onboarding";
-  // Normalize open_beta to basic for comparison
-  const effectivePlan = currentPlan === "open_beta" ? "basic" : currentPlan;
+  const effectivePlan = currentPlan;
   const currentPlanIndex = effectivePlan
     ? planOrder.indexOf(effectivePlan as "basic" | "pro" | "max")
     : -1;

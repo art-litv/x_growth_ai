@@ -11,7 +11,6 @@ const CRON_DAILY_POST_LIMITS = {
   basic: 50,
   pro: 110,
   max: 230,
-  open_beta: 70,
 } as const;
 
 function getNextUtcDayReset(now: Date): string {

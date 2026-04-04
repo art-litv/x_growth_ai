@@ -1,7 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
-export type PlanName = "basic" | "pro" | "max" | "open_beta";
+export type PlanName = "basic" | "pro" | "max";
 
 export interface PlanLimits {
   plan: PlanName;
@@ -21,7 +21,9 @@ export interface PlanLimits {
   allowNotificationsAll: boolean;
   allowAiInsights: boolean;
   allowHeatmap: boolean;
+  allowAgenticResearch: boolean;
   allowBusinessDocs: boolean;
+  maxDailyAgentRuns: number;
   maxContentSources: number;
 }
 
@@ -32,27 +34,6 @@ export interface PlanLimits {
  * when a DB round-trip is not desired (e.g. client components).
  */
 export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
-  open_beta: {
-    plan: "open_beta",
-    maxAuthors: 200,
-    maxAuthorGroups: 5,
-    maxCommunities: 10,
-    maxTopics: 10,
-    maxPostsPerMonth: 300,
-    maxReplyRegensPerPost: 3,
-    maxPostRegensPerPost: 3,
-    maxDailyReplyGuyPosts: 50,
-    maxDailyForceRefreshes: 6,
-    allowImages: true,
-    allowAutoposting: true,
-    allowForceRefresh: true,
-    allowRespondToAll: true,
-    allowNotificationsAll: true,
-    allowAiInsights: true,
-    allowHeatmap: true,
-    allowBusinessDocs: true,
-    maxContentSources: 99,
-  },
   basic: {
     plan: "basic",
     maxAuthors: 100,
@@ -71,7 +52,9 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowNotificationsAll: false,
     allowAiInsights: false,
     allowHeatmap: false,
+    allowAgenticResearch: false,
     allowBusinessDocs: false,
+    maxDailyAgentRuns: 0,
     maxContentSources: 1,
   },
   pro: {
@@ -92,7 +75,9 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowNotificationsAll: true,
     allowAiInsights: true,
     allowHeatmap: true,
+    allowAgenticResearch: false,
     allowBusinessDocs: false,
+    maxDailyAgentRuns: 0,
     maxContentSources: 99,
   },
   max: {
@@ -113,7 +98,9 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowNotificationsAll: true,
     allowAiInsights: true,
     allowHeatmap: true,
+    allowAgenticResearch: true,
     allowBusinessDocs: true,
+    maxDailyAgentRuns: 4,
     maxContentSources: 99,
   },
 };
@@ -139,7 +126,9 @@ export const ADMIN_LIMITS: PlanLimits = {
   allowNotificationsAll: true,
   allowAiInsights: true,
   allowHeatmap: true,
+  allowAgenticResearch: true,
   allowBusinessDocs: true,
+  maxDailyAgentRuns: Infinity,
   maxContentSources: Infinity,
 };
 
@@ -160,12 +149,7 @@ export function getEffectiveLimits(
 }
 
 export function isPlanName(value: string): value is PlanName {
-  return (
-    value === "basic" ||
-    value === "pro" ||
-    value === "max" ||
-    value === "open_beta"
-  );
+  return value === "basic" || value === "pro" || value === "max";
 }
 
 async function resolveWorkspaceUserId(

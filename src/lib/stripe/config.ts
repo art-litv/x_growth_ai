@@ -32,10 +32,6 @@ export const PLAN_TO_STRIPE_PRICE: Record<
     monthly: process.env.STRIPE_MAX_MONTHLY_PRICE_ID ?? "",
     annual: process.env.STRIPE_MAX_ANNUAL_PRICE_ID ?? "",
   },
-  open_beta: {
-    monthly: "",
-    annual: "",
-  },
 };
 
 export function getPlanFromPriceId(priceId: string): PlanName {

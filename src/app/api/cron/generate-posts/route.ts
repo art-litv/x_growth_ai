@@ -7,11 +7,30 @@ import {
 } from "@/lib/gemini/client";
 import { uploadFileToXAI, deleteFileFromXAI } from "@/lib/ai/xai-tools";
 import { createTwitterClient } from "@/lib/twitter/client";
-import { incrementPostCount } from "@/lib/plans/limits";
+import {
+  getEffectiveLimits,
+  getUserPlan,
+  incrementPostCount,
+} from "@/lib/plans/limits";
 import {
   DEFAULT_POST_PROMPT,
   VOICE_STYLES,
 } from "@/lib/constants/voice-styles";
+
+// Allow up to 5 minutes for batch generation (used both when called directly and via cron)
+export const maxDuration = 300;
+
+// GET handler for Vercel cron — picks up orphaned draft posts with empty titles
+export async function GET() {
+  // Build a synthetic request with no postIds so the POST handler
+  // falls through to its "fetch all pending drafts" query
+  const syntheticRequest = new Request("http://localhost/api/cron/generate-posts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  return POST(syntheticRequest);
+}
 
 export async function POST(request: Request) {
   const supabase = createClient(
@@ -52,11 +71,14 @@ export async function POST(request: Request) {
       if (error) throw error;
       pendingPosts = data as unknown as PendingPost[];
     } else {
+      // Cron fallback: pick up orphaned drafts created in the last 24 hours
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from("generated_posts")
         .select("id, user_id, category_id, scheduled_date, schedule_run_id")
         .eq("status", "draft")
         .or("title.is.null,title.eq.")
+        .gte("created_at", cutoff)
         .limit(50);
       if (error) throw error;
       pendingPosts = data as unknown as PendingPost[];
@@ -113,6 +135,13 @@ export async function POST(request: Request) {
         authorUsername: string | null;
       }
     >();
+    const userUsageCache = new Map<
+      string,
+      {
+        monthlyPostCount: number;
+        maxPostsPerMonth: number;
+      }
+    >();
 
     for (const post of pendingPosts) {
       try {
@@ -131,6 +160,41 @@ export async function POST(request: Request) {
           console.log(
             `[generate-posts] Skipping post ${post.id} - deleted by user`,
           );
+          continue;
+        }
+
+        let userUsage = userUsageCache.get(post.user_id);
+        if (!userUsage) {
+          const userPlan = await getUserPlan(supabase, post.user_id);
+          const limits = userPlan.isAdmin
+            ? { maxPostsPerMonth: Infinity }
+            : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+          userUsage = {
+            monthlyPostCount: userPlan.monthlyPostCount,
+            maxPostsPerMonth: limits.maxPostsPerMonth,
+          };
+          userUsageCache.set(post.user_id, userUsage);
+        }
+
+        if (userUsage.monthlyPostCount >= userUsage.maxPostsPerMonth) {
+          console.log(
+            `[generate-posts] Skipping post ${post.id}: user ${post.user_id} reached monthly post limit (${userUsage.monthlyPostCount}/${userUsage.maxPostsPerMonth})`,
+          );
+
+          // Avoid retry loops once the user's monthly cap has already been hit.
+          await supabase
+            .from("generated_posts")
+            .update({ status: "failed" })
+            .eq("id", post.id)
+            .then(({ error: limitErr }) => {
+              if (limitErr) {
+                console.error(
+                  `[generate-posts] Failed to mark post ${post.id} as failed after limit check:`,
+                  limitErr,
+                );
+              }
+            });
           continue;
         }
 
@@ -419,7 +483,11 @@ export async function POST(request: Request) {
           generatedCount++;
 
           // Track monthly post usage
-          await incrementPostCount(supabase, post.user_id, 1);
+          userUsage.monthlyPostCount = await incrementPostCount(
+            supabase,
+            post.user_id,
+            1,
+          );
 
           // Save snapshot to schedule_runs for history (preserved even if post is deleted)
           if (post.schedule_run_id) {
@@ -482,6 +550,14 @@ export async function POST(request: Request) {
         }
       } catch (e) {
         console.error(`[generate-posts] Error generating post ${post.id}:`, e);
+        // Mark post as failed so the cron doesn't retry it endlessly
+        await supabase
+          .from("generated_posts")
+          .update({ status: "failed" })
+          .eq("id", post.id)
+          .then(({ error: failErr }) => {
+            if (failErr) console.error(`[generate-posts] Failed to mark post ${post.id} as failed:`, failErr);
+          });
       }
     }
 

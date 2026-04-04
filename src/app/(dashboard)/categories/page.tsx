@@ -111,17 +111,20 @@ export default async function CategoriesPage() {
             author_username: string | null;
           } | null;
         };
-        // Posts with empty title are still being generating
-        const isGenerating = !p.title || p.title === "";
+        // Posts with empty title are still being generated (unless explicitly failed)
+        const isFailed = p.status === "failed";
+        const isGenerating = !isFailed && (!p.title || p.title === "");
         // Use actual status from DB, but override to "generating" if title is empty
-        const status = isGenerating
-          ? "generating"
-          : p.status === "published"
-            ? "published"
-            : "generated";
+        const status = isFailed
+          ? "failed"
+          : isGenerating
+            ? "generating"
+            : p.status === "published"
+              ? "published"
+              : "generated";
         return {
           id: p.id,
-          title: isGenerating ? "Generating..." : p.title,
+          title: isFailed ? "Failed to generate" : isGenerating ? "Generating..." : p.title,
           content: p.content,
           categoryId: p.category_id || "",
           categoryName: p.categories?.name || "Unknown",

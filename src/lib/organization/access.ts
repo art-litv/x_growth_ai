@@ -45,7 +45,7 @@ const LEGACY_CAPABILITIES: OrganizationCapabilities = {
   canAccessOrganization: false,
   canAccessReplyGuy: true,
   canAccessContentMachine: true,
-  canAccessAgenticResearch: true,
+  canAccessAgenticResearch: false,
   canAccessPostAnalyzer: true,
   canInviteMembers: false,
   contentSourceTabs: ALL_CONTENT_SOURCE_TABS,

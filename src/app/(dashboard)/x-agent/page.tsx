@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { XAgentPageClient } from "@/components/x-agent/x-agent-page-client";
 import { parseAgentSettingsMeta } from "@/lib/x-agent/agent-settings-meta";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
+import { checkFeatureAllowed } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,13 @@ export default async function XAgentPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  const allowed = await checkFeatureAllowed(
+    supabase,
+    user.id,
+    "allowAgenticResearch",
+  );
+  if (!allowed) redirect("/");
   const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const { data: userData } = await supabase

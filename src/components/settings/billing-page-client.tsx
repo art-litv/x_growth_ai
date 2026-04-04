@@ -125,8 +125,7 @@ export function BillingPageClient({
     }
   }, [success, canceled, router]);
 
-  // Normalize open_beta to basic for display
-  const effectivePlan = plan === "open_beta" ? "basic" : plan;
+  const effectivePlan = plan;
   const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
   const currentFeatures = PLAN_FEATURES[effectivePlan] ?? PLAN_FEATURES.basic;

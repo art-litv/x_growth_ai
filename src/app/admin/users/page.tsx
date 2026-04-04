@@ -664,7 +664,7 @@ function EditLimitsDialog({
   onClose: () => void;
   onSaved: (userId: string, overrides: Partial<PlanLimits> | null) => void;
 }) {
-  const baseLimits = PLAN_LIMITS.open_beta;
+  const baseLimits = PLAN_LIMITS.max;
   const existing = user.plan_limits_override ?? {};
 
   const [overrides, setOverrides] = useState<Record<string, number | boolean>>(

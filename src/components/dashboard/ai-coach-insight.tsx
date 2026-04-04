@@ -6,11 +6,29 @@ import { Button } from "@/components/ui/button";
 import { Sparkles, Calendar, Crown, Lock } from "lucide-react";
 
 interface AICoachInsightProps {
-  insightText: string;
+  insightText: string | null;
   actionText?: string | null;
   actionTime?: string | null;
   onScheduleClick?: () => void;
   locked?: boolean;
+}
+
+const FALLBACK_TIPS = [
+  "Consistency is key — posting at least once a day keeps your audience engaged and helps the algorithm surface your content.",
+  "Engage with 5-10 accounts in your niche before posting. Early interactions boost your post's initial reach.",
+  "Posts with a strong hook in the first line get 2-3x more engagement. Lead with a bold claim, question, or surprising stat.",
+  "Reply to trending posts in your niche to get discovered by new audiences. Quality replies can drive more followers than original posts.",
+  "Analyze which of your recent posts got the most engagement and double down on that format and topic.",
+];
+
+function getTodayFallbackTip(): string {
+  // Rotate daily based on day-of-year so the user sees a different tip each day
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor(
+    (now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
+  );
+  return FALLBACK_TIPS[dayOfYear % FALLBACK_TIPS.length];
 }
 
 export function AICoachInsight({
@@ -22,6 +40,7 @@ export function AICoachInsight({
 }: AICoachInsightProps) {
   const router = useRouter();
   const hasAction = actionText && actionTime;
+  const displayText = insightText || getTodayFallbackTip();
 
   if (locked) {
     return (
@@ -57,12 +76,12 @@ export function AICoachInsight({
       <CardHeader className="pb-2">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary" />
-          AI Coach Insight
+          {insightText ? "AI Coach Insight" : "Daily Growth Tip"}
         </CardTitle>
       </CardHeader>
       <CardContent>
         <p className="text-sm text-muted-foreground leading-relaxed">
-          {insightText}
+          {displayText}
         </p>
         {hasAction && (
           <Button

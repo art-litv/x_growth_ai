@@ -132,7 +132,6 @@ describe("cron daily post limits", () => {
       basic: 50,
       pro: 110,
       max: 230,
-      open_beta: 70,
     };
     expect(CRON_DAILY_POST_LIMITS.basic).toBe(50);
   });
@@ -142,7 +141,6 @@ describe("cron daily post limits", () => {
       basic: 50,
       pro: 110,
       max: 230,
-      open_beta: 70,
     };
     expect(CRON_DAILY_POST_LIMITS.pro).toBe(110);
   });

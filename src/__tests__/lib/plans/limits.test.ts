@@ -62,16 +62,16 @@ describe("getEffectiveLimits", () => {
 });
 
 describe("isPlanName", () => {
-  it.each(["basic", "pro", "max", "open_beta"])(
-    "returns true for %s",
+  it.each(["basic", "pro", "max"])("returns true for %s", (plan) => {
+    expect(isPlanName(plan)).toBe(true);
+  });
+
+  it.each(["free", "enterprise", "", "Basic", "open_beta"])(
+    "returns false for %s",
     (plan) => {
-      expect(isPlanName(plan)).toBe(true);
+      expect(isPlanName(plan)).toBe(false);
     },
   );
-
-  it.each(["free", "enterprise", "", "Basic"])("returns false for %s", (plan) => {
-    expect(isPlanName(plan)).toBe(false);
-  });
 });
 
 describe("ADMIN_LIMITS", () => {

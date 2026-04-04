@@ -67,7 +67,7 @@ export async function GET() {
       await Promise.all([
         supabase
           .from("users")
-          .select("id, timezone, onboarding_completed, is_suspended")
+          .select("id, timezone, onboarding_completed, is_suspended, subscription_plan")
           .eq("onboarding_completed", true)
           .eq("is_suspended", false),
         supabase
@@ -96,6 +96,11 @@ export async function GET() {
     for (const settingsRow of settingsRows || []) {
       const user = userMap.get(settingsRow.user_id);
       if (!user) {
+        continue;
+      }
+
+      // Agentic Research is max-plan only
+      if (user.subscription_plan !== "max") {
         continue;
       }
 
@@ -128,6 +133,19 @@ export async function GET() {
         .maybeSingle();
 
       if (runningRun) {
+        continue;
+      }
+
+      // Enforce daily run limit (4 per day for max plan)
+      const todayStart = new Date(now);
+      todayStart.setHours(0, 0, 0, 0);
+      const { count: todayRuns } = await supabase
+        .from("agent_runs")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", settingsRow.user_id)
+        .gte("created_at", todayStart.toISOString());
+
+      if ((todayRuns ?? 0) >= 4) {
         continue;
       }
 

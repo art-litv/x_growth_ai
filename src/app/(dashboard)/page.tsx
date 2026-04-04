@@ -121,7 +121,7 @@ export default async function DashboardPage() {
             postsDone={todayCounts.posts}
           />
           <AICoachInsight
-            insightText={insight?.insight_text ?? ""}
+            insightText={insight?.insight_text ?? null}
             actionText={insight?.action_text}
             actionTime={insight?.action_time}
             locked={!insightsAllowed}

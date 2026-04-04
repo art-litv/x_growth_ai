@@ -52,7 +52,7 @@ export async function getOrganizationContextForUser(
 }
 
 function normalizePlan(value: string | null | undefined): PlanName {
-  if (value === "pro" || value === "max" || value === "open_beta") {
+  if (value === "pro" || value === "max") {
     return value;
   }
   return "basic";

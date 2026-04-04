@@ -93,7 +93,7 @@ describe("getOrganizationCapabilities", () => {
     expect(capabilities.canInviteMembers).toBe(false);
   });
 
-  it("keeps non-MAX workspaces on the legacy full-access structure without organization tools", () => {
+  it("keeps non-MAX workspaces on the legacy full-access structure without organization tools or agentic research", () => {
     const capabilities = getOrganizationCapabilities({
       role: "owner",
       workspacePlan: "pro",
@@ -105,7 +105,7 @@ describe("getOrganizationCapabilities", () => {
     expect(capabilities.canAccessOrganization).toBe(false);
     expect(capabilities.canAccessReplyGuy).toBe(true);
     expect(capabilities.canAccessContentMachine).toBe(true);
-    expect(capabilities.canAccessAgenticResearch).toBe(true);
+    expect(capabilities.canAccessAgenticResearch).toBe(false);
     expect(capabilities.canAccessPostAnalyzer).toBe(true);
     expect(capabilities.contentSourceTabs).toEqual([
       "authors",

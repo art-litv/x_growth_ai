@@ -21,6 +21,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/cron/generate-posts",
+      "schedule": "*/3 * * * *"
+    },
+    {
       "path": "/api/cron/update-analytics",
       "schedule": "0 * * * *"
     },

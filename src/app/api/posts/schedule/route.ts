@@ -3,6 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { POST as generatePosts } from "@/app/api/cron/generate-posts/route";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 
+// Extend serverless function timeout so after() has enough time to generate all posts
+export const maxDuration = 300;
+
 interface ScheduledPostRequest {
   categoryId: string;
   categoryName: string;

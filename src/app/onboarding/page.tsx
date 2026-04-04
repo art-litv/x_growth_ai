@@ -60,7 +60,7 @@ export default function OnboardingPage() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [canProceed, setCanProceed] = useState(false);
   const [communitiesSelected, setCommunitiesSelected] = useState(0);
-  const [userPlan, setUserPlan] = useState<PlanName>("open_beta");
+  const [userPlan, setUserPlan] = useState<PlanName>("basic");
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
