@@ -7,6 +7,7 @@ import {
   getDefaultDashboardPath,
 } from "@/lib/organization/access";
 import { getOrganizationContextForUser } from "@/lib/organization/server";
+import { isPlanName } from "@/lib/plans/limits";
 import { createServiceClient } from "@/lib/supabase/server";
 import { ensureUserAndOrganizationAccess } from "@/lib/organization/service";
 
@@ -107,15 +108,10 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Check if user needs onboarding
-  if (
-    user &&
-    !isPublicRoute &&
-    !request.nextUrl.pathname.startsWith("/onboarding") &&
-    !request.nextUrl.pathname.startsWith("/pricing")
-  ) {
+  if (user && !isPublicRoute) {
     const { data: userData, error } = await supabase
       .from("users")
-      .select("onboarding_completed, is_admin")
+      .select("onboarding_completed, is_admin, subscription_plan")
       .eq("id", user.id)
       .single();
 
@@ -128,9 +124,25 @@ export async function updateSession(request: NextRequest) {
     }
 
     if (userData && !userData.onboarding_completed) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/onboarding";
-      return NextResponse.redirect(url);
+      const currentPlan = isPlanName(userData.subscription_plan)
+        ? userData.subscription_plan
+        : "basic";
+      const requiresSubscription = currentPlan === "basic";
+      const isPricingPage = request.nextUrl.pathname.startsWith("/pricing");
+      const isOnboardingPage = request.nextUrl.pathname.startsWith("/onboarding");
+
+      if (requiresSubscription && !isPricingPage) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/pricing";
+        url.searchParams.set("onboarding", "1");
+        return NextResponse.redirect(url);
+      }
+
+      if (!requiresSubscription && !isOnboardingPage && !isPricingPage) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/onboarding";
+        return NextResponse.redirect(url);
+      }
     }
 
     const organizationContext = await getOrganizationContextForUser(user.id);

@@ -1,0 +1,140 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createServerClient } from "@supabase/ssr";
+import {
+  canAccessApiPath,
+  canAccessDashboardPath,
+  getDefaultContentSourcesPath,
+  getDefaultDashboardPath,
+} from "@/lib/organization/access";
+import { getOrganizationContextForUser } from "@/lib/organization/server";
+import { ensureUserAndOrganizationAccess } from "@/lib/organization/service";
+import { createServiceClient } from "@/lib/supabase/server";
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: vi.fn(),
+}));
+
+vi.mock("@/lib/organization/access", () => ({
+  canAccessApiPath: vi.fn().mockReturnValue(true),
+  canAccessDashboardPath: vi.fn().mockReturnValue(true),
+  getDefaultContentSourcesPath: vi.fn().mockReturnValue("/content-sources"),
+  getDefaultDashboardPath: vi.fn().mockReturnValue("/reply-guy/new-posts"),
+}));
+
+vi.mock("@/lib/organization/server", () => ({
+  getOrganizationContextForUser: vi.fn().mockResolvedValue({
+    capabilities: {},
+  }),
+}));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createServiceClient: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock("@/lib/organization/service", () => ({
+  ensureUserAndOrganizationAccess: vi.fn().mockResolvedValue(undefined),
+}));
+
+type UserRow = {
+  onboarding_completed: boolean;
+  is_admin: boolean;
+  subscription_plan: string | null;
+};
+
+function createSupabaseForUser(userRow: UserRow | null) {
+  const authClient = {
+    getUser: vi.fn().mockResolvedValue({
+      data: { user: { id: "user-1" } },
+      error: null,
+    }),
+    signOut: vi.fn().mockResolvedValue({ error: null }),
+  };
+
+  const builder = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    single: vi.fn().mockResolvedValue({
+      data: userRow,
+      error: null,
+    }),
+  };
+
+  builder.select.mockReturnValue(builder);
+  builder.eq.mockReturnValue(builder);
+
+  return {
+    auth: authClient,
+    from: vi.fn().mockReturnValue(builder),
+  };
+}
+
+describe("updateSession onboarding gating", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(canAccessApiPath).mockReturnValue(true);
+    vi.mocked(canAccessDashboardPath).mockReturnValue(true);
+    vi.mocked(getDefaultContentSourcesPath).mockReturnValue("/content-sources");
+    vi.mocked(getDefaultDashboardPath).mockReturnValue("/reply-guy/new-posts");
+    vi.mocked(getOrganizationContextForUser).mockResolvedValue({
+      capabilities: {},
+    });
+    vi.mocked(createServiceClient).mockResolvedValue({} as never);
+    vi.mocked(ensureUserAndOrganizationAccess).mockResolvedValue(undefined);
+  });
+
+  it("redirects first-login basic users to pricing before onboarding", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: false,
+        is_admin: false,
+        subscription_plan: "basic",
+      }) as never,
+    );
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/"),
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "http://localhost/pricing?onboarding=1",
+    );
+  });
+
+  it("does not allow unfinished basic users to enter onboarding before subscribing", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: false,
+        is_admin: false,
+        subscription_plan: "basic",
+      }) as never,
+    );
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/onboarding"),
+    );
+
+    expect(response.headers.get("location")).toBe(
+      "http://localhost/pricing?onboarding=1",
+    );
+  });
+
+  it("allows subscribed unfinished users to continue into onboarding", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: false,
+        is_admin: false,
+        subscription_plan: "pro",
+      }) as never,
+    );
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/"),
+    );
+
+    expect(response.headers.get("location")).toBe("http://localhost/onboarding");
+  });
+});

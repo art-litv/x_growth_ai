@@ -3,7 +3,15 @@ import { redirect } from "next/navigation";
 import { getUserPlan } from "@/lib/plans/limits";
 import { PricingPageClient } from "@/components/pricing/pricing-page-client";
 
-export default async function PricingPage() {
+type PricingPageProps = {
+  searchParams?:
+    | Promise<Record<string, string | string[] | undefined>>
+    | Record<string, string | string[] | undefined>;
+};
+
+export default async function PricingPage({ searchParams }: PricingPageProps = {}) {
+  const resolvedSearchParams =
+    searchParams instanceof Promise ? await searchParams : searchParams ?? {};
   const supabase = await createClient();
 
   const {
@@ -17,6 +25,7 @@ export default async function PricingPage() {
     <PricingPageClient
       currentPlan={userPlan.plan}
       subscriptionStatus={userPlan.subscriptionStatus}
+      mode={resolvedSearchParams.onboarding === "1" ? "onboarding" : "default"}
     />
   );
 }

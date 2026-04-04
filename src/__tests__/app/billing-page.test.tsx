@@ -1,0 +1,158 @@
+import type { ReactElement } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createClient } from "@/lib/supabase/server";
+import {
+  countAuthorGroups,
+  countLimitedAuthors,
+  getUserPlan,
+} from "@/lib/plans/limits";
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn(),
+}));
+
+vi.mock("@/lib/plans/limits", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/plans/limits")>(
+    "@/lib/plans/limits",
+  );
+  return {
+    ...actual,
+    getUserPlan: vi.fn(),
+    countLimitedAuthors: vi.fn(),
+    countAuthorGroups: vi.fn(),
+  };
+});
+
+vi.mock("@/components/settings/billing-page-client", () => ({
+  BillingPageClient: vi.fn(() => null),
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((path: string) => {
+    throw new Error(`redirect:${path}`);
+  }),
+}));
+
+type CountQueryResult = {
+  count: number;
+  data: null;
+  error: null;
+};
+
+type CountBuilder = {
+  select: ReturnType<typeof vi.fn>;
+  eq: ReturnType<typeof vi.fn>;
+  then: (resolve: (value: CountQueryResult) => unknown) => Promise<unknown>;
+};
+
+function createCountBuilder(count: number) {
+  const builder = {} as CountBuilder;
+
+  ["select", "eq"].forEach((method) => {
+    builder[method as keyof Pick<CountBuilder, "select" | "eq">] = vi
+      .fn()
+      .mockReturnValue(builder);
+  });
+
+  builder.then = (resolve: (value: CountQueryResult) => unknown) =>
+    Promise.resolve({ count, data: null, error: null }).then(resolve);
+
+  return builder;
+}
+
+describe("BillingPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    vi.mocked(countLimitedAuthors).mockResolvedValue(42);
+    vi.mocked(countAuthorGroups).mockResolvedValue(4);
+
+    vi.mocked(createClient).mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: "user-1" } },
+          error: null,
+        }),
+      },
+      from: vi.fn((table: string) => {
+        if (table === "user_communities") {
+          return createCountBuilder(7);
+        }
+        if (table === "categories") {
+          return createCountBuilder(9);
+        }
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    });
+  });
+
+  it("passes updated billing usage and plan props after a mocked upgrade", async () => {
+    vi.mocked(getUserPlan)
+      .mockResolvedValueOnce({
+        plan: "pro",
+        subscriptionStatus: "active",
+        subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
+        monthlyPostCount: 120,
+      })
+      .mockResolvedValueOnce({
+        plan: "max",
+        subscriptionStatus: "trialing",
+        subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+        monthlyPostCount: 450,
+      });
+
+    const { default: BillingPage } = await import(
+      "@/app/(dashboard)/settings/billing/page"
+    );
+
+    const firstRender = (await BillingPage()) as ReactElement<{
+      plan: string;
+      subscriptionStatus: string;
+      subscriptionPeriodEnd: string | null;
+      usage: {
+        authors: number;
+        authorGroups: number;
+        communities: number;
+        topics: number;
+        postsThisMonth: number;
+      };
+    }>;
+    const secondRender = (await BillingPage()) as ReactElement<{
+      plan: string;
+      subscriptionStatus: string;
+      subscriptionPeriodEnd: string | null;
+      usage: {
+        authors: number;
+        authorGroups: number;
+        communities: number;
+        topics: number;
+        postsThisMonth: number;
+      };
+    }>;
+
+    expect(firstRender.props).toMatchObject({
+      plan: "pro",
+      subscriptionStatus: "active",
+      subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
+      usage: {
+        authors: 42,
+        authorGroups: 4,
+        communities: 7,
+        topics: 9,
+        postsThisMonth: 120,
+      },
+    });
+    expect(secondRender.props).toMatchObject({
+      plan: "max",
+      subscriptionStatus: "trialing",
+      subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+      usage: {
+        authors: 42,
+        authorGroups: 4,
+        communities: 7,
+        topics: 9,
+        postsThisMonth: 450,
+      },
+    });
+  });
+});

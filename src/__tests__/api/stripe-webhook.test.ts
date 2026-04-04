@@ -1,0 +1,229 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockConstructEvent = vi.fn();
+const mockRetrieveSubscription = vi.fn();
+const mockUpdateEq = vi.fn();
+const mockUsersUpdate = vi.fn(() => ({ eq: mockUpdateEq }));
+const mockSelectSingle = vi.fn();
+const mockSelectEq = vi.fn(() => ({ single: mockSelectSingle }));
+const mockUsersSelect = vi.fn(() => ({ eq: mockSelectEq }));
+const mockSupabaseAdmin = {
+  from: vi.fn((table: string) => {
+    if (table === "users") {
+      return {
+        update: mockUsersUpdate,
+        select: mockUsersSelect,
+      };
+    }
+    throw new Error(`Unexpected table: ${table}`);
+  }),
+};
+
+vi.mock("@/lib/stripe/client", () => ({
+  stripe: {
+    webhooks: {
+      constructEvent: (...args: unknown[]) => mockConstructEvent(...args),
+    },
+    subscriptions: {
+      retrieve: (...args: unknown[]) => mockRetrieveSubscription(...args),
+    },
+  },
+}));
+
+vi.mock("@/lib/stripe/config", () => ({
+  STRIPE_WEBHOOK_SECRET: "whsec_test",
+  getPlanFromPriceId: vi.fn((priceId: string) => {
+    if (priceId.startsWith("price_pro")) return "pro";
+    if (priceId.startsWith("price_max")) return "max";
+    return "basic";
+  }),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: vi.fn(() => mockSupabaseAdmin),
+}));
+
+describe("POST /api/stripe/webhook", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://supabase.test";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role";
+    mockUpdateEq.mockResolvedValue({ error: null });
+    mockSelectSingle.mockResolvedValue({ data: { id: "user-2" }, error: null });
+  });
+
+  it("returns 400 when the signature is missing", async () => {
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("returns 400 when signature verification fails", async () => {
+    mockConstructEvent.mockImplementation(() => {
+      throw new Error("bad signature");
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("handles checkout.session.completed by syncing the user subscription", async () => {
+    mockConstructEvent.mockReturnValue({
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          metadata: { supabase_user_id: "user-1" },
+          subscription: "sub_123",
+          customer: "cus_123",
+        },
+      },
+    });
+    mockRetrieveSubscription.mockResolvedValue({
+      items: {
+        data: [
+          {
+            price: { id: "price_pro_monthly" },
+            current_period_end: 1_725_000_000,
+          },
+        ],
+      },
+      status: "active",
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockRetrieveSubscription).toHaveBeenCalledWith("sub_123");
+    expect(mockUsersUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_plan: "pro",
+        stripe_subscription_id: "sub_123",
+        stripe_customer_id: "cus_123",
+        subscription_status: "active",
+      }),
+    );
+    expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
+  });
+
+  it("handles customer.subscription.updated without metadata by looking up the user", async () => {
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_123",
+          metadata: {},
+          status: "past_due",
+          items: {
+            data: [
+              {
+                price: { id: "price_max_annual" },
+                current_period_end: 1_725_000_100,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersSelect).toHaveBeenCalled();
+    expect(mockUsersUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_plan: "max",
+        subscription_status: "past_due",
+      }),
+    );
+    expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-2");
+  });
+
+  it("handles customer.subscription.deleted by resetting the user to basic", async () => {
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.deleted",
+      data: {
+        object: {
+          id: "sub_123",
+          metadata: { supabase_user_id: "user-1" },
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).toHaveBeenCalledWith({
+      subscription_plan: "basic",
+      subscription_status: "canceled",
+      stripe_subscription_id: null,
+    });
+    expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
+  });
+
+  it("handles invoice.payment_failed by marking the customer past_due", async () => {
+    mockConstructEvent.mockReturnValue({
+      type: "invoice.payment_failed",
+      data: {
+        object: {
+          customer: "cus_123",
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).toHaveBeenCalledWith({
+      subscription_status: "past_due",
+    });
+    expect(mockUpdateEq).toHaveBeenCalledWith("stripe_customer_id", "cus_123");
+  });
+});
