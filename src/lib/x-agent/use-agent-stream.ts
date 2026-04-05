@@ -390,6 +390,7 @@ export function useAgentStream() {
     events,
     currentRun,
     setCurrentRun,
+    stopReconnect,
     error,
   };
 }
@@ -482,6 +483,29 @@ async function connectToReconnectStream(
                   }
                 : prev,
             );
+          } else if (event.type === "post_generated") {
+            setCurrentRun((prev) => {
+              if (!prev) return prev;
+
+              const nextPost: AgentRunPost = {
+                id: event.postId || `temp-${event.index}`,
+                post_title: event.post.title,
+                post_content: event.post.content,
+                added_to_content_machine:
+                  event.post.added_to_content_machine || false,
+                generated_post_id: null,
+                created_at: new Date().toISOString(),
+              };
+
+              if (prev.agent_run_posts.some((post) => post.id === nextPost.id)) {
+                return prev;
+              }
+
+              return {
+                ...prev,
+                agent_run_posts: [...prev.agent_run_posts, nextPost],
+              };
+            });
           } else if (event.type === "completed") {
             terminated = true;
             setCurrentRun((prev) =>

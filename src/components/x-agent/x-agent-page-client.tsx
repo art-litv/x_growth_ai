@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Database,
@@ -73,10 +73,12 @@ export function XAgentPageClient({
 
   // First-time setup overlay dismissed
   const [setupDismissed, setSetupDismissed] = useState(false);
+  const lastTerminalSyncKeyRef = useRef<string | null>(null);
 
   // Agent stream
   const {
     runAgent,
+    cancelRun,
     loadRun,
     clearRun,
     isRunning,
@@ -84,6 +86,7 @@ export function XAgentPageClient({
     events,
     currentRun,
     setCurrentRun,
+    stopReconnect,
     error,
   } = useAgentStream();
 
@@ -111,16 +114,59 @@ export function XAgentPageClient({
     }
   }, []);
 
-  // Refresh history after a run completes
+  const upsertRunHistory = useCallback((run: AgentRun) => {
+    setRunHistory((prev) => {
+      const next = prev.some((item) => item.id === run.id)
+        ? prev.map((item) => (item.id === run.id ? run : item))
+        : [run, ...prev];
+
+      return next.sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      );
+    });
+  }, []);
+
+  const fetchRunById = useCallback(
+    async (runId: string) => {
+      try {
+        const res = await fetch(`/api/x-agent/runs/${runId}`);
+        if (!res.ok) {
+          return null;
+        }
+
+        const data = (await res.json()) as { run?: AgentRun };
+        if (!data.run) {
+          return null;
+        }
+
+        setCurrentRun(data.run);
+        upsertRunHistory(data.run);
+        return data.run;
+      } catch {
+        return null;
+      }
+    },
+    [setCurrentRun, upsertRunHistory],
+  );
+
   useEffect(() => {
-    if (
-      currentRun &&
-      (currentRun.status === "completed" || currentRun.status === "failed") &&
-      !isRunning
-    ) {
-      fetchRunHistory();
+    if (!currentRun || isRunning || isPolling) {
+      return;
     }
-  }, [currentRun, fetchRunHistory, isRunning]);
+
+    if (currentRun.status !== "completed" && currentRun.status !== "failed") {
+      return;
+    }
+
+    const syncKey = `${currentRun.id}:${currentRun.status}`;
+    if (lastTerminalSyncKeyRef.current === syncKey) {
+      return;
+    }
+    lastTerminalSyncKeyRef.current = syncKey;
+
+    void Promise.all([fetchRunById(currentRun.id), fetchRunHistory()]);
+  }, [currentRun, fetchRunById, fetchRunHistory, isPolling, isRunning]);
 
   const handleRun = useCallback(() => {
     const formData = new FormData();
@@ -168,21 +214,32 @@ export function XAgentPageClient({
         toast.error(data.error || "Failed to stop run");
         return;
       }
+
+      cancelRun();
+      stopReconnect();
       setCurrentRun((prev) =>
         prev
           ? {
               ...prev,
               status: "failed",
               error_message: "Stopped by admin",
+              completed_at: new Date().toISOString(),
             }
           : prev,
       );
+      await Promise.all([fetchRunById(currentRun.id), fetchRunHistory()]);
       toast.success("Research stopped");
-      fetchRunHistory();
     } catch {
       toast.error("Failed to stop run");
     }
-  }, [currentRun, fetchRunHistory, setCurrentRun]);
+  }, [
+    cancelRun,
+    currentRun,
+    fetchRunById,
+    fetchRunHistory,
+    setCurrentRun,
+    stopReconnect,
+  ]);
 
   const handleAddToContentMachine = async (postId: string) => {
     if (!currentRun) return;
