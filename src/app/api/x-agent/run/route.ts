@@ -5,6 +5,7 @@ import { createGeneratedPost } from "@/lib/supabase/queries/posts";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { generateText } from "ai";
 import { postGenerationModel } from "@/lib/ai/models";
+import { sanitizeGeneratedPosts } from "@/lib/ai/post-format";
 import { Agent } from "undici";
 import {
   getUserPlan,
@@ -652,7 +653,9 @@ export async function POST(request: Request) {
 - Make blank lines between separate logical parts
 - No hashtags unless asked
 - Be opinionated, specific, and conversational
-- Instead of "—", use "-" if you need to create a dash
+- CRITICAL: Never use em dashes, en dashes, minus signs, or other unicode dash characters
+- Use only the plain ASCII hyphen "-" for any dash
+- Before finalizing, scan the entire output and replace every "—" or "–" with "-"
 - Do NOT start a post with 'hot take' or similarly`,
           ]
             .filter(Boolean)
@@ -665,6 +668,8 @@ ${prompt}
 
 Research findings:
 ${researchResult}
+
+Final punctuation rule: output must not contain "—" or "–" anywhere. Use "-" only.
 
 Respond with ONLY valid JSON in this exact format:
 { "posts": [{ "title": "3-5 word summary", "content": "the post text" }, { "title": "...", "content": "..." }, { "title": "...", "content": "..." }] }`;
@@ -707,6 +712,8 @@ Respond with ONLY valid JSON in this exact format:
               },
             ];
           }
+
+          posts = sanitizeGeneratedPosts(posts);
 
           // Insert posts and stream them
           const autoAddStart = new Date();
@@ -1213,11 +1220,14 @@ function parsePostsResponse(
     try {
       const parsed = JSON.parse(jsonMatch[0]);
       if (Array.isArray(parsed.posts)) {
-        return parsed.posts
-          .filter(
-            (p: { title?: string; content?: string }) => p.title && p.content,
-          )
-          .slice(0, 3);
+        return sanitizeGeneratedPosts(
+          parsed.posts
+            .filter(
+              (p: { title?: string; content?: string }) =>
+                p.title && p.content,
+            )
+            .slice(0, 3),
+        );
       }
     } catch {}
   }
@@ -1231,11 +1241,11 @@ function parsePostsResponse(
       posts.push(JSON.parse(match[0]));
     } catch {}
   }
-  if (posts.length > 0) return posts.slice(0, 3);
+  if (posts.length > 0) return sanitizeGeneratedPosts(posts.slice(0, 3));
 
   const content = text.trim();
   if (content) {
-    return [
+    return sanitizeGeneratedPosts([
       {
         title: content
           .slice(0, 40)
@@ -1243,7 +1253,7 @@ function parsePostsResponse(
           .trim(),
         content,
       },
-    ];
+    ]);
   }
 
   return [];

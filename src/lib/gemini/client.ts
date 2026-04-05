@@ -9,6 +9,7 @@ import {
   fastModel,
   primaryModel,
 } from "@/lib/ai/models";
+import { sanitizeGeneratedPost } from "@/lib/ai/post-format";
 import { callXAIWithTools, liveSearchTool } from "@/lib/ai/xai-tools";
 
 // Native Google SDK — kept for file uploads & image generation only
@@ -72,11 +73,13 @@ export async function generateSinglePostWithGemini(
   tags: string[],
   previousPosts: string[] = [],
   characterLimit: number = 280,
-  documentFiles: { uri: string; mimeType: string }[] = [],
+  _documentFiles: { uri: string; mimeType: string }[] = [],
   postDescription: string = "",
   voiceStylePrompt: string = "",
   xaiFileIds: string[] = [],
 ): Promise<{ title: string; content: string }> {
+  void _documentFiles;
+
   const previousContext =
     previousPosts.length > 0
       ? `\nAvoid repeating these already-published topics:\n${previousPosts
@@ -95,7 +98,9 @@ export async function generateSinglePostWithGemini(
   - Make blank lines between separate logical parts
   - No hashtags unless asked
   - Do not use dots at the end of lines
-  - Instead of "—", use "-" if you need to create a dash
+  - CRITICAL: Never use em dashes, en dashes, minus signs, or other unicode dash characters
+  - Use only the plain ASCII hyphen "-" for any dash
+  - Before finalizing, scan the entire output and replace every "—" or "–" with "-"
   - Do NOT start a post with 'hot take' or similarly (CRITICALLY IMPORTANT)
   \n\n${lengthNote}`;
 
@@ -105,6 +110,8 @@ export async function generateSinglePostWithGemini(
 ${previousContext}
 
 Now write 1 original X post that could realistically go viral.
+
+Final punctuation rule: output must not contain "—" or "–" anywhere. Use "-" only.
 
 Respond with ONLY a JSON object: { "title": "3-5 word summary", "content": "the post" }`;
 
@@ -176,7 +183,7 @@ function parsePostResponse(text: string): { title: string; content: string } {
   const jsonMatch = text.match(/\{[\s\S]*"title"[\s\S]*"content"[\s\S]*\}/);
   if (jsonMatch) {
     try {
-      return JSON.parse(jsonMatch[0]);
+      return sanitizeGeneratedPost(JSON.parse(jsonMatch[0]));
     } catch {}
   }
 
@@ -187,7 +194,7 @@ function parsePostResponse(text: string): { title: string; content: string } {
     .slice(0, 40)
     .replace(/[^a-zA-Z0-9 ]/g, "")
     .trim();
-  return { title, content };
+  return sanitizeGeneratedPost({ title, content });
 }
 
 export interface PostPerformanceData {
