@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 import { type PlanName, PLAN_LIMITS, isPlanName } from "@/lib/plans/limits";
+import { TimezoneAutoSync } from "@/components/timezone-auto-sync";
 
 const STEPS = [
   {
@@ -252,6 +253,7 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
+      <TimezoneAutoSync />
       {/* Main content area */}
       <div className="flex-1 flex flex-col items-center p-6 justify-center pb-32">
         <div className="w-full max-w-3xl">
