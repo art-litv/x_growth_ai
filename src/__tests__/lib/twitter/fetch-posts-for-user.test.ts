@@ -11,6 +11,8 @@ import {
   type FetchPostsUser,
 } from "@/lib/twitter/fetch-posts-for-user";
 import { createMockSupabase, createDataBuilder } from "../../helpers/mock-supabase";
+import { fetchListTweets, fetchListTweetsUnofficial } from "@/lib/twitter/lists";
+import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 
 // Mock dependencies
 vi.mock("@/lib/twitter/lists", () => ({
@@ -333,5 +335,141 @@ describe("fetchPostsForUser", () => {
     expect(user.allowed_languages ?? DEFAULT_ALLOWED_LANGUAGES).toEqual(
       DEFAULT_ALLOWED_LANGUAGES,
     );
+  });
+
+  it("fetches public author groups with the official API when a token exists", async () => {
+    const supabase = createMockSupabase();
+
+    const prioritiesBuilder = createDataBuilder([
+      {
+        source_type: "authors",
+        priority: 1,
+        is_enabled: true,
+        selected_topic_ids: null,
+        selected_author_group_ids: ["group-public"],
+        selected_community_ids: null,
+      },
+    ]);
+    const postQueueBuilder = createDataBuilder([]);
+    const keywordsBuilder = createDataBuilder([]);
+    const communitiesBuilder = createDataBuilder([]);
+    const authorGroupsBuilder = createDataBuilder([
+      {
+        id: "group-public",
+        name: "Public Group",
+        twitter_list_id: "list-public",
+        is_public_reference: true,
+      },
+    ]);
+
+    supabase.from = vi.fn((table: string) => {
+      switch (table) {
+        case "content_source_priorities":
+          return prioritiesBuilder;
+        case "post_queue":
+          return {
+            ...postQueueBuilder,
+            insert: vi.fn().mockReturnValue({
+              select: vi.fn().mockResolvedValue({
+                data: [{ id: "queue-1" }],
+                error: null,
+              }),
+            }),
+          };
+        case "keywords":
+          return keywordsBuilder;
+        case "user_communities":
+          return communitiesBuilder;
+        case "author_groups":
+          return authorGroupsBuilder;
+        default:
+          return createDataBuilder([]);
+      }
+    });
+
+    vi.mocked(getValidTwitterToken).mockResolvedValue("mock-token");
+    vi.mocked(fetchListTweets).mockResolvedValue([
+      {
+        id: "tweet-1",
+        text: "Shipping practical product improvements for creators today",
+        createdAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+        author: {
+          id: "author-1",
+          userName: "builder",
+          name: "Builder",
+          profilePicture: "",
+          followers: 5000,
+        },
+      },
+    ]);
+
+    const result = await fetchPostsForUser(supabase as any, mockUser, apiKey, {
+      fetchAllSources: true,
+    });
+
+    expect(result).toBeGreaterThanOrEqual(0);
+    expect(fetchListTweets).toHaveBeenCalledWith("mock-token", "list-public");
+    expect(fetchListTweetsUnofficial).not.toHaveBeenCalled();
+  });
+
+  it("skips all author groups when no valid token is available", async () => {
+    const supabase = createMockSupabase();
+
+    const prioritiesBuilder = createDataBuilder([
+      {
+        source_type: "authors",
+        priority: 1,
+        is_enabled: true,
+        selected_topic_ids: null,
+        selected_author_group_ids: ["group-public"],
+        selected_community_ids: null,
+      },
+    ]);
+    const postQueueBuilder = createDataBuilder([]);
+    const keywordsBuilder = createDataBuilder([]);
+    const communitiesBuilder = createDataBuilder([]);
+    const authorGroupsBuilder = createDataBuilder([
+      {
+        id: "group-public",
+        name: "Public Group",
+        twitter_list_id: "list-public",
+        is_public_reference: true,
+      },
+    ]);
+
+    supabase.from = vi.fn((table: string) => {
+      switch (table) {
+        case "content_source_priorities":
+          return prioritiesBuilder;
+        case "post_queue":
+          return {
+            ...postQueueBuilder,
+            insert: vi.fn().mockReturnValue({
+              select: vi.fn().mockResolvedValue({
+                data: [],
+                error: null,
+              }),
+            }),
+          };
+        case "keywords":
+          return keywordsBuilder;
+        case "user_communities":
+          return communitiesBuilder;
+        case "author_groups":
+          return authorGroupsBuilder;
+        default:
+          return createDataBuilder([]);
+      }
+    });
+
+    vi.mocked(getValidTwitterToken).mockResolvedValue(null);
+
+    const result = await fetchPostsForUser(supabase as any, mockUser, apiKey, {
+      fetchAllSources: true,
+    });
+
+    expect(result).toBe(0);
+    expect(fetchListTweets).not.toHaveBeenCalled();
+    expect(fetchListTweetsUnofficial).not.toHaveBeenCalled();
   });
 });

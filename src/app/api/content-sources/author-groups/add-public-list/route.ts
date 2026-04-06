@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
-import { TwitterApi } from "twitter-api-v2";
 import {
   getUserPlan,
   getEffectiveLimits,
   ADMIN_LIMITS,
   countAuthorGroups,
 } from "@/lib/plans/limits";
+import { fetchListMembersUnofficial } from "@/lib/twitter/lists";
 import {
   getMockListMembers,
   getTwitterTestUserContext,
@@ -72,14 +71,25 @@ export async function POST(request: Request) {
       );
     }
 
-    // Get user's Twitter token to fetch list members
-    const accessToken = await getValidTwitterToken(user.id);
-    if (!accessToken) {
-      return NextResponse.json(
-        { error: "Twitter not connected or token expired" },
-        { status: 400 },
-      );
-    }
+    // Fetch members from the public list — no author limit enforced
+    const allMembers = testUserContext
+      ? getMockListMembers(twitterListId)
+      : await (async () => {
+          const apiKey = process.env.TWITTER_API_KEY;
+          if (!apiKey) {
+            throw new Error("Twitter API key not configured");
+          }
+
+          try {
+            return await fetchListMembersUnofficial(apiKey, twitterListId);
+          } catch (e) {
+            console.error(
+              "[add-public-list] Failed to fetch public list members via twitterapi.io:",
+              e,
+            );
+            throw e;
+          }
+        })();
 
     // Insert author_groups row as a public reference
     const { data: group, error: groupError } = await supabase
@@ -101,48 +111,6 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
-
-    // Fetch members from the public list — no author limit enforced
-    const allMembers = testUserContext
-      ? getMockListMembers(twitterListId)
-      : await (async () => {
-          const client = new TwitterApi(accessToken);
-          const membersToReturn: Array<{
-            id: string;
-            username: string;
-            name: string;
-            avatar_url: string | null;
-            description: string | null;
-            followers_count: number;
-          }> = [];
-
-          try {
-            const members = await client.v2.listMembers(twitterListId, {
-              "user.fields": [
-                "profile_image_url",
-                "description",
-                "public_metrics",
-                "username",
-              ],
-              max_results: 100,
-            });
-
-            for (const member of members.data?.data || []) {
-              membersToReturn.push({
-                id: member.id,
-                username: member.username,
-                name: member.name,
-                avatar_url: member.profile_image_url || null,
-                description: member.description || null,
-                followers_count: member.public_metrics?.followers_count || 0,
-              });
-            }
-          } catch (e) {
-            console.error("[add-public-list] Failed to fetch list members:", e);
-          }
-
-          return membersToReturn;
-        })();
 
     // Store members in user_content_authors — no maxAuthors limit
     let authorsAdded = 0;

@@ -2,7 +2,6 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import LanguageDetect from "languagedetect";
 import {
   fetchListTweets,
-  fetchListTweetsUnofficial,
 } from "@/lib/twitter/lists";
 import {
   extractMediaUrls,
@@ -557,9 +556,6 @@ export async function fetchPostsForUser(
           break;
         }
 
-        const publicGroups = groupsToFetch.filter((g) => g.is_public_reference);
-        const privateGroups = groupsToFetch.filter((g) => !g.is_public_reference);
-
         let accessToken = await getValidTwitterToken(user.id, {
           supabase,
           validateToken: false,
@@ -567,18 +563,16 @@ export async function fetchPostsForUser(
 
         console.log(
           accessToken
-            ? `  Lists to fetch: ${groupsToFetch.length} total via official API (${publicGroups.length} public, ${privateGroups.length} private)`
-            : `  Lists to fetch: ${publicGroups.length} public via unofficial API, ${privateGroups.length} private unavailable without X token`,
+            ? `  Lists to fetch: ${groupsToFetch.length} total via official API`
+            : `  Lists to fetch: ${groupsToFetch.length} total, but no valid Twitter token is available`,
         );
 
         for (const group of groupsToFetch) {
           if (hasReachedPostBudget()) break;
 
-          const useOfficialApi = Boolean(accessToken);
-
-          if (!useOfficialApi && !group.is_public_reference) {
+          if (!accessToken) {
             console.log(
-              `  Skipping private list "${group.name}" — no valid Twitter token`,
+              `  Skipping list "${group.name}" — no valid Twitter token`,
             );
             onProgress?.({
               type: "entity_start",
@@ -595,7 +589,7 @@ export async function fetchPostsForUser(
           }
 
           console.log(
-            `  Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id}) [${useOfficialApi ? "official API" : "unofficial API"}]`,
+            `  Fetching list tweets for "${group.name}" (list: ${group.twitter_list_id}) [official API]`,
           );
           onProgress?.({
             type: "entity_start",
@@ -606,39 +600,32 @@ export async function fetchPostsForUser(
           try {
             let allTweets;
 
-            if (useOfficialApi) {
-              try {
-                allTweets = await fetchListTweets(
-                  accessToken!,
-                  group.twitter_list_id,
-                );
-              } catch (error) {
-                if (!isTwitterAuthError(error)) {
-                  throw error;
-                }
-
-                console.log(
-                  `    Access token rejected for list fetch, refreshing and retrying once`,
-                );
-
-                const refreshedAccessToken = await getValidTwitterToken(
-                  user.id,
-                  { supabase },
-                );
-
-                if (!refreshedAccessToken) {
-                  throw error;
-                }
-
-                accessToken = refreshedAccessToken;
-                allTweets = await fetchListTweets(
-                  accessToken,
-                  group.twitter_list_id,
-                );
+            try {
+              allTweets = await fetchListTweets(
+                accessToken,
+                group.twitter_list_id,
+              );
+            } catch (error) {
+              if (!isTwitterAuthError(error)) {
+                throw error;
               }
-            } else {
-              allTweets = await fetchListTweetsUnofficial(
-                apiKey,
+
+              console.log(
+                `    Access token rejected for list fetch, refreshing and retrying once`,
+              );
+
+              const refreshedAccessToken = await getValidTwitterToken(
+                user.id,
+                { supabase },
+              );
+
+              if (!refreshedAccessToken) {
+                throw error;
+              }
+
+              accessToken = refreshedAccessToken;
+              allTweets = await fetchListTweets(
+                accessToken,
                 group.twitter_list_id,
               );
             }

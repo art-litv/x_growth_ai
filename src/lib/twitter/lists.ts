@@ -130,6 +130,76 @@ export async function getUniqueListName(
 }
 
 /**
+ * Fetch members from a public Twitter list using the unofficial twitterapi.io API.
+ */
+export async function fetchListMembersUnofficial(
+  apiKey: string,
+  listId: string,
+  maxMembers = 200,
+): Promise<
+  Array<{
+    id: string;
+    username: string;
+    name: string;
+    avatar_url: string | null;
+    description: string | null;
+    followers_count: number;
+  }>
+> {
+  const allMembers: Array<{
+    id: string;
+    username: string;
+    name: string;
+    avatar_url: string | null;
+    description: string | null;
+    followers_count: number;
+  }> = [];
+
+  let cursor: string | null = null;
+  let hasMore = true;
+
+  while (hasMore && allMembers.length < maxMembers) {
+    const url = new URL("https://api.twitterapi.io/twitter/list/members");
+    url.searchParams.set("list_id", listId);
+    if (cursor) {
+      url.searchParams.set("cursor", cursor);
+    }
+
+    const response = await fetch(url.toString(), {
+      headers: { "X-API-Key": apiKey },
+    });
+
+    const data = await response.json();
+
+    if (!response.ok || data.status === "error") {
+      throw new Error(
+        `twitterapi.io list members error: ${response.status} ${data.msg || "unknown error"}`,
+      );
+    }
+
+    const members = Array.isArray(data.members) ? data.members : [];
+
+    for (const member of members) {
+      if (allMembers.length >= maxMembers) break;
+
+      allMembers.push({
+        id: member.id || "",
+        username: member.userName || "",
+        name: member.name || "",
+        avatar_url: member.profilePicture || null,
+        description: member.description || null,
+        followers_count: member.followers || 0,
+      });
+    }
+
+    cursor = data.next_cursor || null;
+    hasMore = Boolean(data.has_next_page && cursor);
+  }
+
+  return allMembers;
+}
+
+/**
  * Fetch tweets from a public Twitter list using the unofficial twitterapi.io API.
  * Used for public reference lists that don't require user authentication.
  */
