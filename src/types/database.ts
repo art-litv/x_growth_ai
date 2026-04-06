@@ -38,6 +38,8 @@ export type GeneratedPost = {
   content: string;
   tags: string[] | null;
   status: string;
+  content_regeneration_count: number | null;
+  ai_image_generation_count: number | null;
   published_at: string | null;
   twitter_post_id: string | null;
   created_at: string | null;

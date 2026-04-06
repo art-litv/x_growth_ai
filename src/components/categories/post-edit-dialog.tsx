@@ -43,6 +43,12 @@ import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { getClientOrganizationContext } from "@/lib/organization/client";
+import {
+  MAX_POST_AI_IMAGE_GENERATIONS,
+  MAX_POST_CONTENT_REGENERATIONS,
+  POST_AI_IMAGE_LIMIT_MESSAGE,
+  POST_CONTENT_REGEN_LIMIT_MESSAGE,
+} from "@/lib/posts/ai-generation-limits";
 
 interface ScheduledPost {
   id: string;
@@ -58,6 +64,8 @@ interface ScheduledPost {
   voiceStyleId?: string | null;
   authorUsername?: string | null;
   autopostingEnabled?: boolean | null;
+  contentRegenerationCount?: number;
+  aiImageGenerationCount?: number;
 }
 
 interface PostEditDialogProps {
@@ -289,6 +297,10 @@ export function PostEditDialog({
 
   const handleRegenerate = async () => {
     if (!post) return;
+    if (hasReachedContentRegenLimit) {
+      toast.error(POST_CONTENT_REGEN_LIMIT_MESSAGE);
+      return;
+    }
     setIsRegenerating(true);
     try {
       await onRegenerate(post);
@@ -299,6 +311,10 @@ export function PostEditDialog({
 
   const handleGenerateImage = async (promptOverride?: string) => {
     if (!post) return;
+    if (hasReachedAiImageLimit) {
+      toast.error(POST_AI_IMAGE_LIMIT_MESSAGE);
+      return;
+    }
     const customPrompt = (promptOverride ?? imagePrompt).trim() || undefined;
     setIsGeneratingImage(true);
     setImageSourceDialogOpen(false);
@@ -409,6 +425,10 @@ export function PostEditDialog({
   const voiceStyle = VOICE_STYLES.find((s) => s.id === post.voiceStyleId);
   const hasCategory = !!post.categoryName?.trim();
   const hasVoiceStyle = !!voiceStyle;
+  const hasReachedContentRegenLimit =
+    (post.contentRegenerationCount ?? 0) >= MAX_POST_CONTENT_REGENERATIONS;
+  const hasReachedAiImageLimit =
+    (post.aiImageGenerationCount ?? 0) >= MAX_POST_AI_IMAGE_GENERATIONS;
 
   return (
     <>
@@ -667,8 +687,16 @@ export function PostEditDialog({
                     variant="outline"
                     size="icon"
                     onClick={() => setRegenerateConfirmOpen(true)}
-                    disabled={isDisabled || isRegenerating}
-                    title="Regenerate post content"
+                    disabled={
+                      isDisabled ||
+                      isRegenerating ||
+                      hasReachedContentRegenLimit
+                    }
+                    title={
+                      hasReachedContentRegenLimit
+                        ? POST_CONTENT_REGEN_LIMIT_MESSAGE
+                        : "Regenerate post content"
+                    }
                   >
                     {isRegenerating ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -759,6 +787,11 @@ export function PostEditDialog({
                 )}
               </div>
             </div>
+            {!isPublished && hasReachedContentRegenLimit && (
+              <p className="text-sm text-muted-foreground text-right">
+                {POST_CONTENT_REGEN_LIMIT_MESSAGE}
+              </p>
+            )}
             {!isPublished && post.imageUrl && (
               <div className="flex items-center gap-2 mt-2 justify-end">
                 <Checkbox
@@ -813,9 +846,9 @@ export function PostEditDialog({
               </div>
             </button>
             <button
-              className="flex flex-col items-center justify-center gap-3 p-6 rounded-xl border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-3 p-6 rounded-xl border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-border disabled:hover:bg-transparent"
               onClick={() => setShowImagePromptInput(true)}
-              disabled={isGeneratingImage}
+              disabled={isGeneratingImage || hasReachedAiImageLimit}
             >
               {isGeneratingImage ? (
                 <Loader2 className="h-8 w-8 text-muted-foreground animate-spin" />
@@ -825,11 +858,18 @@ export function PostEditDialog({
               <div className="text-center">
                 <p className="font-medium text-sm">Generate Image</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  AI-powered image creation
+                  {hasReachedAiImageLimit
+                    ? "AI generation unavailable for this post"
+                    : "AI-powered image creation"}
                 </p>
               </div>
             </button>
           </div>
+          {hasReachedAiImageLimit && (
+            <p className="text-sm text-muted-foreground">
+              {POST_AI_IMAGE_LIMIT_MESSAGE}
+            </p>
+          )}
           {showImagePromptInput && (
             <div className="space-y-3 pt-2">
               <div className="space-y-2">
@@ -852,7 +892,7 @@ export function PostEditDialog({
               <Button
                 className="w-full"
                 onClick={() => handleGenerateImage()}
-                disabled={isGeneratingImage}
+                disabled={isGeneratingImage || hasReachedAiImageLimit}
               >
                 {isGeneratingImage ? (
                   <>
@@ -881,7 +921,7 @@ export function PostEditDialog({
         <DialogContent className="max-w-3xl p-0 overflow-hidden">
           <div className="relative">
             <div className="absolute top-4 right-4 z-10 flex gap-2">
-              {post.imageSource === "ai" && (
+              {post.imageSource === "ai" && !hasReachedAiImageLimit && (
                 <Button
                   size="sm"
                   variant="secondary"

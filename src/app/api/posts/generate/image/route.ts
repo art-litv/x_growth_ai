@@ -1,10 +1,21 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateImageWithGemini } from "@/lib/gemini/client";
+import {
+  MAX_POST_AI_IMAGE_GENERATIONS,
+  POST_AI_IMAGE_LIMIT_MESSAGE,
+} from "@/lib/posts/ai-generation-limits";
 
 export async function POST(request: Request) {
   try {
-    const { postContent, prompt, customPrompt } = await request.json();
+    const { postId, postContent, prompt, customPrompt } = await request.json();
+
+    if (!postId) {
+      return NextResponse.json(
+        { error: "Post ID is required" },
+        { status: 400 },
+      );
+    }
 
     if (!postContent && !customPrompt) {
       return NextResponse.json(
@@ -22,6 +33,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { data: post, error: postError } = await supabase
+      .from("generated_posts")
+      .select("id, ai_image_generation_count")
+      .eq("id", postId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (postError || !post) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    if (
+      (post.ai_image_generation_count ?? 0) >=
+      MAX_POST_AI_IMAGE_GENERATIONS
+    ) {
+      return NextResponse.json(
+        {
+          error: POST_AI_IMAGE_LIMIT_MESSAGE,
+          code: "AI_IMAGE_LIMIT_REACHED",
+        },
+        { status: 403 },
+      );
+    }
+
     // If customPrompt provided, use it directly without post content
     const imageUrl = customPrompt
       ? await generateImageWithGemini(customPrompt)
@@ -37,7 +72,41 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ imageUrl });
+    const { data: updatedPosts, error: updateError } = await supabase.rpc(
+      "apply_post_ai_image_generation",
+      {
+        p_post_id: postId,
+        p_user_id: user.id,
+        p_image_url: imageUrl,
+      },
+    );
+
+    if (updateError) {
+      console.error("[generate-image] Failed to save generated image:", updateError);
+      return NextResponse.json(
+        { error: "Failed to save generated image" },
+        { status: 500 },
+      );
+    }
+
+    const updatedPost = Array.isArray(updatedPosts)
+      ? updatedPosts[0]
+      : updatedPosts;
+
+    if (!updatedPost) {
+      return NextResponse.json(
+        {
+          error: POST_AI_IMAGE_LIMIT_MESSAGE,
+          code: "AI_IMAGE_LIMIT_REACHED",
+        },
+        { status: 403 },
+      );
+    }
+
+    return NextResponse.json({
+      imageUrl,
+      aiImageGenerationCount: updatedPost.ai_image_generation_count ?? 0,
+    });
   } catch (error) {
     console.error("Image generation failed:", error);
     return NextResponse.json(

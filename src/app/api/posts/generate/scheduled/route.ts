@@ -12,6 +12,10 @@ import {
   DEFAULT_POST_PROMPT,
   VOICE_STYLES,
 } from "@/lib/constants/voice-styles";
+import {
+  MAX_POST_CONTENT_REGENERATIONS,
+  POST_CONTENT_REGEN_LIMIT_MESSAGE,
+} from "@/lib/posts/ai-generation-limits";
 import { MOCK_TWITTER_ACCESS_TOKEN } from "@/lib/twitter/test-mode";
 
 interface ScheduledPostRequest {
@@ -285,6 +289,36 @@ export async function POST(request: Request) {
           }
 
           const { category, keywords, examplePosts } = cached;
+          const { data: existingPost, error: existingPostError } =
+            await supabase
+              .from("generated_posts")
+              .select("id, content_regeneration_count")
+              .eq("id", postRequest.id)
+              .eq("user_id", user.id)
+              .single();
+
+          if (existingPostError || !existingPost) {
+            send({
+              type: "error",
+              index: i,
+              postId: postRequest.id,
+              message: "Post not found",
+            });
+            continue;
+          }
+
+          if (
+            (existingPost.content_regeneration_count ?? 0) >=
+            MAX_POST_CONTENT_REGENERATIONS
+          ) {
+            send({
+              type: "limit_reached",
+              index: i,
+              postId: postRequest.id,
+              message: POST_CONTENT_REGEN_LIMIT_MESSAGE,
+            });
+            continue;
+          }
 
           // Build prompt
           let fullPrompt = basePrompt;
@@ -335,7 +369,7 @@ export async function POST(request: Request) {
             console.log(
               `[generate/scheduled] Generating post ${i + 1}/${posts.length} for category ${postRequest.categoryName}`,
             );
-            const post = await generateSinglePostWithGemini(
+            const generatedPost = await generateSinglePostWithGemini(
               fullPrompt + styleInstruction,
               postsToUse.slice(0, 20),
               keywords,
@@ -347,53 +381,77 @@ export async function POST(request: Request) {
               cached.xaiFileIds,
             );
             console.log(
-              `[generate/scheduled] Generated post ${i + 1}: "${post.title?.slice(0, 50)}..."`,
+              `[generate/scheduled] Generated post ${i + 1}: "${generatedPost.title?.slice(0, 50)}..."`,
             );
 
-            // Update existing post in database
-            const { error: updateError } = await supabase
-              .from("generated_posts")
-              .update({
-                title: post.title,
-                content: post.content,
-                tags: keywords,
-                status: "draft",
-              })
-              .eq("id", postRequest.id);
+            const { data: updatedPosts, error: updateError } = await supabase.rpc(
+              "apply_post_content_regeneration",
+              {
+                p_post_id: postRequest.id,
+                p_user_id: user.id,
+                p_title: generatedPost.title,
+                p_content: generatedPost.content,
+                p_tags: keywords,
+              },
+            );
 
             if (updateError) {
               console.error(
                 "[generate/scheduled] Failed to update post:",
                 updateError,
               );
+              send({
+                type: "error",
+                index: i,
+                postId: postRequest.id,
+                message: "Failed to regenerate post",
+              });
+              continue;
+            }
+
+            const updatedPost = Array.isArray(updatedPosts)
+              ? updatedPosts[0]
+              : updatedPosts;
+
+            if (!updatedPost) {
+              send({
+                type: "limit_reached",
+                index: i,
+                postId: postRequest.id,
+                message: POST_CONTENT_REGEN_LIMIT_MESSAGE,
+              });
             } else {
               console.log(
                 `[generate/scheduled] Updated post ${postRequest.id} in database`,
               );
               // Track monthly post usage only after successful generation
               await incrementPostCount(supabase, user.id, 1);
-            }
 
-            // Track generated content
-            if (!generatedByCategory.has(postRequest.categoryId)) {
-              generatedByCategory.set(postRequest.categoryId, []);
-            }
-            generatedByCategory.get(postRequest.categoryId)!.push(post.content);
+              // Track generated content
+              if (!generatedByCategory.has(postRequest.categoryId)) {
+                generatedByCategory.set(postRequest.categoryId, []);
+              }
+              generatedByCategory
+                .get(postRequest.categoryId)!
+                .push(generatedPost.content);
 
-            send({
-              type: "progress",
-              index: i,
-              generated_count: i + 1,
-              total_count: posts.length,
-              post: {
-                id: postRequest.id,
-                title: post.title,
-                content: post.content,
-                categoryId: postRequest.categoryId,
-                categoryName: postRequest.categoryName,
-                scheduledDate: postRequest.scheduledDate,
-              },
-            });
+              send({
+                type: "progress",
+                index: i,
+                generated_count: i + 1,
+                total_count: posts.length,
+                post: {
+                  id: postRequest.id,
+                  title: updatedPost.title,
+                  content: updatedPost.content,
+                  categoryId: postRequest.categoryId,
+                  categoryName: postRequest.categoryName,
+                  scheduledDate: postRequest.scheduledDate,
+                  contentRegenerationCount:
+                    updatedPost.content_regeneration_count ?? 0,
+                },
+              });
+            }
           } catch (e) {
             console.error(`Failed to generate post ${i + 1}:`, e);
             send({

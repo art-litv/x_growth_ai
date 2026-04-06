@@ -50,6 +50,10 @@ import { SchedulingHistoryDrawer } from "./scheduling-history-drawer";
 import { CalendarSidebar } from "./calendar-sidebar";
 import { type CategoryDistribution } from "./multi-range-slider";
 import {
+  POST_AI_IMAGE_LIMIT_MESSAGE,
+  POST_CONTENT_REGEN_LIMIT_MESSAGE,
+} from "@/lib/posts/ai-generation-limits";
+import {
   CalendarProvider,
   CalendarHeader,
   CalendarBody,
@@ -123,6 +127,8 @@ interface ScheduledPost {
   authorUsername?: string | null;
   autopostingEnabled?: boolean | null;
   fromAgent?: boolean;
+  contentRegenerationCount?: number;
+  aiImageGenerationCount?: number;
 }
 
 interface CategoriesPageClientProps {
@@ -676,6 +682,10 @@ export function CategoriesPageClient({
             title: string;
             content: string;
             status: string;
+            image_url?: string | null;
+            image_source?: "ai" | "user" | null;
+            content_regeneration_count?: number | null;
+            ai_image_generation_count?: number | null;
           };
 
           // Update the post in state if it exists
@@ -686,12 +696,50 @@ export function CategoriesPageClient({
                     ...post,
                     title: updated.title || post.title,
                     content: updated.content || post.content,
+                    imageUrl:
+                      updated.image_url !== undefined
+                        ? updated.image_url
+                        : post.imageUrl,
+                    imageSource:
+                      updated.image_source !== undefined
+                        ? updated.image_source
+                        : post.imageSource,
+                    contentRegenerationCount:
+                      updated.content_regeneration_count ??
+                      post.contentRegenerationCount,
+                    aiImageGenerationCount:
+                      updated.ai_image_generation_count ??
+                      post.aiImageGenerationCount,
                     status: updated.title
                       ? ("generated" as const)
                       : post.status,
                   }
                 : post,
             ),
+          );
+          setSelectedPost((prev) =>
+            prev?.id === updated.id
+              ? {
+                  ...prev,
+                  title: updated.title || prev.title,
+                  content: updated.content || prev.content,
+                  imageUrl:
+                    updated.image_url !== undefined
+                      ? updated.image_url
+                      : prev.imageUrl,
+                  imageSource:
+                    updated.image_source !== undefined
+                      ? updated.image_source
+                      : prev.imageSource,
+                  contentRegenerationCount:
+                    updated.content_regeneration_count ??
+                    prev.contentRegenerationCount,
+                  aiImageGenerationCount:
+                    updated.ai_image_generation_count ??
+                    prev.aiImageGenerationCount,
+                  status: updated.title ? "generated" : prev.status,
+                }
+              : prev,
           );
         },
       )
@@ -949,6 +997,8 @@ export function CategoriesPageClient({
             status: "generating",
             voiceStyleId,
             authorUsername: params.authorUsername || null,
+            contentRegenerationCount: 0,
+            aiImageGenerationCount: 0,
           });
           postsByCategory[catIdx].count--;
           currentCategoryIndex++;
@@ -1214,6 +1264,8 @@ export function CategoriesPageClient({
       scheduledDate: scheduledDateTime,
       status: "generating",
       voiceStyleId: params.voiceStyleId,
+      contentRegenerationCount: 0,
+      aiImageGenerationCount: 0,
     };
 
     try {
@@ -1565,14 +1617,14 @@ export function CategoriesPageClient({
   }, [isDragging, handleMouseUp]);
 
   const handleRegeneratePost = async (post: ScheduledPost) => {
+    const previousPost = post;
+
     setScheduledPosts((prev) =>
       prev.map((p) =>
         p.id === post.id
           ? {
               ...p,
               status: "generating" as const,
-              title: "Regenerating...",
-              content: "",
             }
           : p,
       ),
@@ -1621,6 +1673,10 @@ export function CategoriesPageClient({
               if (data.type === "progress" && data.post) {
                 const newTitle = data.post.title;
                 const newContent = data.post.content;
+                const contentRegenerationCount =
+                  data.post.contentRegenerationCount ??
+                  post.contentRegenerationCount ??
+                  0;
 
                 setScheduledPosts((prev) =>
                   prev.map((p) =>
@@ -1630,6 +1686,7 @@ export function CategoriesPageClient({
                           status: "generated" as const,
                           title: newTitle,
                           content: newContent,
+                          contentRegenerationCount,
                         }
                       : p,
                   ),
@@ -1641,31 +1698,46 @@ export function CategoriesPageClient({
                         status: "generated",
                         title: newTitle,
                         content: newContent,
+                        contentRegenerationCount,
                       }
                     : prev,
                 );
                 toast.success("Post regenerated!");
+              } else if (data.type === "limit_reached") {
+                throw new Error(
+                  data.message || POST_CONTENT_REGEN_LIMIT_MESSAGE,
+                );
+              } else if (data.type === "error") {
+                throw new Error(data.message || "Failed to regenerate post");
               }
             } catch (e) {
               console.error("Failed to parse SSE:", e);
+              if (e instanceof Error) {
+                throw e;
+              }
             }
           }
         }
       }
     } catch (error) {
       console.error("Regeneration failed:", error);
-      toast.error("Failed to regenerate post");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to regenerate post",
+      );
 
       setScheduledPosts((prev) =>
         prev.map((p) =>
           p.id === post.id
-            ? {
-                ...p,
-                status: "generated" as const,
-                title: "Regeneration failed",
-              }
+            ? { ...previousPost, status: "generated" as const }
             : p,
         ),
+      );
+      setSelectedPost((prev) =>
+        prev?.id === post.id
+          ? { ...previousPost, status: "generated" as const }
+          : prev,
       );
     }
   };
@@ -1681,33 +1753,45 @@ export function CategoriesPageClient({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          postId: post.id,
           postContent: post.content,
           prompt: "Modern, clean social media graphic",
           ...(customPrompt ? { customPrompt } : {}),
         }),
       });
 
-      if (!response.ok) throw new Error("Failed to generate image");
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || "Failed to generate image");
+      }
 
-      const { imageUrl } = await response.json();
+      const { imageUrl, aiImageGenerationCount } = await response.json();
 
       if (imageUrl) {
-        const supabase = createClient();
-        await supabase
-          .from("generated_posts")
-          .update({ image_url: imageUrl, image_source: "ai" })
-          .eq("id", post.id);
-
         setScheduledPosts((prev) =>
           prev.map((p) =>
             p.id === post.id
-              ? { ...p, imageUrl, imageSource: "ai" as const }
+              ? {
+                  ...p,
+                  imageUrl,
+                  imageSource: "ai" as const,
+                  aiImageGenerationCount:
+                    aiImageGenerationCount ?? p.aiImageGenerationCount ?? 0,
+                }
               : p,
           ),
         );
         setSelectedPost((prev) =>
           prev?.id === post.id
-            ? { ...prev, imageUrl, imageSource: "ai" as const }
+            ? {
+                ...prev,
+                imageUrl,
+                imageSource: "ai" as const,
+                aiImageGenerationCount:
+                  aiImageGenerationCount ??
+                  prev.aiImageGenerationCount ??
+                  0,
+              }
             : prev,
         );
         toast.success("Image generated!");
@@ -1716,7 +1800,11 @@ export function CategoriesPageClient({
       }
     } catch (error) {
       console.error("Image generation failed:", error);
-      toast.error("Failed to generate image");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : POST_AI_IMAGE_LIMIT_MESSAGE,
+      );
     }
   };
 
