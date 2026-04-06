@@ -182,9 +182,10 @@ export async function POST(request: Request) {
         let userUsage = userUsageCache.get(post.user_id);
         if (!userUsage) {
           const userPlan = await getUserPlan(supabase, post.user_id);
-          const limits = userPlan.isAdmin
-            ? { maxPostsPerMonth: Infinity }
-            : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+          const limits = getEffectiveLimits(
+            userPlan.plan,
+            userPlan.planLimitsOverride,
+          );
 
           userUsage = {
             monthlyPostCount: userPlan.monthlyPostCount,

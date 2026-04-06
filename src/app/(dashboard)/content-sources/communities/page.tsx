@@ -4,7 +4,6 @@ import { CommunitiesPage as CommunitiesPageClient } from "@/components/content-s
 import {
   getUserPlan,
   getEffectiveLimits,
-  ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
@@ -35,9 +34,10 @@ export default async function CommunitiesPage() {
     userCommunities?.map((uc) => uc.community_id) || [];
 
   const userPlan = await getUserPlan(supabase, user.id);
-  const limits = userPlan.isAdmin
-    ? ADMIN_LIMITS
-    : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+  const limits = getEffectiveLimits(
+    userPlan.plan,
+    userPlan.planLimitsOverride,
+  );
 
   return (
     <CommunitiesPageClient

@@ -17,13 +17,11 @@ export async function GET() {
     }
     const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
-    const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
+    const { plan, planLimitsOverride } = await getUserPlan(
       supabase,
       user.id,
     );
-    const limits = isAdmin
-      ? { allowForceRefresh: true, maxDailyForceRefreshes: Infinity }
-      : getEffectiveLimits(plan, planLimitsOverride);
+    const limits = getEffectiveLimits(plan, planLimitsOverride);
 
     if (!limits.allowForceRefresh) {
       return NextResponse.json({
@@ -82,16 +80,11 @@ export async function POST() {
     }
     const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
-    const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
+    const { plan, planLimitsOverride } = await getUserPlan(
       supabase,
       user.id,
     );
-    const limits = isAdmin
-      ? {
-          allowForceRefresh: true,
-          maxDailyForceRefreshes: Infinity,
-        }
-      : getEffectiveLimits(plan, planLimitsOverride);
+    const limits = getEffectiveLimits(plan, planLimitsOverride);
 
     if (!limits.allowForceRefresh) {
       return NextResponse.json(

@@ -10,7 +10,6 @@ import { Agent } from "undici";
 import {
   getUserPlan,
   getEffectiveLimits,
-  ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 
 const GEMINI_API_KEY = process.env.GOOGLE_AI_API_KEY || "";
@@ -138,9 +137,10 @@ export async function POST(request: Request) {
         if (!isInternalCronRequest) {
           const serviceSupabase = await createServiceClient();
           const userPlan = await getUserPlan(serviceSupabase, actingUserId);
-          const limits = userPlan.isAdmin
-            ? ADMIN_LIMITS
-            : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+          const limits = getEffectiveLimits(
+            userPlan.plan,
+            userPlan.planLimitsOverride,
+          );
 
           if (!limits.allowAgenticResearch) {
             send({

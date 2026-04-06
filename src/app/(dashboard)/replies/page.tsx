@@ -6,7 +6,6 @@ import { RepliesPageClient } from "@/components/replies/replies-page-client";
 import {
   getUserPlan,
   getEffectiveLimits,
-  ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
@@ -26,9 +25,10 @@ export default async function RepliesPage() {
     getUserPlan(supabase, user.id),
   ]);
 
-  const limits = planData.isAdmin
-    ? ADMIN_LIMITS
-    : getEffectiveLimits(planData.plan, planData.planLimitsOverride);
+  const limits = getEffectiveLimits(
+    planData.plan,
+    planData.planLimitsOverride,
+  );
 
   let refreshCount = userData.daily_force_refresh_count ?? 0;
   const resetAt = userData.daily_force_refresh_reset_at;

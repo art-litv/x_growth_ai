@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getUserPlan,
   getEffectiveLimits,
-  ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
@@ -32,9 +31,10 @@ export async function POST(request: Request) {
 
     // Enforce topic limit
     const userPlan = await getUserPlan(supabase, user.id);
-    const limits = userPlan.isAdmin
-      ? ADMIN_LIMITS
-      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+    const limits = getEffectiveLimits(
+      userPlan.plan,
+      userPlan.planLimitsOverride,
+    );
 
     const { count, error: countError } = await supabase
       .from("categories")

@@ -106,31 +106,10 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
 };
 
 /**
- * Unlimited limits for admin users — all features enabled, all caps set to Infinity.
+ * Legacy alias for the highest built-in plan limits.
+ * Admin status does not imply unlimited usage.
  */
-export const ADMIN_LIMITS: PlanLimits = {
-  plan: "max",
-  maxAuthors: Infinity,
-  maxAuthorGroups: Infinity,
-  maxCommunities: Infinity,
-  maxTopics: Infinity,
-  maxPostsPerMonth: Infinity,
-  maxReplyRegensPerPost: Infinity,
-  maxPostRegensPerPost: Infinity,
-  maxDailyReplyGuyPosts: Infinity,
-  maxDailyForceRefreshes: Infinity,
-  allowImages: true,
-  allowAutoposting: true,
-  allowForceRefresh: true,
-  allowRespondToAll: true,
-  allowNotificationsAll: true,
-  allowAiInsights: true,
-  allowHeatmap: true,
-  allowAgenticResearch: true,
-  allowBusinessDocs: true,
-  maxDailyAgentRuns: Infinity,
-  maxContentSources: Infinity,
-};
+export const ADMIN_LIMITS: PlanLimits = { ...PLAN_LIMITS.max };
 
 export function getPlanLimits(plan: PlanName): PlanLimits {
   return PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
@@ -288,9 +267,8 @@ export async function checkFeatureAllowed(
   userId: string,
   feature: keyof PlanLimits,
 ): Promise<boolean> {
-  const { plan, isAdmin } = await getUserPlan(supabase, userId);
-  if (isAdmin) return true;
-  const limits = getPlanLimits(plan);
+  const { plan, planLimitsOverride } = await getUserPlan(supabase, userId);
+  const limits = getEffectiveLimits(plan, planLimitsOverride);
   const value = limits[feature];
   return typeof value === "boolean" ? value : true;
 }
@@ -305,9 +283,8 @@ export async function checkNumericLimit(
   feature: keyof PlanLimits,
   currentCount: number,
 ): Promise<{ allowed: boolean; current: number; max: number }> {
-  const { plan, isAdmin } = await getUserPlan(supabase, userId);
-  if (isAdmin) return { allowed: true, current: currentCount, max: Infinity };
-  const limits = getPlanLimits(plan);
+  const { plan, planLimitsOverride } = await getUserPlan(supabase, userId);
+  const limits = getEffectiveLimits(plan, planLimitsOverride);
   const max = limits[feature] as number;
   return {
     allowed: currentCount < max,
@@ -327,11 +304,10 @@ export async function checkDailyAuthorOps(
   opsCount: number,
 ): Promise<{ allowed: boolean; remaining: number }> {
   const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
-  const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
+  const { plan, planLimitsOverride } = await getUserPlan(
     supabase,
     workspaceUserId,
   );
-  if (isAdmin) return { allowed: true, remaining: Infinity };
 
   // Skip daily limit during onboarding
   const { data: userData, error: userError } = await supabase

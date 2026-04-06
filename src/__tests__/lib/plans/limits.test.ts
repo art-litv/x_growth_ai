@@ -75,16 +75,8 @@ describe("isPlanName", () => {
 });
 
 describe("ADMIN_LIMITS", () => {
-  it("has infinite values for all numeric limits", () => {
-    expect(ADMIN_LIMITS.maxAuthors).toBe(Infinity);
-    expect(ADMIN_LIMITS.maxPostsPerMonth).toBe(Infinity);
-    expect(ADMIN_LIMITS.maxDailyReplyGuyPosts).toBe(Infinity);
-  });
-
-  it("has all boolean features enabled", () => {
-    expect(ADMIN_LIMITS.allowAutoposting).toBe(true);
-    expect(ADMIN_LIMITS.allowImages).toBe(true);
-    expect(ADMIN_LIMITS.allowBusinessDocs).toBe(true);
+  it("matches the max plan instead of using infinite limits", () => {
+    expect(ADMIN_LIMITS).toEqual(PLAN_LIMITS.max);
   });
 });
 
@@ -180,7 +172,7 @@ describe("getUserPlan", () => {
 });
 
 describe("checkFeatureAllowed", () => {
-  it("returns true for admin users regardless of feature", async () => {
+  it("still enforces feature flags for admin users on their actual plan", async () => {
     const supabase = createMockSupabase();
     const builder = createDataBuilder(null);
     builder.single = vi.fn().mockResolvedValue({
@@ -202,7 +194,7 @@ describe("checkFeatureAllowed", () => {
       "admin-1",
       "allowAutoposting",
     );
-    expect(result).toBe(true);
+    expect(result).toBe(false);
   });
 
   it("returns false for basic plan users on autoposting", async () => {
@@ -286,7 +278,7 @@ describe("checkNumericLimit", () => {
     expect(result.max).toBe(100);
   });
 
-  it("always allows for admin", async () => {
+  it("does not bypass numeric caps for admin users", async () => {
     const supabase = createMockSupabase();
     const builder = createDataBuilder(null);
     builder.single = vi.fn().mockResolvedValue({
@@ -309,8 +301,8 @@ describe("checkNumericLimit", () => {
       "maxAuthors",
       99999,
     );
-    expect(result.allowed).toBe(true);
-    expect(result.max).toBe(Infinity);
+    expect(result.allowed).toBe(false);
+    expect(result.max).toBe(100);
   });
 });
 

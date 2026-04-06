@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { getCategories } from "@/lib/supabase/queries/categories";
 import { CategoriesPageClient } from "@/components/categories/categories-page-client";
-import { getUserPlan, getPlanLimits, ADMIN_LIMITS } from "@/lib/plans/limits";
+import { getUserPlan, getEffectiveLimits } from "@/lib/plans/limits";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 // Disable caching to always fetch fresh user preferences
@@ -17,8 +17,8 @@ export default async function CategoriesPage() {
   if (!user) redirect("/login");
   const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
-  const { plan, isAdmin } = await getUserPlan(supabase, user.id);
-  const limits = isAdmin ? ADMIN_LIMITS : getPlanLimits(plan);
+  const { plan, planLimitsOverride } = await getUserPlan(supabase, user.id);
+  const limits = getEffectiveLimits(plan, planLimitsOverride);
 
   const categories = await getCategories(supabase, user.id);
 

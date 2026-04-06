@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getUserPlan,
   getEffectiveLimits,
-  ADMIN_LIMITS,
   countAuthorGroups,
 } from "@/lib/plans/limits";
 import { fetchListMembersUnofficial } from "@/lib/twitter/lists";
@@ -83,9 +82,10 @@ export async function POST(request: Request) {
 
     // Enforce author group limit (counts all group types)
     const userPlan = await getUserPlan(supabase, user.id);
-    const limits = userPlan.isAdmin
-      ? ADMIN_LIMITS
-      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+    const limits = getEffectiveLimits(
+      userPlan.plan,
+      userPlan.planLimitsOverride,
+    );
 
     const currentGroupCount = await countAuthorGroups(supabase, user.id);
     if (currentGroupCount >= limits.maxAuthorGroups) {

@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getUserPlan,
   getEffectiveLimits,
-  ADMIN_LIMITS,
 } from "@/lib/plans/limits";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
@@ -25,9 +24,10 @@ export async function PUT(request: Request) {
 
     // Fetch user's plan to determine limits
     const userPlan = await getUserPlan(supabase, user.id);
-    const limits = userPlan.isAdmin
-      ? ADMIN_LIMITS
-      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+    const limits = getEffectiveLimits(
+      userPlan.plan,
+      userPlan.planLimitsOverride,
+    );
 
     const maxDailyPosts = Math.max(1, Math.floor(limits.maxPostsPerMonth / 30));
     const LIMITS = {

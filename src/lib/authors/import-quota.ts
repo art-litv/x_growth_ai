@@ -193,18 +193,10 @@ export async function checkImportAllowed(
 ): Promise<ImportCheckResult> {
   const authorCount = normalizeAuthorCount(list.authorCount);
   const quota = await getAuthorImportQuota(supabase, userId);
-  const { plan, isAdmin, planLimitsOverride } = await getUserPlan(
+  const { plan, planLimitsOverride } = await getUserPlan(
     supabase,
     userId,
   );
-
-  if (isAdmin) {
-    return {
-      allowed: true,
-      remainingPrivate: Infinity,
-      privateMonthlyLimit: Infinity,
-    };
-  }
 
   const privateMonthlyLimit = getPrivateMonthlyImportLimit(
     plan,
