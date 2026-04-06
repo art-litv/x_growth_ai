@@ -428,6 +428,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           body: JSON.stringify({
             twitterListId: list.twitter_list_id,
             name: list.name,
+            authorCount: list.member_count,
           }),
         },
       );
@@ -820,6 +821,7 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             body: JSON.stringify({
               sourceTwitterListId: listId,
               name: list.name,
+              authorCount: list.member_count,
             }),
           },
         );

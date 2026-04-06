@@ -168,6 +168,7 @@ export function TwitterListsStep({
             body: JSON.stringify({
               twitterListId: list.twitter_list_id,
               name: list.name,
+              authorCount: list.member_count,
             }),
           },
         );
@@ -277,6 +278,7 @@ export function TwitterListsStep({
             body: JSON.stringify({
               sourceTwitterListId: list.id,
               name: list.name,
+              authorCount: list.member_count,
             }),
           },
         );

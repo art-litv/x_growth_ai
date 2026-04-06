@@ -129,36 +129,110 @@ export async function getUniqueListName(
   return `${desiredName} (${counter})`;
 }
 
+type ListMemberRecord = {
+  id: string;
+  username: string;
+  name: string;
+  avatar_url: string | null;
+  description: string | null;
+  followers_count: number;
+};
+
+/**
+ * Fetch all members from a private Twitter list using the official API v2.
+ */
+export async function fetchPrivateListMembers(
+  accessToken: string,
+  listId: string,
+): Promise<ListMemberRecord[]> {
+  if (isMockTwitterToken(accessToken)) {
+    return [];
+  }
+
+  const allMembers: ListMemberRecord[] = [];
+  let paginationToken: string | null = null;
+
+  do {
+    const url = new URL(`https://api.twitter.com/2/lists/${listId}/members`);
+    url.searchParams.set(
+      "user.fields",
+      "profile_image_url,description,public_metrics,username",
+    );
+    url.searchParams.set("max_results", "100");
+
+    if (paginationToken) {
+      url.searchParams.set("pagination_token", paginationToken);
+    }
+
+    const response = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new Error(
+        `Twitter list members error: ${response.status} ${
+          data && typeof data === "object" && "detail" in data
+            ? String(data.detail)
+            : "unknown error"
+        }`,
+      );
+    }
+
+    const members =
+      data && typeof data === "object" && Array.isArray((data as { data?: unknown[] }).data)
+        ? ((data as { data: Array<Record<string, unknown>> }).data ?? [])
+        : [];
+
+    for (const member of members) {
+      allMembers.push({
+        id: String(member.id ?? ""),
+        username: String(member.username ?? ""),
+        name: String(member.name ?? ""),
+        avatar_url:
+          typeof member.profile_image_url === "string"
+            ? member.profile_image_url
+            : null,
+        description:
+          typeof member.description === "string" ? member.description : null,
+        followers_count:
+          typeof member.public_metrics === "object" &&
+          member.public_metrics !== null &&
+          "followers_count" in member.public_metrics &&
+          typeof member.public_metrics.followers_count === "number"
+            ? member.public_metrics.followers_count
+            : 0,
+      });
+    }
+
+    paginationToken =
+      data &&
+      typeof data === "object" &&
+      "meta" in data &&
+      typeof data.meta === "object" &&
+      data.meta !== null &&
+      "next_token" in data.meta &&
+      typeof data.meta.next_token === "string"
+        ? data.meta.next_token
+        : null;
+  } while (paginationToken);
+
+  return allMembers;
+}
+
 /**
  * Fetch members from a public Twitter list using the unofficial twitterapi.io API.
  */
 export async function fetchListMembersUnofficial(
   apiKey: string,
   listId: string,
-  maxMembers = 200,
-): Promise<
-  Array<{
-    id: string;
-    username: string;
-    name: string;
-    avatar_url: string | null;
-    description: string | null;
-    followers_count: number;
-  }>
-> {
-  const allMembers: Array<{
-    id: string;
-    username: string;
-    name: string;
-    avatar_url: string | null;
-    description: string | null;
-    followers_count: number;
-  }> = [];
+): Promise<ListMemberRecord[]> {
+  const allMembers: ListMemberRecord[] = [];
 
   let cursor: string | null = null;
   let hasMore = true;
 
-  while (hasMore && allMembers.length < maxMembers) {
+  while (hasMore) {
     const url = new URL("https://api.twitterapi.io/twitter/list/members");
     url.searchParams.set("list_id", listId);
     if (cursor) {
@@ -180,8 +254,6 @@ export async function fetchListMembersUnofficial(
     const members = Array.isArray(data.members) ? data.members : [];
 
     for (const member of members) {
-      if (allMembers.length >= maxMembers) break;
-
       allMembers.push({
         id: member.id || "",
         username: member.userName || "",

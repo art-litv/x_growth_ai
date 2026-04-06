@@ -402,8 +402,8 @@ export async function incrementDailyAuthorOps(
 
 /**
  * Count authors that count against the plan's maxAuthors limit.
- * Only authors in self-created groups (not public references, not imported lists) are counted.
- * Authors in groups with is_public_reference=true or source='list_import' are excluded.
+ * Public reference groups are excluded. Private imported lists still count
+ * because they persist authors into the user's managed workspace.
  */
 export async function countLimitedAuthors(
   supabase: SupabaseClient,

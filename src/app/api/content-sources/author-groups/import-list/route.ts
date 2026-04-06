@@ -4,20 +4,24 @@ import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
 import {
   createPrivateTwitterList,
   addMembersToTwitterList,
+  fetchPrivateListMembers,
   getUniqueListName,
 } from "@/lib/twitter/lists";
-import { TwitterApi } from "twitter-api-v2";
 import {
   getUserPlan,
   getEffectiveLimits,
   ADMIN_LIMITS,
   countAuthorGroups,
-  countLimitedAuthors,
 } from "@/lib/plans/limits";
 import {
   getMockListMembers,
   getTwitterTestUserContext,
 } from "@/lib/twitter/test-mode";
+import {
+  checkImportAllowed,
+  formatImportQuotaResetDate,
+  incrementImportQuota,
+} from "@/lib/authors/import-quota";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -33,19 +37,75 @@ export async function POST(request: Request) {
   try {
     const testUserContext = await getTwitterTestUserContext(supabase, user.id);
     const body = await request.json();
-    const { sourceTwitterListId, name } = body as {
+    const { sourceTwitterListId, name, authorCount } = body as {
       sourceTwitterListId: string;
       name: string;
+      authorCount: number;
     };
 
-    if (!sourceTwitterListId || !name?.trim()) {
+    if (
+      !sourceTwitterListId ||
+      !name?.trim() ||
+      !Number.isInteger(authorCount) ||
+      authorCount < 0
+    ) {
       return NextResponse.json(
-        { error: "sourceTwitterListId and name are required" },
+        { error: "sourceTwitterListId, name, and authorCount are required" },
         { status: 400 },
       );
     }
 
-    // Get user's Twitter token and twitter_id
+    const importCheck = await checkImportAllowed(supabase, user.id, {
+      authorCount,
+      isPrivate: true,
+    });
+
+    if (!importCheck.allowed) {
+      if (importCheck.reason === "monthly_quota_exceeded") {
+        return NextResponse.json(
+          {
+            error: `You've reached your monthly private author import limit (${importCheck.privateMonthlyLimit ?? authorCount}). Resets on ${formatImportQuotaResetDate(importCheck.resetDate ?? new Date())}.`,
+            code: "LIMIT_REACHED",
+          },
+          { status: 403 },
+        );
+      }
+
+      if (importCheck.reason === "plan_cap_exceeded") {
+        return NextResponse.json(
+          {
+            error: `This list has ${authorCount} authors but you only have ${importCheck.slotsAvailable ?? 0} slots available on your plan.`,
+            code: "LIMIT_REACHED",
+          },
+          { status: 403 },
+        );
+      }
+
+      return NextResponse.json(
+        { error: "Unable to import this list right now.", code: "LIMIT_REACHED" },
+        { status: 429 },
+      );
+    }
+
+    // Enforce author group limit before any paid fetch/create work.
+    const userPlan = await getUserPlan(supabase, user.id);
+    const limits = userPlan.isAdmin
+      ? ADMIN_LIMITS
+      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+    // Check author group limit
+    const currentGroupCount = await countAuthorGroups(supabase, user.id);
+    if (currentGroupCount >= limits.maxAuthorGroups) {
+      return NextResponse.json(
+        {
+          error: `Author group limit reached (${limits.maxAuthorGroups}). Remove a group to import a new one.`,
+          code: "LIMIT_REACHED",
+        },
+        { status: 403 },
+      );
+    }
+
+    // Get user's Twitter token and twitter_id only after all guards pass.
     const accessToken = await getValidTwitterToken(user.id);
     if (!accessToken) {
       return NextResponse.json(
@@ -67,86 +127,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch members from the source list via official Twitter API v2 (supports private lists)
     const allMembers = testUserContext
       ? getMockListMembers(sourceTwitterListId).map((member) => ({
           id: member.twitter_user_id,
-          userName: member.username,
+          username: member.username,
           name: member.name,
-          profilePicture: member.avatar_url,
+          avatar_url: member.avatar_url,
           description: member.description,
-          followers: member.followers_count,
+          followers_count: member.followers_count,
         }))
-      : await (async () => {
-          const client = new TwitterApi(accessToken);
-          const membersToReturn: Array<{
-            id: string;
-            userName: string;
-            name: string;
-            profilePicture: string | null;
-            description: string | null;
-            followers: number;
-          }> = [];
+      : await fetchPrivateListMembers(accessToken, sourceTwitterListId);
 
-          try {
-            const members = await client.v2.listMembers(sourceTwitterListId, {
-              "user.fields": [
-                "profile_image_url",
-                "description",
-                "public_metrics",
-                "username",
-              ],
-              max_results: 100,
-            });
-
-            for (const member of members.data?.data || []) {
-              membersToReturn.push({
-                id: member.id,
-                userName: member.username,
-                name: member.name,
-                profilePicture: member.profile_image_url || null,
-                description: member.description || null,
-                followers: member.public_metrics?.followers_count || 0,
-              });
-            }
-          } catch (e) {
-            console.error("[import-list] Failed to fetch list members via v2:", e);
-          }
-
-          return membersToReturn;
-        })();
-
-    // Enforce plan limits
-    const userPlan = await getUserPlan(supabase, user.id);
-    const limits = userPlan.isAdmin
-      ? ADMIN_LIMITS
-      : getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
-
-    // Check author group limit
-    const currentGroupCount = await countAuthorGroups(supabase, user.id);
-    if (currentGroupCount >= limits.maxAuthorGroups) {
-      return NextResponse.json(
-        {
-          error: `Author group limit reached (${limits.maxAuthorGroups}). Remove a group to import a new one.`,
-          code: "LIMIT_REACHED",
-        },
-        { status: 403 },
-      );
-    }
-
-    // Check author limit (all-or-nothing — don't cap, reject if it would exceed)
-    const currentAuthorCount = await countLimitedAuthors(supabase, user.id);
-    if (currentAuthorCount + allMembers.length > limits.maxAuthors) {
-      return NextResponse.json(
-        {
-          error: `Importing this list (${allMembers.length} members) would exceed your author limit (${limits.maxAuthors}). You currently have ${currentAuthorCount} authors. Remove some authors to make room.`,
-          code: "LIMIT_REACHED",
-        },
-        { status: 403 },
-      );
-    }
-
-    // Create a new private Twitter list as a Commeta clone
     const uniqueName = await getUniqueListName(
       accessToken,
       userData?.twitter_id || `mock-${user.id}`,
@@ -190,12 +181,12 @@ export async function POST(request: Request) {
       const authorsToInsert = allMembers.map((m) => ({
         user_id: user.id,
         twitter_user_id: m.id || "",
-        username: m.userName || "",
+        username: m.username || "",
         name: m.name || "",
-        avatar_url: m.profilePicture || null,
+        avatar_url: m.avatar_url || null,
         description: m.description || null,
-        followers_count: m.followers || 0,
-        profile_url: `https://twitter.com/${m.userName}`,
+        followers_count: m.followers_count || 0,
+        profile_url: `https://twitter.com/${m.username}`,
         source: "list_import",
         group_id: group.id,
         list_name: name.trim(),
@@ -214,6 +205,11 @@ export async function POST(request: Request) {
         authorsAdded = upserted?.length || 0;
       }
     }
+
+    await incrementImportQuota(supabase, user.id, {
+      type: "private",
+      count: authorCount,
+    });
 
     return NextResponse.json({
       group,

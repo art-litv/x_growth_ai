@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGetUser = vi.fn();
 const mockFrom = vi.fn();
-const mockSupabase: any = {
+const mockSupabase = {
   auth: { getUser: mockGetUser },
   from: mockFrom,
 };
@@ -13,7 +13,8 @@ const mockAddMembersToTwitterList = vi.fn();
 const mockGetUniqueListName = vi.fn();
 const mockGetTwitterTestUserContext = vi.fn();
 const mockGetMockListMembers = vi.fn();
-const mockListMembers = vi.fn();
+const mockCheckImportAllowed = vi.fn();
+const mockIncrementImportQuota = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn().mockResolvedValue(mockSupabase),
@@ -38,7 +39,14 @@ vi.mock("@/lib/plans/limits", () => ({
     maxAuthorGroups: Infinity,
   },
   countAuthorGroups: vi.fn().mockResolvedValue(0),
-  countLimitedAuthors: vi.fn().mockResolvedValue(10),
+}));
+
+vi.mock("@/lib/authors/import-quota", () => ({
+  checkImportAllowed: mockCheckImportAllowed,
+  incrementImportQuota: mockIncrementImportQuota,
+  formatImportQuotaResetDate: vi.fn().mockImplementation((date: Date) =>
+    date.toISOString().slice(0, 10),
+  ),
 }));
 
 vi.mock("@/lib/twitter/refresh-token", () => ({
@@ -58,16 +66,26 @@ vi.mock("@/lib/twitter/lists", async () => {
   };
 });
 
-vi.mock("@/lib/twitter/test-mode", () => ({
-  getTwitterTestUserContext: mockGetTwitterTestUserContext,
-  getMockListMembers: mockGetMockListMembers,
-}));
+vi.mock("@/lib/twitter/test-mode", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/twitter/test-mode")>(
+    "@/lib/twitter/test-mode",
+  );
+
+  return {
+    ...actual,
+    getTwitterTestUserContext: mockGetTwitterTestUserContext,
+    getMockListMembers: mockGetMockListMembers,
+  };
+});
 
 vi.mock("twitter-api-v2", () => ({
   TwitterApi: vi.fn().mockImplementation(function MockTwitterApi() {
     return {
       v2: {
-        listMembers: mockListMembers,
+        createList: vi.fn(),
+        addListMember: vi.fn(),
+        removeListMember: vi.fn(),
+        removeList: vi.fn(),
       },
     };
   }),
@@ -148,20 +166,12 @@ describe("author group list imports", () => {
     mockGetUniqueListName.mockResolvedValue("Imported List");
     mockGetTwitterTestUserContext.mockResolvedValue(null);
     mockGetMockListMembers.mockReturnValue([]);
-    mockListMembers.mockResolvedValue({
-      data: {
-        data: [
-          {
-            id: "member-1",
-            username: "private_member",
-            name: "Private Member",
-            profile_image_url: "https://img.test/private.png",
-            description: "Private bio",
-            public_metrics: { followers_count: 42 },
-          },
-        ],
-      },
+    mockCheckImportAllowed.mockResolvedValue({
+      allowed: true,
+      remainingPrivate: 99,
+      privateMonthlyLimit: 100,
     });
+    mockIncrementImportQuota.mockResolvedValue(undefined);
     vi.mocked(global.fetch).mockReset();
     process.env.TWITTER_API_KEY = "test-twitter-api-key";
   });
@@ -178,25 +188,33 @@ describe("author group list imports", () => {
       throw new Error(`Unexpected table: ${table}`);
     });
 
-    vi.mocked(global.fetch).mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          members: [
-            {
-              id: "member-1",
-              userName: "public_member",
-              name: "Public Member",
-              profilePicture: "https://img.test/public.png",
-              description: "Public bio",
-              followers: 7,
-            },
-          ],
-          has_next_page: false,
-          next_cursor: null,
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
+    vi.mocked(global.fetch).mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("api.twitterapi.io/twitter/list/members")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              members: [
+                {
+                  id: "member-1",
+                  userName: "public_member",
+                  name: "Public Member",
+                  profilePicture: "https://img.test/public.png",
+                  description: "Public bio",
+                  followers: 7,
+                },
+              ],
+              has_next_page: false,
+              next_cursor: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
 
     const { POST } = await import(
       "@/app/api/content-sources/author-groups/add-public-list/route"
@@ -208,6 +226,7 @@ describe("author group list imports", () => {
         body: JSON.stringify({
           twitterListId: "list-1",
           name: "Public List",
+          authorCount: 1,
         }),
       },
     );
@@ -217,10 +236,19 @@ describe("author group list imports", () => {
 
     expect(response.status).toBe(200);
     expect(data.membersFetched).toBe(1);
+    expect(mockCheckImportAllowed).toHaveBeenCalledWith(mockSupabase, "user-1", {
+      authorCount: 1,
+      isPrivate: false,
+    });
     expect(mockGetValidTwitterToken).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledWith(
       "https://api.twitterapi.io/twitter/list/members?list_id=list-1",
       { headers: { "X-API-Key": "test-twitter-api-key" } },
+    );
+    expect(mockIncrementImportQuota).toHaveBeenCalledWith(
+      mockSupabase,
+      "user-1",
+      { type: "public", count: 1 },
     );
     expect(userContentAuthors.table.upsert).toHaveBeenCalledWith(
       expect.arrayContaining([
@@ -232,6 +260,43 @@ describe("author group list imports", () => {
       ]),
       { onConflict: "user_id,twitter_user_id" },
     );
+  });
+
+  it("blocks public list imports before fetching members when the soft limit is exceeded", async () => {
+    mockCheckImportAllowed.mockResolvedValue({
+      allowed: false,
+      reason: "public_soft_limit",
+    });
+
+    const authorGroups = createAuthorGroupsTableMock();
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "author_groups") return authorGroups.table;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    const { POST } = await import(
+      "@/app/api/content-sources/author-groups/add-public-list/route"
+    );
+    const request = new Request(
+      "http://localhost/api/content-sources/author-groups/add-public-list",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          twitterListId: "list-1",
+          name: "Public List",
+          authorCount: 10001,
+        }),
+      },
+    );
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(data.error).toBe("Unable to add this public list right now.");
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockIncrementImportQuota).not.toHaveBeenCalled();
   });
 
   it("imports private lists via the official API", async () => {
@@ -246,6 +311,33 @@ describe("author group list imports", () => {
       throw new Error(`Unexpected table: ${table}`);
     });
 
+    vi.mocked(global.fetch).mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("api.twitter.com/2/lists/source-list-1/members")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "member-1",
+                  username: "private_member",
+                  name: "Private Member",
+                  profile_image_url: "https://img.test/private.png",
+                  description: "Private bio",
+                  public_metrics: { followers_count: 42 },
+                },
+              ],
+              meta: {},
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
     const { POST } = await import(
       "@/app/api/content-sources/author-groups/import-list/route"
     );
@@ -256,6 +348,7 @@ describe("author group list imports", () => {
         body: JSON.stringify({
           sourceTwitterListId: "source-list-1",
           name: "Private Import",
+          authorCount: 1,
         }),
       },
     );
@@ -265,20 +358,96 @@ describe("author group list imports", () => {
 
     expect(response.status).toBe(200);
     expect(data.membersFetched).toBe(1);
-    expect(mockGetValidTwitterToken).toHaveBeenCalled();
-    expect(mockListMembers).toHaveBeenCalledWith("source-list-1", {
-      "user.fields": [
-        "profile_image_url",
-        "description",
-        "public_metrics",
-        "username",
-      ],
-      max_results: 100,
+    expect(mockCheckImportAllowed).toHaveBeenCalledWith(mockSupabase, "user-1", {
+      authorCount: 1,
+      isPrivate: true,
     });
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockGetValidTwitterToken).toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "https://api.twitter.com/2/lists/source-list-1/members",
+      ),
+      { headers: { Authorization: "Bearer official-token" } },
+    );
     expect(mockCreatePrivateTwitterList).toHaveBeenCalledWith(
       "official-token",
       "Imported List",
     );
+    expect(mockIncrementImportQuota).toHaveBeenCalledWith(
+      mockSupabase,
+      "user-1",
+      { type: "private", count: 1 },
+    );
+  });
+
+  it("blocks private imports before fetching members when the monthly quota is exceeded", async () => {
+    mockCheckImportAllowed.mockResolvedValue({
+      allowed: false,
+      reason: "monthly_quota_exceeded",
+      privateMonthlyLimit: 100,
+      resetDate: new Date("2026-05-01T00:00:00.000Z"),
+    });
+
+    const { POST } = await import(
+      "@/app/api/content-sources/author-groups/import-list/route"
+    );
+    const request = new Request(
+      "http://localhost/api/content-sources/author-groups/import-list",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sourceTwitterListId: "source-list-1",
+          name: "Private Import",
+          authorCount: 1,
+        }),
+      },
+    );
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(data.error).toContain(
+      "You've reached your monthly private author import limit (100).",
+    );
+    expect(mockGetValidTwitterToken).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockCreatePrivateTwitterList).not.toHaveBeenCalled();
+    expect(mockIncrementImportQuota).not.toHaveBeenCalled();
+  });
+
+  it("blocks private imports before fetching members when the plan cap is exceeded", async () => {
+    mockCheckImportAllowed.mockResolvedValue({
+      allowed: false,
+      reason: "plan_cap_exceeded",
+      slotsAvailable: 3,
+    });
+
+    const { POST } = await import(
+      "@/app/api/content-sources/author-groups/import-list/route"
+    );
+    const request = new Request(
+      "http://localhost/api/content-sources/author-groups/import-list",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sourceTwitterListId: "source-list-1",
+          name: "Private Import",
+          authorCount: 12,
+        }),
+      },
+    );
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(data.error).toBe(
+      "This list has 12 authors but you only have 3 slots available on your plan.",
+    );
+    expect(mockGetValidTwitterToken).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockCreatePrivateTwitterList).not.toHaveBeenCalled();
+    expect(mockIncrementImportQuota).not.toHaveBeenCalled();
   });
 });

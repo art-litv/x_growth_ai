@@ -11,6 +11,10 @@ import {
   getMockListMembers,
   getTwitterTestUserContext,
 } from "@/lib/twitter/test-mode";
+import {
+  checkImportAllowed,
+  incrementImportQuota,
+} from "@/lib/authors/import-quota";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -26,14 +30,20 @@ export async function POST(request: Request) {
   try {
     const testUserContext = await getTwitterTestUserContext(supabase, user.id);
     const body = await request.json();
-    const { twitterListId, name } = body as {
+    const { twitterListId, name, authorCount } = body as {
       twitterListId: string;
       name: string;
+      authorCount: number;
     };
 
-    if (!twitterListId || !name?.trim()) {
+    if (
+      !twitterListId ||
+      !name?.trim() ||
+      !Number.isInteger(authorCount) ||
+      authorCount < 0
+    ) {
       return NextResponse.json(
-        { error: "twitterListId and name are required" },
+        { error: "twitterListId, name, and authorCount are required" },
         { status: 400 },
       );
     }
@@ -51,6 +61,23 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "This public list is already added" },
         { status: 409 },
+      );
+    }
+
+    const importCheck = await checkImportAllowed(supabase, user.id, {
+      authorCount,
+      isPrivate: false,
+    });
+
+    if (!importCheck.allowed) {
+      console.warn("[add-public-list] Public list import soft limit reached", {
+        userId: user.id,
+        twitterListId,
+        authorCount,
+      });
+      return NextResponse.json(
+        { error: "Unable to add this public list right now." },
+        { status: 429 },
       );
     }
 
@@ -142,6 +169,11 @@ export async function POST(request: Request) {
         authorsAdded = upserted?.length || 0;
       }
     }
+
+    await incrementImportQuota(supabase, user.id, {
+      type: "public",
+      count: authorCount,
+    });
 
     return NextResponse.json({
       group,
