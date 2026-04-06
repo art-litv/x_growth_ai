@@ -6,16 +6,51 @@ import {
   POST_AI_IMAGE_LIMIT_MESSAGE,
 } from "@/lib/posts/ai-generation-limits";
 
+async function resolvePostForImageGeneration(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  postId: string | undefined,
+  postContent: string | undefined,
+) {
+  if (postId) {
+    const { data, error } = await supabase
+      .from("generated_posts")
+      .select("id, ai_image_generation_count")
+      .eq("id", postId)
+      .eq("user_id", userId)
+      .single();
+
+    return { data, error };
+  }
+
+  if (!postContent) {
+    return {
+      data: null,
+      error: { message: "Post ID is required" },
+    };
+  }
+
+  const { data, error } = await supabase
+    .from("generated_posts")
+    .select("id, ai_image_generation_count")
+    .eq("user_id", userId)
+    .eq("content", postContent)
+    .order("updated_at", { ascending: false })
+    .limit(1);
+
+  if (error) {
+    return { data: null, error };
+  }
+
+  return {
+    data: Array.isArray(data) ? data[0] ?? null : null,
+    error: null,
+  };
+}
+
 export async function POST(request: Request) {
   try {
     const { postId, postContent, prompt, customPrompt } = await request.json();
-
-    if (!postId) {
-      return NextResponse.json(
-        { error: "Post ID is required" },
-        { status: 400 },
-      );
-    }
 
     if (!postContent && !customPrompt) {
       return NextResponse.json(
@@ -33,15 +68,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data: post, error: postError } = await supabase
-      .from("generated_posts")
-      .select("id, ai_image_generation_count")
-      .eq("id", postId)
-      .eq("user_id", user.id)
-      .single();
+    const { data: post, error: postError } = await resolvePostForImageGeneration(
+      supabase,
+      user.id,
+      postId,
+      postContent,
+    );
 
     if (postError || !post) {
-      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: postId ? "Post not found" : "Post ID is required" },
+        { status: postId ? 404 : 400 },
+      );
     }
 
     if (
@@ -75,7 +113,7 @@ export async function POST(request: Request) {
     const { data: updatedPosts, error: updateError } = await supabase.rpc(
       "apply_post_ai_image_generation",
       {
-        p_post_id: postId,
+        p_post_id: post.id,
         p_user_id: user.id,
         p_image_url: imageUrl,
       },

@@ -238,6 +238,61 @@ describe("post AI generation limits", () => {
     );
   });
 
+  it("supports legacy image requests without postId by resolving the post from content", async () => {
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "generated_posts") {
+        return createBuilder({
+          thenResult: {
+            data: [{ id: "post-legacy-1", ai_image_generation_count: 0 }],
+            error: null,
+          },
+        });
+      }
+      return createBuilder({});
+    });
+    mockSupabase.rpc.mockResolvedValue({
+      data: [{ ai_image_generation_count: 1 }],
+      error: null,
+    });
+
+    const { POST } = await import("@/app/api/posts/generate/image/route");
+    const response = await POST(
+      new Request("http://localhost/api/posts/generate/image", {
+        method: "POST",
+        body: JSON.stringify({
+          postContent: "Legacy post content",
+          customPrompt: "Create a clean product image",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockSupabase.rpc).toHaveBeenCalledWith(
+      "apply_post_ai_image_generation",
+      expect.objectContaining({
+        p_post_id: "post-legacy-1",
+        p_user_id: "user-1",
+      }),
+    );
+  });
+
+  it("returns 400 for image generation when neither postId nor resolvable content is provided", async () => {
+    const { POST } = await import("@/app/api/posts/generate/image/route");
+    const response = await POST(
+      new Request("http://localhost/api/posts/generate/image", {
+        method: "POST",
+        body: JSON.stringify({
+          customPrompt: "Create a clean product image",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: "Post ID is required",
+    });
+  });
+
   it("emits a regeneration limit event before calling Grok again", async () => {
     let generatedPostsCall = 0;
 
