@@ -1990,13 +1990,7 @@ export function CategoriesPageClient({
             <CalendarSidebar
               scheduledPosts={scheduledPosts}
               onPostClick={handlePostClick}
-              onScheduleClick={() => {
-                if (remainingPostCapacity <= 0) {
-                  toast.error(getPostCapacityMessage(1));
-                  return;
-                }
-                setScheduleDialogOpen(true);
-              }}
+              onScheduleClick={() => setScheduleDialogOpen(true)}
               onHistoryClick={() => setHistoryDrawerOpen(true)}
               heatmapEnabled={heatmapEnabled}
               onToggleHeatmap={handleToggleHeatmap}
@@ -2021,10 +2015,6 @@ export function CategoriesPageClient({
             handleTogglePostSelection={handleTogglePostSelection}
             handlePostDrop={handlePostDrop}
             onDayClick={(date) => {
-              if (remainingPostCapacity <= 0) {
-                toast.error(getPostCapacityMessage(1));
-                return;
-              }
               setSinglePostDate(date);
               setSinglePostDialogOpen(true);
             }}

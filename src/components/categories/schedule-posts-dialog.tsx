@@ -8,6 +8,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -340,12 +345,6 @@ export function SchedulePostsDialog({
         </DialogHeader>
 
         <div className="min-w-0 space-y-5">
-          {activeCapacityMessage && (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-muted-foreground">
-              {activeCapacityMessage}
-            </div>
-          )}
-
           {/* Date Range Selection */}
           <div className="space-y-2">
             <Label>Schedule for</Label>
@@ -533,20 +532,31 @@ export function SchedulePostsDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={
-                selectedCategories.length === 0 ||
-                isScheduling ||
-                isOverCapacity ||
-                remainingCapacity <= 0
-              }
-            >
-              {isScheduling && (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <Button
+                    onClick={handleSubmit}
+                    disabled={
+                      selectedCategories.length === 0 ||
+                      isScheduling ||
+                      isOverCapacity ||
+                      remainingCapacity <= 0
+                    }
+                  >
+                    {isScheduling && (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    )}
+                    Schedule {totalPosts} posts
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              {activeCapacityMessage && (
+                <TooltipContent side="top" className="max-w-[300px]">
+                  <p className="text-xs">{activeCapacityMessage}</p>
+                </TooltipContent>
               )}
-              Schedule {totalPosts} posts
-            </Button>
+            </Tooltip>
           </div>
         </div>
       </DialogContent>

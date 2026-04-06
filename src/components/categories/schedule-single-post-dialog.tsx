@@ -8,6 +8,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -158,12 +163,6 @@ export function ScheduleSinglePostDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          {capacityMessage && (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-muted-foreground">
-              {capacityMessage}
-            </div>
-          )}
-
           {/* Category Selection */}
           <div className="space-y-2">
             <Label>Select category</Label>
@@ -238,17 +237,30 @@ export function ScheduleSinglePostDialog({
             <Button variant="outline" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={
-                !selectedCategoryId || isScheduling || remainingCapacity <= 0
-              }
-            >
-              {isScheduling && (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <Button
+                    onClick={handleSubmit}
+                    disabled={
+                      !selectedCategoryId ||
+                      isScheduling ||
+                      remainingCapacity <= 0
+                    }
+                  >
+                    {isScheduling && (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    )}
+                    Schedule post
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              {capacityMessage && (
+                <TooltipContent side="top" className="max-w-[300px]">
+                  <p className="text-xs">{capacityMessage}</p>
+                </TooltipContent>
               )}
-              Schedule post
-            </Button>
+            </Tooltip>
           </div>
         </div>
       </DialogContent>

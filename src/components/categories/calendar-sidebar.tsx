@@ -398,20 +398,25 @@ export function CalendarSidebar({
           )}
           <ContentMachineAutopostingSwitch />
         </div>
-        <Button
-          className="w-full"
-          onClick={onScheduleClick}
-          disabled={scheduleDisabled}
-          title={scheduleDisabledMessage || undefined}
-        >
-          <CalendarPlus className="h-4 w-4 mr-2" />
-          Schedule Posts
-        </Button>
-        {scheduleDisabledMessage && (
-          <p className="text-xs text-muted-foreground">
-            {scheduleDisabledMessage}
-          </p>
-        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="block">
+              <Button
+                className="w-full"
+                onClick={onScheduleClick}
+                disabled={scheduleDisabled}
+              >
+                <CalendarPlus className="h-4 w-4 mr-2" />
+                Schedule Posts
+              </Button>
+            </span>
+          </TooltipTrigger>
+          {scheduleDisabledMessage && (
+            <TooltipContent side="right" className="max-w-[260px]">
+              <p className="text-xs">{scheduleDisabledMessage}</p>
+            </TooltipContent>
+          )}
+        </Tooltip>
         <Button
           variant="outline"
           className="w-full"
