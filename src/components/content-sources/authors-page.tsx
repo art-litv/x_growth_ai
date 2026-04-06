@@ -31,11 +31,17 @@ interface RecommendedAuthor {
 interface AuthorsPageProps {
   initialUserAuthors: ContentAuthor[];
   recommendedAuthors: RecommendedAuthor[];
+  authorImportQuota: {
+    remainingPrivate: number;
+    privateMonthlyLimit: number;
+    resetDate: string;
+  };
 }
 
 export function AuthorsPage({
   initialUserAuthors,
   recommendedAuthors,
+  authorImportQuota,
 }: AuthorsPageProps) {
   const [userAuthors, setUserAuthors] =
     useState<ContentAuthor[]>(initialUserAuthors);
@@ -44,6 +50,7 @@ export function AuthorsPage({
     <AuthorsTab
       userAuthors={userAuthors}
       recommendedAuthors={recommendedAuthors}
+      authorImportQuota={authorImportQuota}
       onAuthorsChange={setUserAuthors}
     />
   );

@@ -2,6 +2,12 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { AuthorsPage as AuthorsPageClient } from "@/components/content-sources/authors-page";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
+import {
+  getAuthorImportQuota,
+  getNextImportQuotaResetDate,
+  getPrivateMonthlyImportLimit,
+} from "@/lib/authors/import-quota";
+import { getUserPlan } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +19,14 @@ export default async function AuthorsPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
+  const [authorImportQuota, userPlan] = await Promise.all([
+    getAuthorImportQuota(supabase, user.id),
+    getUserPlan(supabase, user.id),
+  ]);
+  const privateMonthlyLimit = getPrivateMonthlyImportLimit(
+    userPlan.plan,
+    userPlan.planLimitsOverride,
+  );
 
   // Get user's content authors
   const { data: userAuthors } = await supabase
@@ -117,6 +131,16 @@ export default async function AuthorsPage() {
     <AuthorsPageClient
       initialUserAuthors={mappedUserAuthors}
       recommendedAuthors={recommendedAuthors}
+      authorImportQuota={{
+        remainingPrivate: Math.max(
+          0,
+          privateMonthlyLimit - authorImportQuota.privateAuthorsImported,
+        ),
+        privateMonthlyLimit,
+        resetDate: getNextImportQuotaResetDate(
+          authorImportQuota.periodStart,
+        ).toISOString(),
+      }}
     />
   );
 }

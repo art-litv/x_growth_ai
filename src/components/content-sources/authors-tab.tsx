@@ -117,6 +117,11 @@ interface TwitterList {
 interface AuthorsTabProps {
   userAuthors: ContentAuthor[];
   recommendedAuthors: RecommendedAuthor[];
+  authorImportQuota: {
+    remainingPrivate: number;
+    privateMonthlyLimit: number;
+    resetDate: string;
+  };
   onAuthorsChange: (authors: ContentAuthor[]) => void;
 }
 
@@ -130,7 +135,20 @@ function formatFollowerCount(count: number): string {
   return `${count}`;
 }
 
-export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
+function formatResetDate(resetDate: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(resetDate));
+}
+
+export function AuthorsTab({
+  userAuthors,
+  authorImportQuota,
+  onAuthorsChange,
+}: AuthorsTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogTab, setDialogTab] = useState<"following" | "recommended">(
@@ -153,6 +171,9 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const [loadingLists, setLoadingLists] = useState(false);
   const [selectedLists, setSelectedLists] = useState<Set<string>>(new Set());
   const [isImporting, setIsImporting] = useState(false);
+  const [remainingPrivateImports, setRemainingPrivateImports] = useState(
+    authorImportQuota.remainingPrivate,
+  );
 
   // Groups state
   const [groups, setGroups] = useState<AuthorGroup[]>([]);
@@ -199,6 +220,11 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
   const supabase = createClient();
 
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
+  const privateImportQuotaLabel = `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} private authors left this month`;
+
+  useEffect(() => {
+    setRemainingPrivateImports(authorImportQuota.remainingPrivate);
+  }, [authorImportQuota.remainingPrivate]);
 
   useEffect(() => {
     loadGroups();
@@ -850,6 +876,9 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
         toast.success(
           `Imported ${data.authorsAdded} authors from "${list.name}"`,
         );
+        setRemainingPrivateImports((current) =>
+          Math.max(0, current - list.member_count),
+        );
       }
 
       // Refresh groups and authors
@@ -899,6 +928,19 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
             <Import className="h-4 w-4 mr-2" />
             Import List
           </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div className="inline-flex items-center rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground cursor-default">
+                {privateImportQuotaLabel}
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-[260px]">
+              <p className="text-xs">
+                Private list imports reset on{" "}
+                {formatResetDate(authorImportQuota.resetDate)}.
+              </p>
+            </TooltipContent>
+          </Tooltip>
         </div>
 
         {/* Bulk Action Bar */}
@@ -1120,6 +1162,24 @@ export function AuthorsTab({ userAuthors, onAuthorsChange }: AuthorsTabProps) {
           <DialogHeader>
             <DialogTitle>Import from your X List</DialogTitle>
           </DialogHeader>
+
+          <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+            <span className="text-muted-foreground">
+              Private import quota
+            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="font-medium cursor-default">
+                  {privateImportQuotaLabel}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-[260px]">
+                <p className="text-xs">
+                  Resets on {formatResetDate(authorImportQuota.resetDate)}.
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </div>
 
           {loadingLists ? (
             <div className="flex items-center justify-center py-8">
