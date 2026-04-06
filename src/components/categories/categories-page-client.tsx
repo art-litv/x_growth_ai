@@ -122,7 +122,7 @@ interface ScheduledPost {
   imageUrl?: string | null;
   imageSource?: "ai" | "user" | null;
   scheduledDate: Date;
-  status: "generating" | "generated" | "published";
+  status: "generating" | "generated" | "published" | "failed";
   voiceStyleId?: string | null;
   authorUsername?: string | null;
   autopostingEnabled?: boolean | null;
@@ -142,6 +142,8 @@ interface CategoriesPageClientProps {
   schedulingTimeGap: number;
   twitterCharacterLimit: number;
   allowHeatmap?: boolean;
+  monthlyPostCount: number;
+  maxPostsPerMonth: number;
 }
 
 // List View Component
@@ -556,6 +558,8 @@ export function CategoriesPageClient({
   schedulingTimeGap: initialTimeGap,
   twitterCharacterLimit,
   allowHeatmap = false,
+  monthlyPostCount: initialMonthlyPostCount,
+  maxPostsPerMonth,
 }: CategoriesPageClientProps) {
   const { resolvedTheme } = useTheme();
   const isDarkMode = resolvedTheme === "dark";
@@ -573,6 +577,9 @@ export function CategoriesPageClient({
           ? post.scheduledDate
           : new Date(post.scheduledDate),
     })),
+  );
+  const [monthlyPostCount, setMonthlyPostCount] = useState(
+    initialMonthlyPostCount,
   );
   const [selectedPost, setSelectedPost] = useState<ScheduledPost | null>(null);
   const [postEditDialogOpen, setPostEditDialogOpen] = useState(false);
@@ -593,6 +600,24 @@ export function CategoriesPageClient({
     conflictingPost: ScheduledPost;
     newTime: string;
   } | null>(null);
+  const pendingScheduledPostCount = scheduledPosts.filter(
+    (post) => post.status === "generating",
+  ).length;
+  const remainingPostCapacity = Math.max(
+    maxPostsPerMonth - monthlyPostCount - pendingScheduledPostCount,
+    0,
+  );
+  const getPostCapacityMessage = useCallback(
+    (requestedCount: number) => {
+      if (remainingPostCapacity <= 0) {
+        return "You've reached your monthly post limit. Pending scheduled posts already reserve your remaining quota.";
+      }
+
+      const slotLabel = remainingPostCapacity === 1 ? "slot" : "slots";
+      return `This request needs ${requestedCount} post generation ${requestedCount === 1 ? "slot" : "slots"}, but you only have ${remainingPostCapacity} ${slotLabel} remaining this month after accounting for pending scheduled posts.`;
+    },
+    [remainingPostCapacity],
+  );
 
   // Fetch heatmap data when toggled on (cached — only fetched once)
   const fetchHeatmapData = useCallback(async () => {
@@ -691,40 +716,60 @@ export function CategoriesPageClient({
           };
 
           // Update the post in state if it exists
+          let shouldIncrementMonthlyUsage = false;
           setScheduledPosts((prev) =>
-            prev.map((post) =>
-              post.id === updated.id
-                ? {
-                    ...post,
-                    title: updated.title || post.title,
-                    content: updated.content || post.content,
-                    imageUrl:
-                      updated.image_url !== undefined
-                        ? updated.image_url
-                        : post.imageUrl,
-                    imageSource:
-                      updated.image_source !== undefined
-                        ? updated.image_source
-                        : post.imageSource,
-                    contentRegenerationCount:
-                      updated.content_regeneration_count ??
-                      post.contentRegenerationCount,
-                    aiImageGenerationCount:
-                      updated.ai_image_generation_count ??
-                      post.aiImageGenerationCount,
-                    aiEditCount: updated.ai_edit_count ?? post.aiEditCount,
-                    status: updated.title
-                      ? ("generated" as const)
-                      : post.status,
-                  }
-                : post,
-            ),
+            prev.map((post) => {
+              if (post.id !== updated.id) {
+                return post;
+              }
+
+              const nextStatus =
+                updated.status === "failed"
+                  ? ("failed" as const)
+                  : updated.title
+                    ? ("generated" as const)
+                    : post.status;
+              if (post.status === "generating" && nextStatus === "generated") {
+                shouldIncrementMonthlyUsage = true;
+              }
+
+              return {
+                ...post,
+                title:
+                  updated.status === "failed"
+                    ? "Failed to generate"
+                    : updated.title || post.title,
+                content: updated.content || post.content,
+                imageUrl:
+                  updated.image_url !== undefined
+                    ? updated.image_url
+                    : post.imageUrl,
+                imageSource:
+                  updated.image_source !== undefined
+                    ? updated.image_source
+                    : post.imageSource,
+                contentRegenerationCount:
+                  updated.content_regeneration_count ??
+                  post.contentRegenerationCount,
+                aiImageGenerationCount:
+                  updated.ai_image_generation_count ??
+                  post.aiImageGenerationCount,
+                aiEditCount: updated.ai_edit_count ?? post.aiEditCount,
+                status: nextStatus,
+              };
+            }),
           );
+          if (shouldIncrementMonthlyUsage) {
+            setMonthlyPostCount((count) => count + 1);
+          }
           setSelectedPost((prev) =>
             prev?.id === updated.id
               ? {
                   ...prev,
-                  title: updated.title || prev.title,
+                  title:
+                    updated.status === "failed"
+                      ? "Failed to generate"
+                      : updated.title || prev.title,
                   content: updated.content || prev.content,
                   imageUrl:
                     updated.image_url !== undefined
@@ -741,7 +786,12 @@ export function CategoriesPageClient({
                     updated.ai_image_generation_count ??
                     prev.aiImageGenerationCount,
                   aiEditCount: updated.ai_edit_count ?? prev.aiEditCount,
-                  status: updated.title ? "generated" : prev.status,
+                  status:
+                    updated.status === "failed"
+                      ? "failed"
+                      : updated.title
+                        ? "generated"
+                        : prev.status,
                 }
               : prev,
           );
@@ -777,6 +827,11 @@ export function CategoriesPageClient({
         percentage: c.percentage,
       })),
     });
+    if (remainingPostCapacity <= 0) {
+      toast.error(getPostCapacityMessage(1));
+      return;
+    }
+
     const startDate = params.specificDate || new Date();
     console.log("startDate:", startDate);
     const postsToCreate: ScheduledPost[] = [];
@@ -1028,6 +1083,11 @@ export function CategoriesPageClient({
       `Loop ended: created ${postsToCreate.length} posts, postIndex=${postIndex}, shouldStop=${shouldStop}`,
     );
 
+    if (postsToCreate.length > remainingPostCapacity) {
+      toast.error(getPostCapacityMessage(postsToCreate.length));
+      return;
+    }
+
     // Check if any posts were created
     if (postsToCreate.length === 0) {
       if (params.dateRange === "date") {
@@ -1113,7 +1173,9 @@ export function CategoriesPageClient({
       // Background job is triggered by the schedule API - no client-side generation needed
     } catch (error) {
       console.error("Failed to schedule posts:", error);
-      toast.error("Failed to schedule posts");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to schedule posts",
+      );
     }
   };
 
@@ -1126,6 +1188,11 @@ export function CategoriesPageClient({
     postDescription?: string;
     authorUsername?: string;
   }) => {
+    if (remainingPostCapacity <= 0) {
+      toast.error(getPostCapacityMessage(1));
+      return;
+    }
+
     // Check if this is from week view (has specific hour set) vs monthly view (midnight)
     const isWeekViewClick =
       params.date.getHours() > 0 || params.date.getMinutes() > 0;
@@ -1304,7 +1371,8 @@ export function CategoriesPageClient({
       });
 
       if (!scheduleResponse.ok) {
-        throw new Error("Failed to save post");
+        const errorData = await scheduleResponse.json().catch(() => ({}));
+        throw new Error(errorData.error || "Failed to save post");
       }
 
       const { posts: savedPosts } = await scheduleResponse.json();
@@ -1623,6 +1691,11 @@ export function CategoriesPageClient({
   }, [isDragging, handleMouseUp]);
 
   const handleRegeneratePost = async (post: ScheduledPost) => {
+    if (remainingPostCapacity <= 0) {
+      toast.error(getPostCapacityMessage(1));
+      return;
+    }
+
     const previousPost = post;
 
     setScheduledPosts((prev) =>
@@ -1708,6 +1781,7 @@ export function CategoriesPageClient({
                       }
                     : prev,
                 );
+                setMonthlyPostCount((count) => count + 1);
                 toast.success("Post regenerated!");
               } else if (data.type === "limit_reached") {
                 throw new Error(
@@ -1875,6 +1949,8 @@ export function CategoriesPageClient({
   };
 
   const showEmptyState = categories.length === 0;
+  const scheduleBlockedMessage =
+    remainingPostCapacity <= 0 ? getPostCapacityMessage(1) : null;
 
   return (
     <div className="p-6 h-full flex flex-col relative">
@@ -1914,11 +1990,19 @@ export function CategoriesPageClient({
             <CalendarSidebar
               scheduledPosts={scheduledPosts}
               onPostClick={handlePostClick}
-              onScheduleClick={() => setScheduleDialogOpen(true)}
+              onScheduleClick={() => {
+                if (remainingPostCapacity <= 0) {
+                  toast.error(getPostCapacityMessage(1));
+                  return;
+                }
+                setScheduleDialogOpen(true);
+              }}
               onHistoryClick={() => setHistoryDrawerOpen(true)}
               heatmapEnabled={heatmapEnabled}
               onToggleHeatmap={handleToggleHeatmap}
               allowHeatmap={allowHeatmap}
+              scheduleDisabled={remainingPostCapacity <= 0}
+              scheduleDisabledMessage={scheduleBlockedMessage}
             />
             <div className="flex-1 min-h-0 flex flex-col">
           <CalendarViewContent
@@ -1937,6 +2021,10 @@ export function CategoriesPageClient({
             handleTogglePostSelection={handleTogglePostSelection}
             handlePostDrop={handlePostDrop}
             onDayClick={(date) => {
+              if (remainingPostCapacity <= 0) {
+                toast.error(getPostCapacityMessage(1));
+                return;
+              }
               setSinglePostDate(date);
               setSinglePostDialogOpen(true);
             }}
@@ -1962,6 +2050,12 @@ export function CategoriesPageClient({
         initialTimeGap={schedulingTimeGap}
         onSchedulingPrefsChange={updateSchedulingPrefs}
         onSchedule={handleSchedulePosts}
+        remainingCapacity={remainingPostCapacity}
+        capacityMessage={
+          remainingPostCapacity <= 0
+            ? getPostCapacityMessage(1)
+            : null
+        }
       />
 
       {/* Schedule Single Post Dialog */}
@@ -1973,6 +2067,8 @@ export function CategoriesPageClient({
         date={singlePostDate}
         defaultTone={defaultToneOfVoice}
         onSchedule={handleScheduleSinglePost}
+        remainingCapacity={remainingPostCapacity}
+        capacityMessage={scheduleBlockedMessage}
       />
 
       {/* Post Edit Dialog */}

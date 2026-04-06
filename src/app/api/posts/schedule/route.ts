@@ -1,6 +1,11 @@
 import { NextResponse, after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
+import {
+  formatPostGenerationLimitMessage,
+  getPostGenerationCapacity,
+  hasPostGenerationCapacity,
+} from "@/lib/posts/generation-capacity";
 
 // Extend serverless function timeout so after() has enough time to generate all posts
 export const maxDuration = 300;
@@ -47,6 +52,23 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const capacity = await getPostGenerationCapacity(supabase, user.id);
+    if (!hasPostGenerationCapacity(capacity, posts.length)) {
+      return NextResponse.json(
+        {
+          error: formatPostGenerationLimitMessage(posts.length, capacity),
+          code: "POST_LIMIT_REACHED",
+          remaining: Math.max(
+            capacity.maxPostsPerMonth -
+              capacity.monthlyPostCount -
+              capacity.pendingScheduledPostCount,
+            0,
+          ),
+        },
+        { status: 403 },
+      );
     }
 
     // Create initial posts snapshot (preserved even if posts are deleted before generation)

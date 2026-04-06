@@ -66,6 +66,8 @@ interface SchedulePostsDialogProps {
     voiceStyle?: VoiceStyle;
     authorUsername?: string;
   }) => Promise<void>;
+  remainingCapacity: number;
+  capacityMessage?: string | null;
 }
 
 export function SchedulePostsDialog({
@@ -78,6 +80,8 @@ export function SchedulePostsDialog({
   initialTimeGap,
   onSchedulingPrefsChange,
   onSchedule,
+  remainingCapacity,
+  capacityMessage = null,
 }: SchedulePostsDialogProps) {
   const [dateRange, setDateRange] = useState<DateRangeType>("date");
   const [specificDate, setSpecificDate] = useState<string>(
@@ -241,6 +245,12 @@ export function SchedulePostsDialog({
   );
 
   const [isScheduling, setIsScheduling] = useState(false);
+  const isOverCapacity = totalPosts > remainingCapacity;
+  const activeCapacityMessage =
+    capacityMessage ||
+    (isOverCapacity
+      ? `This request needs ${totalPosts} post generation ${totalPosts === 1 ? "slot" : "slots"}, but you only have ${remainingCapacity} ${remainingCapacity === 1 ? "slot" : "slots"} remaining this month after accounting for pending scheduled posts.`
+      : null);
 
   const handleSubmit = async () => {
     if (selectedCategories.length === 0) {
@@ -251,6 +261,11 @@ export function SchedulePostsDialog({
     // Validate author selection for author style
     if (voiceStyle.isAuthorStyle && !selectedAuthor) {
       toast.error("Please select an author for Author Style");
+      return;
+    }
+
+    if (isOverCapacity || remainingCapacity <= 0) {
+      toast.error(activeCapacityMessage || "Monthly post limit reached");
       return;
     }
 
@@ -325,6 +340,12 @@ export function SchedulePostsDialog({
         </DialogHeader>
 
         <div className="min-w-0 space-y-5">
+          {activeCapacityMessage && (
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-muted-foreground">
+              {activeCapacityMessage}
+            </div>
+          )}
+
           {/* Date Range Selection */}
           <div className="space-y-2">
             <Label>Schedule for</Label>
@@ -514,7 +535,12 @@ export function SchedulePostsDialog({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={selectedCategories.length === 0 || isScheduling}
+              disabled={
+                selectedCategories.length === 0 ||
+                isScheduling ||
+                isOverCapacity ||
+                remainingCapacity <= 0
+              }
             >
               {isScheduling && (
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />

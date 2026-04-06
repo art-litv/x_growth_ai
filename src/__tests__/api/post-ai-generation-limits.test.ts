@@ -15,6 +15,9 @@ const mockIncrementPostCount = vi.fn();
 const mockUploadFileToGemini = vi.fn();
 const mockUploadFileToXAI = vi.fn();
 const mockDeleteFileFromXAI = vi.fn();
+const mockGetPostGenerationCapacity = vi.fn();
+const mockHasPostGenerationCapacity = vi.fn();
+const mockFormatPostGenerationLimitMessage = vi.fn();
 
 type BuilderResult = {
   data: unknown;
@@ -132,6 +135,15 @@ vi.mock("@/lib/ai/xai-tools", () => ({
   deleteFileFromXAI: (...args: unknown[]) => mockDeleteFileFromXAI(...args),
 }));
 
+vi.mock("@/lib/posts/generation-capacity", () => ({
+  getPostGenerationCapacity: (...args: unknown[]) =>
+    mockGetPostGenerationCapacity(...args),
+  hasPostGenerationCapacity: (...args: unknown[]) =>
+    mockHasPostGenerationCapacity(...args),
+  formatPostGenerationLimitMessage: (...args: unknown[]) =>
+    mockFormatPostGenerationLimitMessage(...args),
+}));
+
 describe("post AI generation limits", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -170,6 +182,15 @@ describe("post AI generation limits", () => {
     mockUploadFileToGemini.mockResolvedValue(null);
     mockUploadFileToXAI.mockResolvedValue("xai-file-1");
     mockDeleteFileFromXAI.mockResolvedValue(undefined);
+    mockGetPostGenerationCapacity.mockResolvedValue({
+      monthlyPostCount: 10,
+      pendingScheduledPostCount: 5,
+      maxPostsPerMonth: 60,
+    });
+    mockHasPostGenerationCapacity.mockReturnValue(true);
+    mockFormatPostGenerationLimitMessage.mockReturnValue(
+      "Monthly post limit reached",
+    );
     process.env.TWITTER_BEARER_TOKEN = "test-token";
   });
 
@@ -443,7 +464,16 @@ describe("post AI generation limits", () => {
 
         if (generatedPostsCall === 1) {
           return createBuilder({
-            thenResult: { data: [], error: null },
+            thenResult: {
+              data: [
+                {
+                  id: "post-1",
+                  title: "Existing title",
+                  content_regeneration_count: 1,
+                },
+              ],
+              error: null,
+            },
           });
         }
 
@@ -454,13 +484,7 @@ describe("post AI generation limits", () => {
         }
 
         return createBuilder({
-          singleResult: {
-            data: {
-              id: "post-1",
-              content_regeneration_count: 1,
-            },
-            error: null,
-          },
+          thenResult: { data: [], error: null },
         });
       }
 
@@ -496,5 +520,57 @@ describe("post AI generation limits", () => {
     expect(body).toContain(POST_CONTENT_REGEN_LIMIT_MESSAGE);
     expect(mockGenerateSinglePostWithGemini).not.toHaveBeenCalled();
     expect(mockSupabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("emits a limit event before regeneration when monthly usage plus pending posts is over the cap", async () => {
+    mockHasPostGenerationCapacity.mockReturnValue(false);
+    mockFormatPostGenerationLimitMessage.mockReturnValue(
+      "Pending scheduled posts already reserve your remaining quota.",
+    );
+
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "generated_posts") {
+        return createBuilder({
+          thenResult: {
+            data: [
+              {
+                id: "post-1",
+                title: "Existing title",
+                content_regeneration_count: 0,
+              },
+            ],
+            error: null,
+          },
+        });
+      }
+
+      return createBuilder({});
+    });
+
+    const { POST } = await import("@/app/api/posts/generate/scheduled/route");
+    const response = await POST(
+      new Request("http://localhost/api/posts/generate/scheduled", {
+        method: "POST",
+        body: JSON.stringify({
+          posts: [
+            {
+              id: "post-1",
+              categoryId: "category-1",
+              categoryName: "Growth",
+              scheduledDate: "2026-04-06T10:00:00.000Z",
+            },
+          ],
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain('"type":"limit_reached"');
+    expect(body).toContain(
+      "Pending scheduled posts already reserve your remaining quota.",
+    );
+    expect(mockGenerateSinglePostWithGemini).not.toHaveBeenCalled();
+    expect(mockIncrementPostCount).not.toHaveBeenCalled();
   });
 });

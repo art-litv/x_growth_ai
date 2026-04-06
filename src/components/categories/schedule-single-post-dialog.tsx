@@ -54,6 +54,8 @@ interface ScheduleSinglePostDialogProps {
     postDescription?: string;
     authorUsername?: string;
   }) => Promise<void>;
+  remainingCapacity: number;
+  capacityMessage?: string | null;
 }
 
 export function ScheduleSinglePostDialog({
@@ -63,6 +65,8 @@ export function ScheduleSinglePostDialog({
   date,
   defaultTone = "professional",
   onSchedule,
+  remainingCapacity,
+  capacityMessage = null,
 }: ScheduleSinglePostDialogProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     null,
@@ -96,6 +100,11 @@ export function ScheduleSinglePostDialog({
     // Validate author selection for author style
     if (voiceStyle.isAuthorStyle && !selectedAuthor) {
       toast.error("Please select an author for Author Style");
+      return;
+    }
+
+    if (remainingCapacity <= 0) {
+      toast.error(capacityMessage || "Monthly post limit reached");
       return;
     }
 
@@ -149,6 +158,12 @@ export function ScheduleSinglePostDialog({
         </DialogHeader>
 
         <div className="space-y-4">
+          {capacityMessage && (
+            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-muted-foreground">
+              {capacityMessage}
+            </div>
+          )}
+
           {/* Category Selection */}
           <div className="space-y-2">
             <Label>Select category</Label>
@@ -225,7 +240,9 @@ export function ScheduleSinglePostDialog({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={!selectedCategoryId || isScheduling}
+              disabled={
+                !selectedCategoryId || isScheduling || remainingCapacity <= 0
+              }
             >
               {isScheduling && (
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />

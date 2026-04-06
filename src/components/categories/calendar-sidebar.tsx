@@ -38,7 +38,7 @@ interface ScheduledPost {
   categoryName: string;
   categoryColor?: string | null;
   scheduledDate: Date;
-  status: "generating" | "generated" | "published";
+  status: "generating" | "generated" | "published" | "failed";
 }
 
 interface CalendarSidebarProps {
@@ -49,6 +49,8 @@ interface CalendarSidebarProps {
   heatmapEnabled: boolean;
   onToggleHeatmap: () => void;
   allowHeatmap?: boolean;
+  scheduleDisabled?: boolean;
+  scheduleDisabledMessage?: string | null;
 }
 
 const MINI_DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -61,6 +63,8 @@ export function CalendarSidebar({
   heatmapEnabled,
   onToggleHeatmap,
   allowHeatmap = false,
+  scheduleDisabled = false,
+  scheduleDisabledMessage = null,
 }: CalendarSidebarProps) {
   const [viewMode, setViewMode] = useCalendarViewMode();
   const [, setMonth] = useCalendarMonth();
@@ -394,10 +398,20 @@ export function CalendarSidebar({
           )}
           <ContentMachineAutopostingSwitch />
         </div>
-        <Button className="w-full" onClick={onScheduleClick}>
+        <Button
+          className="w-full"
+          onClick={onScheduleClick}
+          disabled={scheduleDisabled}
+          title={scheduleDisabledMessage || undefined}
+        >
           <CalendarPlus className="h-4 w-4 mr-2" />
           Schedule Posts
         </Button>
+        {scheduleDisabledMessage && (
+          <p className="text-xs text-muted-foreground">
+            {scheduleDisabledMessage}
+          </p>
+        )}
         <Button
           variant="outline"
           className="w-full"

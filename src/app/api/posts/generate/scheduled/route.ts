@@ -9,6 +9,11 @@ import { getCategory } from "@/lib/supabase/queries/categories";
 import { getUserSettings } from "@/lib/supabase/queries/settings";
 import { incrementPostCount } from "@/lib/plans/limits";
 import {
+  formatPostGenerationLimitMessage,
+  getPostGenerationCapacity,
+  hasPostGenerationCapacity,
+} from "@/lib/posts/generation-capacity";
+import {
   DEFAULT_POST_PROMPT,
   VOICE_STYLES,
 } from "@/lib/constants/voice-styles";
@@ -83,6 +88,43 @@ export async function POST(request: Request) {
 
         if (!user) {
           send({ error: "Unauthorized" });
+          closeStream();
+          return;
+        }
+
+        const { data: existingPosts, error: existingPostsError } =
+          await supabase
+            .from("generated_posts")
+            .select("id, title, content_regeneration_count")
+            .in(
+              "id",
+              posts.map((post) => post.id),
+            )
+            .eq("user_id", user.id);
+
+        if (existingPostsError) {
+          send({ error: "Failed to load posts" });
+          closeStream();
+          return;
+        }
+
+        const existingPostMap = new Map(
+          (existingPosts || []).map((post) => [post.id, post]),
+        );
+        const additionalGenerationCount = posts.filter((post) => {
+          const existingPost = existingPostMap.get(post.id);
+          return existingPost ? Boolean(existingPost.title) : false;
+        }).length;
+
+        const capacity = await getPostGenerationCapacity(supabase, user.id);
+        if (!hasPostGenerationCapacity(capacity, additionalGenerationCount)) {
+          send({
+            type: "limit_reached",
+            message: formatPostGenerationLimitMessage(
+              additionalGenerationCount,
+              capacity,
+            ),
+          });
           closeStream();
           return;
         }
@@ -278,6 +320,7 @@ export async function POST(request: Request) {
 
           const postRequest = posts[i];
           const cached = categoryCache.get(postRequest.categoryId);
+          const existingPost = existingPostMap.get(postRequest.id);
 
           if (!cached) {
             send({
@@ -289,15 +332,7 @@ export async function POST(request: Request) {
           }
 
           const { category, keywords, examplePosts } = cached;
-          const { data: existingPost, error: existingPostError } =
-            await supabase
-              .from("generated_posts")
-              .select("id, content_regeneration_count")
-              .eq("id", postRequest.id)
-              .eq("user_id", user.id)
-              .single();
-
-          if (existingPostError || !existingPost) {
+          if (!existingPost) {
             send({
               type: "error",
               index: i,

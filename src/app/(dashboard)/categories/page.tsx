@@ -17,7 +17,10 @@ export default async function CategoriesPage() {
   if (!user) redirect("/login");
   const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
-  const { plan, planLimitsOverride } = await getUserPlan(supabase, user.id);
+  const { plan, planLimitsOverride, monthlyPostCount } = await getUserPlan(
+    supabase,
+    user.id,
+  );
   const limits = getEffectiveLimits(plan, planLimitsOverride);
 
   const categories = await getCategories(supabase, user.id);
@@ -64,7 +67,7 @@ export default async function CategoriesPage() {
     imageUrl?: string | null;
     imageSource?: "ai" | "user" | null;
     scheduledDate: Date;
-    status: "generating" | "generated" | "published";
+    status: "generating" | "generated" | "published" | "failed";
     voiceStyleId?: string | null;
     authorUsername?: string | null;
     fromAgent?: boolean;
@@ -158,7 +161,7 @@ export default async function CategoriesPage() {
           imageUrl: string | null;
           imageSource: "ai" | "user" | null;
           scheduledDate: Date;
-          status: "generating" | "generated" | "published";
+          status: "generating" | "generated" | "published" | "failed";
           voiceStyleId: string | null;
           authorUsername: string | null;
           fromAgent: boolean;
@@ -186,6 +189,8 @@ export default async function CategoriesPage() {
       schedulingTimeGap={userData?.scheduling_time_gap || 60}
       twitterCharacterLimit={userData?.twitter_character_limit || 280}
       allowHeatmap={limits.allowHeatmap}
+      monthlyPostCount={monthlyPostCount}
+      maxPostsPerMonth={limits.maxPostsPerMonth}
     />
   );
 }

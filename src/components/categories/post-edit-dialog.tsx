@@ -62,7 +62,7 @@ interface ScheduledPost {
   imageUrl?: string | null;
   imageSource?: "ai" | "user" | null;
   scheduledDate: Date;
-  status: "generating" | "generated" | "published";
+  status: "generating" | "generated" | "published" | "failed";
   voiceStyleId?: string | null;
   authorUsername?: string | null;
   autopostingEnabled?: boolean | null;

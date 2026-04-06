@@ -9,10 +9,12 @@ import {
   uploadFileToGemini,
 } from "@/lib/gemini/client";
 import {
-  getEffectiveLimits,
-  getUserPlan,
   incrementPostCount,
 } from "@/lib/plans/limits";
+import {
+  getPostGenerationCapacity,
+  hasPostGenerationCapacity,
+} from "@/lib/posts/generation-capacity";
 import { createTwitterClient } from "@/lib/twitter/client";
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -39,11 +41,14 @@ vi.mock("@/lib/plans/limits", async () => {
   );
   return {
     ...actual,
-    getUserPlan: vi.fn(),
-    getEffectiveLimits: vi.fn(),
     incrementPostCount: vi.fn(),
   };
 });
+
+vi.mock("@/lib/posts/generation-capacity", () => ({
+  getPostGenerationCapacity: vi.fn(),
+  hasPostGenerationCapacity: vi.fn(),
+}));
 
 type QueryResult = {
   data: unknown;
@@ -144,23 +149,33 @@ describe("generate-posts cron usage limits", () => {
       title: "Generated title",
       content: "Generated content",
     });
-    vi.mocked(getUserPlan).mockResolvedValue({
-      plan: "pro",
-      subscriptionStatus: "active",
+    vi.mocked(getPostGenerationCapacity).mockResolvedValue({
       monthlyPostCount: 299,
-      subscriptionPeriodEnd: null,
-      isAdmin: false,
-      planLimitsOverride: null,
-    });
-    vi.mocked(getEffectiveLimits).mockReturnValue({
+      pendingScheduledPostCount: 1,
       maxPostsPerMonth: 300,
-    } as ReturnType<typeof getEffectiveLimits>);
+    });
+    vi.mocked(hasPostGenerationCapacity).mockReturnValue(true);
     vi.mocked(incrementPostCount).mockResolvedValue(300);
   });
 
   it("increments monthly usage after a generated post and blocks further generation at the plan cap", async () => {
     const updatePayloads: Record<string, unknown>[] = [];
     let generatedPostsCall = 0;
+
+    vi.mocked(getPostGenerationCapacity)
+      .mockResolvedValueOnce({
+        monthlyPostCount: 299,
+        pendingScheduledPostCount: 1,
+        maxPostsPerMonth: 300,
+      })
+      .mockResolvedValueOnce({
+        monthlyPostCount: 300,
+        pendingScheduledPostCount: 1,
+        maxPostsPerMonth: 300,
+      });
+    vi.mocked(hasPostGenerationCapacity)
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
 
     const mockSupabase: MockSupabase = {
       from: vi.fn((table: string) => {
@@ -312,7 +327,7 @@ describe("generate-posts cron usage limits", () => {
       generated: 1,
       total: 2,
     });
-    expect(getUserPlan).toHaveBeenCalledTimes(1);
+    expect(getPostGenerationCapacity).toHaveBeenCalledTimes(2);
     expect(generateSinglePostWithGemini).toHaveBeenCalledTimes(1);
     expect(incrementPostCount).toHaveBeenCalledTimes(1);
     expect(updatePayloads).toEqual([
@@ -331,14 +346,12 @@ describe("generate-posts cron usage limits", () => {
     const updatePayloads: Record<string, unknown>[] = [];
     let generatedPostsCall = 0;
 
-    vi.mocked(getUserPlan).mockResolvedValue({
-      plan: "pro",
-      subscriptionStatus: "active",
+    vi.mocked(getPostGenerationCapacity).mockResolvedValue({
       monthlyPostCount: 300,
-      subscriptionPeriodEnd: null,
-      isAdmin: false,
-      planLimitsOverride: null,
+      pendingScheduledPostCount: 1,
+      maxPostsPerMonth: 300,
     });
+    vi.mocked(hasPostGenerationCapacity).mockReturnValue(false);
 
     const mockSupabase: MockSupabase = {
       from: vi.fn((table: string) => {

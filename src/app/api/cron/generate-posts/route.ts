@@ -7,11 +7,11 @@ import {
 } from "@/lib/gemini/client";
 import { uploadFileToXAI, deleteFileFromXAI } from "@/lib/ai/xai-tools";
 import { createTwitterClient } from "@/lib/twitter/client";
+import { incrementPostCount } from "@/lib/plans/limits";
 import {
-  getEffectiveLimits,
-  getUserPlan,
-  incrementPostCount,
-} from "@/lib/plans/limits";
+  getPostGenerationCapacity,
+  hasPostGenerationCapacity,
+} from "@/lib/posts/generation-capacity";
 import {
   DEFAULT_POST_PROMPT,
   VOICE_STYLES,
@@ -141,14 +141,6 @@ export async function POST(request: Request) {
         authorUsername: string | null;
       }
     >();
-    const userUsageCache = new Map<
-      string,
-      {
-        monthlyPostCount: number;
-        maxPostsPerMonth: number;
-      }
-    >();
-
     for (const post of pendingPosts) {
       // Stop before the hard timeout so the function exits cleanly
       const elapsed = Date.now() - generationStart;
@@ -179,24 +171,10 @@ export async function POST(request: Request) {
           continue;
         }
 
-        let userUsage = userUsageCache.get(post.user_id);
-        if (!userUsage) {
-          const userPlan = await getUserPlan(supabase, post.user_id);
-          const limits = getEffectiveLimits(
-            userPlan.plan,
-            userPlan.planLimitsOverride,
-          );
-
-          userUsage = {
-            monthlyPostCount: userPlan.monthlyPostCount,
-            maxPostsPerMonth: limits.maxPostsPerMonth,
-          };
-          userUsageCache.set(post.user_id, userUsage);
-        }
-
-        if (userUsage.monthlyPostCount >= userUsage.maxPostsPerMonth) {
+        const capacity = await getPostGenerationCapacity(supabase, post.user_id);
+        if (!hasPostGenerationCapacity(capacity, 0)) {
           console.log(
-            `[generate-posts] Skipping post ${post.id}: user ${post.user_id} reached monthly post limit (${userUsage.monthlyPostCount}/${userUsage.maxPostsPerMonth})`,
+            `[generate-posts] Skipping post ${post.id}: user ${post.user_id} is over their post generation limit (${capacity.monthlyPostCount} generated + ${capacity.pendingScheduledPostCount} pending > ${capacity.maxPostsPerMonth})`,
           );
 
           // Avoid retry loops once the user's monthly cap has already been hit.
@@ -504,11 +482,7 @@ export async function POST(request: Request) {
           generatedCount++;
 
           // Track monthly post usage
-          userUsage.monthlyPostCount = await incrementPostCount(
-            supabase,
-            post.user_id,
-            1,
-          );
+          await incrementPostCount(supabase, post.user_id, 1);
 
           // Save snapshot to schedule_runs for history (preserved even if post is deleted)
           if (post.schedule_run_id) {
