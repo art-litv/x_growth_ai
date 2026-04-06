@@ -45,7 +45,9 @@ import { createClient } from "@/lib/supabase/client";
 import { getClientOrganizationContext } from "@/lib/organization/client";
 import {
   MAX_POST_AI_IMAGE_GENERATIONS,
+  MAX_POST_AI_EDITS,
   MAX_POST_CONTENT_REGENERATIONS,
+  POST_AI_EDIT_LIMIT_MESSAGE,
   POST_AI_IMAGE_LIMIT_MESSAGE,
   POST_CONTENT_REGEN_LIMIT_MESSAGE,
 } from "@/lib/posts/ai-generation-limits";
@@ -66,6 +68,7 @@ interface ScheduledPost {
   autopostingEnabled?: boolean | null;
   contentRegenerationCount?: number;
   aiImageGenerationCount?: number;
+  aiEditCount?: number;
 }
 
 interface PostEditDialogProps {
@@ -117,6 +120,7 @@ export function PostEditDialog({
   const [aiEditDialogOpen, setAiEditDialogOpen] = useState(false);
   const [aiEditInstruction, setAiEditInstruction] = useState("");
   const [isAiEditing, setIsAiEditing] = useState(false);
+  const [aiEditCount, setAiEditCount] = useState(0);
   const [contentEditDialogOpen, setContentEditDialogOpen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [attachImage, setAttachImage] = useState(true);
@@ -145,6 +149,7 @@ export function PostEditDialog({
       setWarningConfirmed(false);
       setIsRegenerating(false);
       setIsGeneratingImage(false);
+      setAiEditCount(post.aiEditCount ?? 0);
       // Per-post setting: use post's value if set, otherwise fall back to global default
       setAutopostingEnabled(post.autopostingEnabled ?? null);
     }
@@ -429,6 +434,7 @@ export function PostEditDialog({
     (post.contentRegenerationCount ?? 0) >= MAX_POST_CONTENT_REGENERATIONS;
   const hasReachedAiImageLimit =
     (post.aiImageGenerationCount ?? 0) >= MAX_POST_AI_IMAGE_GENERATIONS;
+  const hasReachedAiEditLimit = aiEditCount >= MAX_POST_AI_EDITS;
 
   return (
     <>
@@ -1060,6 +1066,7 @@ export function PostEditDialog({
                 variant="outline"
                 size="sm"
                 onClick={() => setAiEditDialogOpen(true)}
+                disabled={hasReachedAiEditLimit}
               >
                 <Sparkles className="h-3.5 w-3.5 mr-1.5" />
                 Edit with AI
@@ -1101,8 +1108,14 @@ export function PostEditDialog({
                 placeholder="e.g., Make it more casual, add emojis, shorten it, make it more engaging..."
                 rows={3}
                 className="resize-none"
+                disabled={hasReachedAiEditLimit}
               />
             </div>
+            {hasReachedAiEditLimit && (
+              <p className="text-sm text-muted-foreground">
+                {POST_AI_EDIT_LIMIT_MESSAGE}
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button
                 variant="outline"
@@ -1116,28 +1129,45 @@ export function PostEditDialog({
               <Button
                 onClick={async () => {
                   if (!aiEditInstruction.trim()) return;
+                  if (hasReachedAiEditLimit) {
+                    toast.error(POST_AI_EDIT_LIMIT_MESSAGE);
+                    return;
+                  }
                   setIsAiEditing(true);
                   try {
                     const response = await fetch("/api/posts/ai-edit", {
                       method: "POST",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({
+                        postId: post.id,
                         content,
                         instruction: aiEditInstruction,
                       }),
                     });
-                    if (!response.ok) throw new Error("Failed to edit content");
-                    const data = await response.json();
+                    const data = await response.json().catch(() => null);
+                    if (!response.ok) {
+                      throw new Error(data?.error || "Failed to edit content");
+                    }
                     setContent(data.content);
+                    setAiEditCount(data.aiEditCount ?? aiEditCount + 1);
                     setAiEditDialogOpen(false);
                     setAiEditInstruction("");
                   } catch (error) {
                     console.error("AI edit failed:", error);
+                    toast.error(
+                      error instanceof Error
+                        ? error.message
+                        : "Failed to edit content",
+                    );
                   } finally {
                     setIsAiEditing(false);
                   }
                 }}
-                disabled={!aiEditInstruction.trim() || isAiEditing}
+                disabled={
+                  !aiEditInstruction.trim() ||
+                  isAiEditing ||
+                  hasReachedAiEditLimit
+                }
               >
                 {isAiEditing ? (
                   <>

@@ -70,6 +70,7 @@ export default async function CategoriesPage() {
     fromAgent?: boolean;
     contentRegenerationCount?: number;
     aiImageGenerationCount?: number;
+    aiEditCount?: number;
   }[] = [];
 
   try {
@@ -87,6 +88,7 @@ export default async function CategoriesPage() {
         image_source,
         content_regeneration_count,
         ai_image_generation_count,
+        ai_edit_count,
         from_agent,
         categories (name, color),
         schedule_runs (voice_style_id, author_username)
@@ -110,6 +112,7 @@ export default async function CategoriesPage() {
           image_source: string | null;
           content_regeneration_count: number | null;
           ai_image_generation_count: number | null;
+          ai_edit_count: number | null;
           from_agent: boolean | null;
           categories: { name: string; color: string | null } | null;
           schedule_runs: {
@@ -144,6 +147,7 @@ export default async function CategoriesPage() {
           fromAgent: p.from_agent || false,
           contentRegenerationCount: p.content_regeneration_count || 0,
           aiImageGenerationCount: p.ai_image_generation_count || 0,
+          aiEditCount: p.ai_edit_count || 0,
         } as {
           id: string;
           title: string;
@@ -160,6 +164,7 @@ export default async function CategoriesPage() {
           fromAgent: boolean;
           contentRegenerationCount: number;
           aiImageGenerationCount: number;
+          aiEditCount: number;
         };
       },
     );

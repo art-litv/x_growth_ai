@@ -129,6 +129,7 @@ interface ScheduledPost {
   fromAgent?: boolean;
   contentRegenerationCount?: number;
   aiImageGenerationCount?: number;
+  aiEditCount?: number;
 }
 
 interface CategoriesPageClientProps {
@@ -686,6 +687,7 @@ export function CategoriesPageClient({
             image_source?: "ai" | "user" | null;
             content_regeneration_count?: number | null;
             ai_image_generation_count?: number | null;
+            ai_edit_count?: number | null;
           };
 
           // Update the post in state if it exists
@@ -710,6 +712,7 @@ export function CategoriesPageClient({
                     aiImageGenerationCount:
                       updated.ai_image_generation_count ??
                       post.aiImageGenerationCount,
+                    aiEditCount: updated.ai_edit_count ?? post.aiEditCount,
                     status: updated.title
                       ? ("generated" as const)
                       : post.status,
@@ -737,6 +740,7 @@ export function CategoriesPageClient({
                   aiImageGenerationCount:
                     updated.ai_image_generation_count ??
                     prev.aiImageGenerationCount,
+                  aiEditCount: updated.ai_edit_count ?? prev.aiEditCount,
                   status: updated.title ? "generated" : prev.status,
                 }
               : prev,
@@ -999,6 +1003,7 @@ export function CategoriesPageClient({
             authorUsername: params.authorUsername || null,
             contentRegenerationCount: 0,
             aiImageGenerationCount: 0,
+            aiEditCount: 0,
           });
           postsByCategory[catIdx].count--;
           currentCategoryIndex++;
@@ -1266,6 +1271,7 @@ export function CategoriesPageClient({
       voiceStyleId: params.voiceStyleId,
       contentRegenerationCount: 0,
       aiImageGenerationCount: 0,
+      aiEditCount: 0,
     };
 
     try {

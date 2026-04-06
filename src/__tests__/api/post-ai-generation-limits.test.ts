@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  POST_AI_EDIT_LIMIT_MESSAGE,
   POST_AI_IMAGE_LIMIT_MESSAGE,
   POST_CONTENT_REGEN_LIMIT_MESSAGE,
 } from "@/lib/posts/ai-generation-limits";
 
+const mockGenerateText = vi.fn();
 const mockGenerateImageWithGemini = vi.fn();
 const mockGenerateSinglePostWithGemini = vi.fn();
 const mockGetUserSettings = vi.fn();
@@ -100,6 +102,15 @@ vi.mock("@/lib/gemini/client", () => ({
   uploadFileToGemini: (...args: unknown[]) => mockUploadFileToGemini(...args),
 }));
 
+vi.mock("ai", () => ({
+  generateText: (...args: unknown[]) => mockGenerateText(...args),
+}));
+
+vi.mock("@/lib/ai/models", () => ({
+  primaryModel: { modelId: "grok-test-primary" },
+  fallbackModel: { modelId: "grok-test-fallback" },
+}));
+
 vi.mock("@/lib/supabase/queries/settings", () => ({
   getUserSettings: (...args: unknown[]) => mockGetUserSettings(...args),
 }));
@@ -138,6 +149,7 @@ describe("post AI generation limits", () => {
     };
 
     mockGenerateImageWithGemini.mockResolvedValue("https://cdn.test/image.png");
+    mockGenerateText.mockResolvedValue({ text: "Edited content" });
     mockGenerateSinglePostWithGemini.mockResolvedValue({
       title: "Generated title",
       content: "Generated content",
@@ -291,6 +303,122 @@ describe("post AI generation limits", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: "Post ID is required",
     });
+  });
+
+  it("returns 403 when AI edit was already used for the post", async () => {
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "generated_posts") {
+        return createBuilder({
+          singleResult: {
+            data: { id: "post-1", ai_edit_count: 1 },
+            error: null,
+          },
+        });
+      }
+      return createBuilder({});
+    });
+
+    const { POST } = await import("@/app/api/posts/ai-edit/route");
+    const response = await POST(
+      new Request("http://localhost/api/posts/ai-edit", {
+        method: "POST",
+        body: JSON.stringify({
+          postId: "post-1",
+          content: "Post content",
+          instruction: "Make it shorter",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      error: POST_AI_EDIT_LIMIT_MESSAGE,
+      code: "AI_EDIT_LIMIT_REACHED",
+    });
+    expect(mockGenerateText).not.toHaveBeenCalled();
+    expect(mockSupabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it("persists AI edits server-side and returns the updated count", async () => {
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "generated_posts") {
+        return createBuilder({
+          singleResult: {
+            data: { id: "post-1", ai_edit_count: 0 },
+            error: null,
+          },
+        });
+      }
+      return createBuilder({});
+    });
+    mockSupabase.rpc.mockResolvedValue({
+      data: [{ ai_edit_count: 1 }],
+      error: null,
+    });
+
+    const { POST } = await import("@/app/api/posts/ai-edit/route");
+    const response = await POST(
+      new Request("http://localhost/api/posts/ai-edit", {
+        method: "POST",
+        body: JSON.stringify({
+          postId: "post-1",
+          content: "Post content",
+          instruction: "Make it shorter",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      content: "Edited content",
+      aiEditCount: 1,
+    });
+    expect(mockSupabase.rpc).toHaveBeenCalledWith(
+      "apply_post_ai_edit",
+      expect.objectContaining({
+        p_post_id: "post-1",
+        p_user_id: "user-1",
+        p_content: "Edited content",
+      }),
+    );
+  });
+
+  it("supports legacy AI edit requests without postId by resolving the post from content", async () => {
+    mockSupabase.from.mockImplementation((table: string) => {
+      if (table === "generated_posts") {
+        return createBuilder({
+          thenResult: {
+            data: [{ id: "post-legacy-1", ai_edit_count: 0 }],
+            error: null,
+          },
+        });
+      }
+      return createBuilder({});
+    });
+    mockSupabase.rpc.mockResolvedValue({
+      data: [{ ai_edit_count: 1 }],
+      error: null,
+    });
+
+    const { POST } = await import("@/app/api/posts/ai-edit/route");
+    const response = await POST(
+      new Request("http://localhost/api/posts/ai-edit", {
+        method: "POST",
+        body: JSON.stringify({
+          content: "Legacy post content",
+          instruction: "Make it shorter",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockSupabase.rpc).toHaveBeenCalledWith(
+      "apply_post_ai_edit",
+      expect.objectContaining({
+        p_post_id: "post-legacy-1",
+        p_user_id: "user-1",
+      }),
+    );
   });
 
   it("emits a regeneration limit event before calling Grok again", async () => {
