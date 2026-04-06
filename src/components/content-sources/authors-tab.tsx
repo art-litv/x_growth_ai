@@ -220,7 +220,7 @@ export function AuthorsTab({
   const supabase = createClient();
 
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
-  const privateImportQuotaLabel = `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} private authors left this month`;
+  const privateImportQuotaLabel = `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} authors from private groups can be added this month`;
 
   useEffect(() => {
     setRemainingPrivateImports(authorImportQuota.remainingPrivate);
