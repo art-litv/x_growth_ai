@@ -13,32 +13,82 @@ vi.mock("@/lib/supabase/cron-logger", () => ({
 import { createClient } from "@supabase/supabase-js";
 import {
   logCronJobStart,
-  logCronJobSuccess,
   logCronJobFailure,
 } from "@/lib/supabase/cron-logger";
 
+function createSelectBuilder(data: unknown) {
+  const builder: Record<string, unknown> = {};
+
+  [
+    "select",
+    "insert",
+    "update",
+    "upsert",
+    "delete",
+    "eq",
+    "neq",
+    "not",
+    "gte",
+    "gt",
+    "lte",
+    "lt",
+    "order",
+    "limit",
+  ].forEach((method) => {
+    builder[method] = vi.fn().mockReturnValue(builder);
+  });
+
+  builder.single = vi.fn().mockResolvedValue({ data: null, error: null });
+  builder.then = (resolve: (value: unknown) => unknown) =>
+    Promise.resolve({ data, error: null }).then(resolve);
+
+  return builder;
+}
+
 describe("update-analytics cron", () => {
-  let mockSupabase: any;
-  let chainable: any;
+  let usersData: Array<{ id: string; twitter_username: string | null }>;
+  let generatedPostsData: Array<{ id: string; twitter_post_id: string | null }>;
+  let followerSnapshotsUpsert: ReturnType<typeof vi.fn>;
+  let generatedPostsUpdateEq: ReturnType<typeof vi.fn>;
+  let generatedPostsUpdate: ReturnType<typeof vi.fn>;
+  let mockSupabase: { from: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     vi.clearAllMocks();
 
-    chainable = {};
-    [
-      "select", "insert", "update", "upsert", "delete", "eq", "neq", "not",
-      "gte", "gt", "lte", "lt", "order", "limit",
-    ].forEach((m) => {
-      chainable[m] = vi.fn().mockReturnValue(chainable);
+    usersData = [];
+    generatedPostsData = [];
+    followerSnapshotsUpsert = vi.fn().mockResolvedValue({ error: null });
+    generatedPostsUpdateEq = vi.fn().mockResolvedValue({ error: null });
+    generatedPostsUpdate = vi.fn().mockReturnValue({
+      eq: generatedPostsUpdateEq,
     });
-    chainable.single = vi.fn().mockResolvedValue({ data: null, error: null });
-    chainable.then = (resolve: any) =>
-      Promise.resolve({ data: [], error: null }).then(resolve);
 
     mockSupabase = {
-      from: vi.fn().mockReturnValue(chainable),
+      from: vi.fn((table: string) => {
+        if (table === "users") {
+          return createSelectBuilder(usersData);
+        }
+
+        if (table === "follower_snapshots") {
+          const builder = createSelectBuilder([]);
+          builder.upsert = followerSnapshotsUpsert;
+          return builder;
+        }
+
+        if (table === "generated_posts") {
+          const builder = createSelectBuilder(generatedPostsData);
+          builder.update = generatedPostsUpdate;
+          return builder;
+        }
+
+        return createSelectBuilder([]);
+      }),
     };
-    (createClient as any).mockReturnValue(mockSupabase);
+
+    (createClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
+      mockSupabase,
+    );
   });
 
   it("logs cron start", async () => {
@@ -62,57 +112,80 @@ describe("update-analytics cron", () => {
   });
 
   it("returns success when no users have twitter username", async () => {
-    chainable.then = (resolve: any) =>
-      Promise.resolve({ data: [], error: null }).then(resolve);
-
     const { GET } = await import("@/app/api/cron/update-analytics/route");
     const response = await GET();
     const data = await response.json();
 
     expect(data.success).toBe(true);
     expect(data.followersUpdated).toBe(0);
+    expect(data.postMetricsUpdated).toBe(0);
   });
 
-  it("fetches follower count and upserts snapshot", async () => {
-    // Return users with twitter usernames
-    chainable.then = (resolve: any) =>
-      Promise.resolve({
-        data: [
-          { id: "user-1", twitter_username: "testuser" },
-        ],
-        error: null,
-      }).then(resolve);
+  it("refreshes follower snapshots and post metrics", async () => {
+    usersData = [{ id: "user-1", twitter_username: "testuser" }];
+    generatedPostsData = [{ id: "post-1", twitter_post_id: "tweet-1" }];
 
-    // Mock Twitter API response
-    (global.fetch as any).mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: { followers: 1500 } }),
-    });
-
-    // Mock upsert success
-    chainable.upsert = vi.fn().mockResolvedValue({ error: null });
+    (global.fetch as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: { followers: 1500 } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          tweets: [
+            {
+              id: "tweet-1",
+              likeCount: 42,
+              replyCount: 7,
+              viewCount: 1200,
+            },
+          ],
+        }),
+      });
 
     const { GET } = await import("@/app/api/cron/update-analytics/route");
     const response = await GET();
     const data = await response.json();
 
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      1,
       expect.stringContaining("testuser"),
       expect.objectContaining({
         headers: { "X-API-Key": process.env.TWITTER_API_KEY },
       }),
     );
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("tweet-1"),
+      expect.objectContaining({
+        headers: { "X-API-Key": process.env.TWITTER_API_KEY },
+      }),
+    );
+    expect(followerSnapshotsUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_id: "user-1",
+        follower_count: 1500,
+      }),
+      { onConflict: "user_id,recorded_at" },
+    );
+    expect(generatedPostsUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        likes_count: 42,
+        replies_count: 7,
+        views_count: 1200,
+      }),
+    );
+    expect(generatedPostsUpdateEq).toHaveBeenCalledWith("id", "post-1");
     expect(data.success).toBe(true);
+    expect(data.followersUpdated).toBe(1);
+    expect(data.postMetricsUpdated).toBe(1);
   });
 
   it("handles Twitter API errors gracefully", async () => {
-    chainable.then = (resolve: any) =>
-      Promise.resolve({
-        data: [{ id: "user-1", twitter_username: "testuser" }],
-        error: null,
-      }).then(resolve);
+    usersData = [{ id: "user-1", twitter_username: "testuser" }];
 
-    (global.fetch as any).mockResolvedValue({
+    (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: false,
       status: 429,
     });

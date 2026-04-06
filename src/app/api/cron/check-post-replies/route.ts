@@ -8,6 +8,7 @@ import {
   logCronJobSuccess,
   logCronJobFailure,
 } from "@/lib/supabase/cron-logger";
+import { fetchTweetMetrics } from "@/lib/twitter/post-metrics";
 
 interface TwitterReply {
   id?: string;
@@ -167,39 +168,12 @@ async function checkRepliesForUser(
 
   let newRepliesCount = 0;
 
-  // --- Optimization: batch fetch metrics for ALL posts (1 call instead of N) ---
-  const METRICS_BATCH_SIZE = 50;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const metricsMap = new Map<string, any>();
-
-  for (let i = 0; i < publishedPosts.length; i += METRICS_BATCH_SIZE) {
-    const batch = publishedPosts.slice(i, i + METRICS_BATCH_SIZE);
-    const tweetIds = batch
+  const metricsMap = await fetchTweetMetrics(
+    publishedPosts
       .map((p: { twitter_post_id: string }) => p.twitter_post_id)
-      .filter(Boolean)
-      .join(",");
-
-    try {
-      const metricsResponse = await fetch(
-        `${TWITTER_API_BASE}/twitter/tweets?tweet_ids=${tweetIds}`,
-        { headers: { "X-API-Key": apiKey } },
-      );
-
-      if (metricsResponse.ok) {
-        const metricsData = await metricsResponse.json();
-        for (const tweet of metricsData.tweets || []) {
-          metricsMap.set(tweet.id, tweet);
-        }
-      } else {
-        console.error(
-          `Batch metrics fetch failed: ${metricsResponse.status}`,
-          await metricsResponse.text(),
-        );
-      }
-    } catch (e) {
-      console.error("Batch metrics fetch error:", e);
-    }
-  }
+      .filter(Boolean),
+    apiKey,
+  );
 
   console.log(
     `Batch metrics fetched for ${metricsMap.size}/${publishedPosts.length} posts`,

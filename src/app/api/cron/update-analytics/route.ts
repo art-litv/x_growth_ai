@@ -5,6 +5,7 @@ import {
   logCronJobSuccess,
   logCronJobFailure,
 } from "@/lib/supabase/cron-logger";
+import { refreshPublishedPostMetricsForUser } from "@/lib/twitter/post-metrics";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
@@ -45,12 +46,14 @@ export async function GET() {
       return NextResponse.json({
         success: true,
         followersUpdated: 0,
+        postMetricsUpdated: 0,
         message: "No users with Twitter username",
       });
     }
 
     const today = new Date().toISOString().split("T")[0];
     let followersUpdated = 0;
+    let postMetricsUpdated = 0;
     let errors = 0;
 
     for (const user of users) {
@@ -97,6 +100,13 @@ export async function GET() {
             `[update-analytics] @${user.twitter_username}: ${followerCount} followers`,
           );
         }
+
+        const metricsResult = await refreshPublishedPostMetricsForUser(
+          supabase,
+          user.id,
+          apiKey,
+        );
+        postMetricsUpdated += metricsResult.postsUpdated;
       } catch (e) {
         console.error(
           `[update-analytics] Error processing @${user.twitter_username}:`,
@@ -108,13 +118,16 @@ export async function GET() {
 
     await logCronJobSuccess(runId, {
       usersProcessed: users.length,
-      itemsAffected: followersUpdated,
+      itemsAffected: followersUpdated + postMetricsUpdated,
       errors,
+      followersUpdated,
+      postMetricsUpdated,
     });
 
     return NextResponse.json({
       success: true,
       followersUpdated,
+      postMetricsUpdated,
       errors,
       total: users.length,
     });
