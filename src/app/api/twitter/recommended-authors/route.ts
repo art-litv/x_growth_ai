@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import crypto from "crypto";
+import {
+  getMockRecommendedAuthors,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
@@ -30,6 +34,14 @@ export async function GET() {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
+    if (testUserContext) {
+      return NextResponse.json({
+        authors: getMockRecommendedAuthors(testUserContext),
+        mocked: true,
+      });
     }
 
     // Get user's followed community IDs

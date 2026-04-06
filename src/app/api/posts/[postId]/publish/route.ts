@@ -3,6 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { updateGeneratedPost } from "@/lib/supabase/queries/posts";
 import { recordActivity } from "@/lib/supabase/queries/activities";
 import { createTwitterClient } from "@/lib/twitter/client";
+import {
+  MOCK_TWITTER_ACCESS_TOKEN,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 interface RouteParams {
   params: Promise<{ postId: string }>;
@@ -25,6 +29,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
 
     // Verify post ownership
     const { data: post } = await supabase
@@ -50,7 +56,11 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // Only post to Twitter if no twitterPostId was provided (already posted via /api/twitter/tweet)
     if (!twitterPostId) {
-      if (userData?.twitter_access_token) {
+      if (testUserContext) {
+        const twitterClient = createTwitterClient(MOCK_TWITTER_ACCESS_TOKEN);
+        const result = await twitterClient.postTweet(content);
+        twitterPostId = result.id;
+      } else if (userData?.twitter_access_token) {
         // Post via Twitter API
         try {
           const twitterClient = createTwitterClient(

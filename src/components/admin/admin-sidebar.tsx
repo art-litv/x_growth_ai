@@ -14,6 +14,7 @@ import {
   MessageSquarePlus,
   Mail,
   DollarSign,
+  TestTubeDiagonal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeLogo } from "@/components/ui/theme-logo";
@@ -21,6 +22,11 @@ import { ThemeLogo } from "@/components/ui/theme-logo";
 const adminNavigation = [
   { name: "Overview", href: "/admin", icon: LayoutDashboard },
   { name: "Users", href: "/admin/users", icon: Users },
+  {
+    name: "End-to-end Testing",
+    href: "/admin/end-to-end-testing",
+    icon: TestTubeDiagonal,
+  },
   { name: "Activities", href: "/admin/activities", icon: Activity },
   { name: "Posts", href: "/admin/posts", icon: FileText },
   { name: "Schedules", href: "/admin/schedules", icon: Clock },

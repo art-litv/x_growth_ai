@@ -1,5 +1,6 @@
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
+import { getMockSearchTweets } from "@/lib/twitter/test-mode";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 const TWITTER_API_KEY = process.env.TWITTER_API_KEY;
@@ -46,37 +47,40 @@ export async function POST(request: Request) {
     }
     const tweetId = match[1];
 
-    // Fetch tweet details using /tweets endpoint
-    const response = await fetch(
-      `${TWITTER_API_BASE}/twitter/tweets?tweet_ids=${tweetId}`,
-      { headers: { "X-API-Key": TWITTER_API_KEY! } },
-    );
-
-    if (!response.ok) {
-      return NextResponse.json(
-        { error: "Failed to fetch tweet" },
-        { status: 500 },
-      );
-    }
-
-    const data = await response.json();
-    const tweet = data.tweets?.[0];
-
-    if (!tweet) {
-      return NextResponse.json({ error: "Tweet not found" }, { status: 404 });
-    }
-
     // Get user's twitter username
     const { data: userData } = await supabase
       .from("users")
-      .select("twitter_username")
+      .select("twitter_username, is_test_user")
       .eq("id", userId)
       .single();
 
-    const userTwitterUsername = userData?.twitter_username?.toLowerCase();
+    const liveTweet = userData?.is_test_user
+      ? {
+          ...getMockSearchTweets(tweetId, 1)[0],
+          inReplyToId: "mock-parent-tweet",
+          createdAt: new Date().toISOString(),
+        }
+      : await (async () => {
+          const response = await fetch(
+            `${TWITTER_API_BASE}/twitter/tweets?tweet_ids=${tweetId}`,
+            { headers: { "X-API-Key": TWITTER_API_KEY! } },
+          );
 
+          if (!response.ok) {
+            throw new Error("live_fetch_failed");
+          }
+
+          const data = await response.json();
+          const fetchedTweet = data.tweets?.[0];
+
+          if (!fetchedTweet) {
+            throw new Error("tweet_not_found");
+          }
+
+          return fetchedTweet;
+        })();
     // Check if this is a reply to user's tweet
-    const inReplyToId = tweet.inReplyToId;
+    const inReplyToId = liveTweet.inReplyToId;
     if (!inReplyToId) {
       return NextResponse.json(
         { error: "This tweet is not a reply" },
@@ -101,12 +105,12 @@ export async function POST(request: Request) {
       source_post_queue_id: matchingPost?.id || null,
       user_id: userId,
       twitter_reply_id: tweetId,
-      twitter_author_id: tweet.author?.id || "",
-      twitter_author_username: tweet.author?.userName || "unknown",
-      twitter_author_display_name: tweet.author?.name || null,
-      twitter_author_avatar_url: tweet.author?.profilePicture || null,
-      reply_content: tweet.text || "",
-      reply_created_at: tweet.createdAt || new Date().toISOString(),
+      twitter_author_id: liveTweet.author?.id || "",
+      twitter_author_username: liveTweet.author?.userName || "unknown",
+      twitter_author_display_name: liveTweet.author?.name || null,
+      twitter_author_avatar_url: liveTweet.author?.profilePicture || null,
+      reply_content: liveTweet.text || "",
+      reply_created_at: liveTweet.createdAt || new Date().toISOString(),
       is_answered: false,
       notification_sent: false,
     });
@@ -121,10 +125,22 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       tweetId,
-      author: tweet.author?.userName,
-      text: tweet.text,
+      author: liveTweet.author?.userName,
+      text: liveTweet.text,
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "live_fetch_failed") {
+      return NextResponse.json(
+        { error: "Failed to fetch tweet" },
+        { status: 500 },
+      );
+    }
+    if (error instanceof Error && error.message === "tweet_not_found") {
+      return NextResponse.json(
+        { error: "Tweet not found" },
+        { status: 404 },
+      );
+    }
     console.error("Error adding reply:", error);
     return NextResponse.json(
       { error: "Internal server error" },

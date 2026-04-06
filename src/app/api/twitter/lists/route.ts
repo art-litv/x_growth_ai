@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import {
+  getMockLists,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 export async function GET() {
   try {
@@ -11,6 +15,11 @@ export async function GET() {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
+    if (testUserContext) {
+      return NextResponse.json({ lists: getMockLists(testUserContext) });
     }
 
     // Get user's Twitter ID

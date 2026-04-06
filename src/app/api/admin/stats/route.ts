@@ -34,11 +34,15 @@ export async function GET() {
     repliesResult,
     scheduleRunsResult,
   ] = await Promise.all([
-    serviceClient.from("users").select("id", { count: "exact", head: true }),
     serviceClient
       .from("users")
       .select("id", { count: "exact", head: true })
-      .eq("onboarding_completed", true),
+      .eq("is_test_user", false),
+    serviceClient
+      .from("users")
+      .select("id", { count: "exact", head: true })
+      .eq("onboarding_completed", true)
+      .eq("is_test_user", false),
     serviceClient
       .from("generated_posts")
       .select("id", { count: "exact", head: true }),

@@ -3,6 +3,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { decryptNullable, encryptNullable } from "@/lib/crypto/tokens";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
+import { MOCK_TWITTER_ACCESS_TOKEN } from "@/lib/twitter/test-mode";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -21,9 +22,15 @@ export async function getValidTwitterToken(
 
   const { data: userData } = await supabase
     .from("users")
-    .select("twitter_access_token_encrypted, twitter_refresh_token_encrypted")
+    .select(
+      "twitter_access_token_encrypted, twitter_refresh_token_encrypted, is_test_user",
+    )
     .eq("id", accountUserId)
     .single();
+
+  if (userData?.is_test_user) {
+    return MOCK_TWITTER_ACCESS_TOKEN;
+  }
 
   const accessToken = decryptNullable(userData?.twitter_access_token_encrypted);
   const refreshToken = decryptNullable(

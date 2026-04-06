@@ -12,6 +12,7 @@ import {
   DEFAULT_POST_PROMPT,
   VOICE_STYLES,
 } from "@/lib/constants/voice-styles";
+import { MOCK_TWITTER_ACCESS_TOKEN } from "@/lib/twitter/test-mode";
 
 interface ScheduledPostRequest {
   id: string;
@@ -82,19 +83,19 @@ export async function POST(request: Request) {
           return;
         }
 
+        // Get user's premium status and twitter username
+        const { data: userData } = await supabase
+          .from("users")
+          .select("is_blue_verified, twitter_username, is_test_user")
+          .eq("id", user.id)
+          .single();
+
         const bearerToken = process.env.TWITTER_BEARER_TOKEN;
-        if (!bearerToken) {
+        if (!bearerToken && !userData?.is_test_user) {
           send({ error: "Twitter bearer token not configured" });
           closeStream();
           return;
         }
-
-        // Get user's premium status and twitter username
-        const { data: userData } = await supabase
-          .from("users")
-          .select("is_blue_verified, twitter_username")
-          .eq("id", user.id)
-          .single();
 
         const characterLimit = userData?.is_blue_verified ? 25000 : 280;
 
@@ -120,7 +121,9 @@ export async function POST(request: Request) {
           }
         >();
 
-        const twitter = createTwitterClient(bearerToken);
+        const twitter = createTwitterClient(
+          userData?.is_test_user ? MOCK_TWITTER_ACCESS_TOKEN : bearerToken!,
+        );
 
         // Pre-fetch category data and previous posts
         const uniqueCategoryIds = [...new Set(posts.map((p) => p.categoryId))];

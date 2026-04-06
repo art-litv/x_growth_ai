@@ -16,6 +16,7 @@ import {
   DEFAULT_POST_PROMPT,
   VOICE_STYLES,
 } from "@/lib/constants/voice-styles";
+import { MOCK_TWITTER_ACCESS_TOKEN } from "@/lib/twitter/test-mode";
 
 // Allow up to 5 minutes for batch generation (used both when called directly and via cron)
 export const maxDuration = 300;
@@ -115,7 +116,6 @@ export async function POST(request: Request) {
       });
     }
 
-    const twitter = createTwitterClient(bearerToken);
     let generatedCount = 0;
     let stoppedEarly = false;
     const generationStart = Date.now();
@@ -244,6 +244,23 @@ export async function POST(request: Request) {
           };
           scheduleRunCache.set(post.schedule_run_id, scheduleRunData);
         }
+
+        const { data: userData } = await supabase
+          .from("users")
+          .select("is_blue_verified, twitter_username, is_suspended, is_test_user")
+          .eq("id", post.user_id)
+          .single();
+
+        if (userData?.is_suspended) {
+          console.log(
+            `[generate-posts] Skipping post ${post.id}: user ${post.user_id} is suspended`,
+          );
+          continue;
+        }
+
+        const twitter = createTwitterClient(
+          userData?.is_test_user ? MOCK_TWITTER_ACCESS_TOKEN : bearerToken,
+        );
 
         let categoryData = categoryCache.get(post.category_id);
         if (!categoryData) {
@@ -379,19 +396,6 @@ export async function POST(request: Request) {
           .single();
 
         const basePrompt = settings?.post_prompt || DEFAULT_POST_PROMPT;
-
-        const { data: userData } = await supabase
-          .from("users")
-          .select("is_blue_verified, twitter_username, is_suspended")
-          .eq("id", post.user_id)
-          .single();
-
-        if (userData?.is_suspended) {
-          console.log(
-            `[generate-posts] Skipping post ${post.id}: user ${post.user_id} is suspended`,
-          );
-          continue;
-        }
 
         const characterLimit = userData?.is_blue_verified ? 25000 : 280;
 

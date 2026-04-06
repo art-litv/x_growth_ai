@@ -8,6 +8,10 @@ import {
   ADMIN_LIMITS,
   countAuthorGroups,
 } from "@/lib/plans/limits";
+import {
+  getMockListMembers,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -21,6 +25,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
     const body = await request.json();
     const { twitterListId, name } = body as {
       twitterListId: string;
@@ -98,34 +103,46 @@ export async function POST(request: Request) {
     }
 
     // Fetch members from the public list — no author limit enforced
-    const client = new TwitterApi(accessToken);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const allMembers: any[] = [];
+    const allMembers = testUserContext
+      ? getMockListMembers(twitterListId)
+      : await (async () => {
+          const client = new TwitterApi(accessToken);
+          const membersToReturn: Array<{
+            id: string;
+            username: string;
+            name: string;
+            avatar_url: string | null;
+            description: string | null;
+            followers_count: number;
+          }> = [];
 
-    try {
-      const members = await client.v2.listMembers(twitterListId, {
-        "user.fields": [
-          "profile_image_url",
-          "description",
-          "public_metrics",
-          "username",
-        ],
-        max_results: 100,
-      });
+          try {
+            const members = await client.v2.listMembers(twitterListId, {
+              "user.fields": [
+                "profile_image_url",
+                "description",
+                "public_metrics",
+                "username",
+              ],
+              max_results: 100,
+            });
 
-      for (const member of members.data?.data || []) {
-        allMembers.push({
-          id: member.id,
-          username: member.username,
-          name: member.name,
-          avatar_url: member.profile_image_url || null,
-          description: member.description || null,
-          followers_count: member.public_metrics?.followers_count || 0,
-        });
-      }
-    } catch (e) {
-      console.error("[add-public-list] Failed to fetch list members:", e);
-    }
+            for (const member of members.data?.data || []) {
+              membersToReturn.push({
+                id: member.id,
+                username: member.username,
+                name: member.name,
+                avatar_url: member.profile_image_url || null,
+                description: member.description || null,
+                followers_count: member.public_metrics?.followers_count || 0,
+              });
+            }
+          } catch (e) {
+            console.error("[add-public-list] Failed to fetch list members:", e);
+          }
+
+          return membersToReturn;
+        })();
 
     // Store members in user_content_authors — no maxAuthors limit
     let authorsAdded = 0;

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { TwitterApi } from "twitter-api-v2";
+import {
+  ensureMockTwitterConnection,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -16,6 +20,20 @@ export async function GET() {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
+    if (testUserContext) {
+      await ensureMockTwitterConnection(supabase, user.id);
+
+      const mockRedirect = new URL(
+        testUserContext.onboarding_completed ? "/settings" : "/onboarding",
+        process.env.NEXT_PUBLIC_APP_URL,
+      );
+      mockRedirect.searchParams.set("twitter_connected", "true");
+      mockRedirect.searchParams.set("mock_twitter", "1");
+
+      return NextResponse.json({ url: mockRedirect.toString() });
     }
 
     // Create Twitter client for OAuth 2.0

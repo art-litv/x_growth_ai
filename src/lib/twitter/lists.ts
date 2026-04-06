@@ -1,5 +1,9 @@
 import { TwitterApi } from "twitter-api-v2";
 import { extractTweetText } from "@/lib/twitter/post-media";
+import {
+  getMockTimelineTweets,
+  isMockTwitterToken,
+} from "@/lib/twitter/test-mode";
 
 /**
  * Create a private Twitter list.
@@ -10,6 +14,10 @@ export async function createPrivateTwitterList(
   name: string,
   description?: string,
 ): Promise<string> {
+  if (isMockTwitterToken(accessToken)) {
+    return `mock-list-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  }
+
   const client = new TwitterApi(accessToken);
   const suffix = " (CG)";
   const maxLen = 25;
@@ -31,6 +39,10 @@ export async function addMembersToTwitterList(
   listId: string,
   userIds: string[],
 ): Promise<void> {
+  if (isMockTwitterToken(accessToken)) {
+    return;
+  }
+
   const client = new TwitterApi(accessToken);
   for (const userId of userIds) {
     try {
@@ -52,6 +64,10 @@ export async function removeMemberFromTwitterList(
   listId: string,
   userId: string,
 ): Promise<void> {
+  if (isMockTwitterToken(accessToken)) {
+    return;
+  }
+
   const client = new TwitterApi(accessToken);
   await client.v2.removeListMember(listId, userId);
 }
@@ -63,6 +79,10 @@ export async function deleteTwitterList(
   accessToken: string,
   listId: string,
 ): Promise<void> {
+  if (isMockTwitterToken(accessToken)) {
+    return;
+  }
+
   const client = new TwitterApi(accessToken);
   await client.v2.removeList(listId);
 }
@@ -76,6 +96,10 @@ export async function getUniqueListName(
   twitterUserId: string,
   desiredName: string,
 ): Promise<string> {
+  if (isMockTwitterToken(accessToken)) {
+    return desiredName;
+  }
+
   const response = await fetch(
     `https://api.twitter.com/2/users/${twitterUserId}/owned_lists?list.fields=name`,
     {
@@ -207,6 +231,21 @@ export async function fetchListTweets(
     };
   }>
 > {
+  if (isMockTwitterToken(accessToken)) {
+    return getMockTimelineTweets(listId, 3).map((tweet) => ({
+      id: tweet.id,
+      text: tweet.text,
+      createdAt: tweet.createdAt,
+      author: {
+        id: tweet.author.id,
+        userName: tweet.author.userName,
+        name: tweet.author.name,
+        profilePicture: tweet.author.profilePicture,
+        followers: tweet.author.followers,
+      },
+    }));
+  }
+
   const client = new TwitterApi(accessToken);
 
   const result = await client.v2.listTweets(listId, {

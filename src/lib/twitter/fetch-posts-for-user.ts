@@ -11,6 +11,10 @@ import {
   type ReplyGuyMediaItem,
 } from "@/lib/twitter/post-media";
 import { getValidTwitterToken } from "@/lib/twitter/refresh-token";
+import {
+  buildMockTwitterIdentity,
+  getMockSearchTweets,
+} from "@/lib/twitter/test-mode";
 
 const langDetector = new LanguageDetect();
 
@@ -176,6 +180,7 @@ export interface FetchPostsUser {
   twitter_username: string | null;
   allowed_languages: string[] | null;
   ban_words: string[] | null;
+  is_test_user?: boolean | null;
 }
 
 export async function fetchPostsForUser(
@@ -184,6 +189,69 @@ export async function fetchPostsForUser(
   apiKey: string,
   options?: FetchPostsForUserOptions,
 ) {
+  if (user.is_test_user) {
+    const mockLimit = options?.maxPostsToAdd;
+    if (typeof mockLimit === "number" && mockLimit <= 0) {
+      return 0;
+    }
+
+    const identity = buildMockTwitterIdentity({
+      id: user.id,
+      email: user.email,
+      full_name: user.email,
+      twitter_username: user.twitter_username,
+      twitter_name: user.twitter_username,
+      twitter_id: null,
+    });
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const mockTweets = getMockSearchTweets(
+      `${identity.username}-${todayKey}`,
+      mockLimit || 3,
+    );
+
+    const postsToInsert = mockTweets.map((tweet) => ({
+      user_id: user.id,
+      twitter_post_id: tweet.id,
+      twitter_author_id: tweet.author.id,
+      twitter_author_username: tweet.author.userName,
+      twitter_author_display_name: tweet.author.name,
+      twitter_author_avatar_url: tweet.author.profilePicture,
+      twitter_author_follower_count: tweet.author.followers,
+      post_content: tweet.text,
+      post_media: null,
+      post_media_urls: null,
+      source_type: "keyword",
+      source_keyword: "test-user-mock",
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      fetched_at: new Date().toISOString(),
+      twitter_created_at: tweet.createdAt,
+      is_quote_reply: false,
+    }));
+
+    const { data: insertedPosts, error } = await supabase
+      .from("post_queue")
+      .insert(postsToInsert)
+      .select(
+        "id, twitter_post_id, twitter_author_username, twitter_author_display_name, post_content, twitter_created_at",
+      );
+
+    if (error) {
+      console.error(`Error inserting mock posts for user ${user.id}:`, error);
+      return 0;
+    }
+
+    if (
+      !options?.skipNotification &&
+      options?.onPostsInserted &&
+      insertedPosts &&
+      insertedPosts.length > 0
+    ) {
+      await options.onPostsInserted(insertedPosts);
+    }
+
+    return postsToInsert.length;
+  }
+
   const allowedLanguages = user.allowed_languages || DEFAULT_ALLOWED_LANGUAGES;
   const allowedLanguageSet = new Set(
     allowedLanguages.map((language) => language.toLowerCase()),

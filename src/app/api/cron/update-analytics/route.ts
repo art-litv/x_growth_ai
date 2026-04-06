@@ -32,7 +32,8 @@ export async function GET() {
       .select("id, twitter_username")
       .not("twitter_username", "is", null)
       .eq("onboarding_completed", true)
-      .eq("is_suspended", false);
+      .eq("is_suspended", false)
+      .eq("is_test_user", false);
 
     if (usersError) throw usersError;
     if (!users || users.length === 0) {

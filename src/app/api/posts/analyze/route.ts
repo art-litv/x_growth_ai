@@ -4,6 +4,10 @@ import { z } from "zod";
 import { primaryModel, fallbackModel } from "@/lib/ai/models";
 import { createClient } from "@/lib/supabase/server";
 import { checkFeatureAllowed } from "@/lib/plans/limits";
+import {
+  getMockSearchTweets,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 interface TweetData {
   author: {
@@ -166,7 +170,23 @@ export async function POST(request: Request) {
     const tweetId = tweetIdMatch[1];
 
     // Fetch tweet data
-    const tweetData = await fetchTweetFromApi(tweetId);
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
+    const tweetData = testUserContext
+      ? (() => {
+          const mockTweet = getMockSearchTweets(`analyze-${tweetId}`, 1)[0];
+          return {
+            author: {
+              name: mockTweet.author.name,
+              userName: mockTweet.author.userName,
+              profilePicture: mockTweet.author.profilePicture,
+            },
+            text: mockTweet.text,
+            likeCount: mockTweet.likeCount,
+            retweetCount: mockTweet.retweetCount,
+            viewCount: mockTweet.viewCount,
+          };
+        })()
+      : await fetchTweetFromApi(tweetId);
 
     // Analyze post
     const breakdown = await analyzePost(tweetData.text);

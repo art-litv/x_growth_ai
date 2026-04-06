@@ -30,6 +30,7 @@ export async function GET() {
   const { data, error } = await serviceClient
     .from("users")
     .select("*")
+    .eq("is_test_user", false)
     .order("created_at", { ascending: false });
 
   if (error) {

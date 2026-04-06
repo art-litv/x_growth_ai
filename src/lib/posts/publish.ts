@@ -4,6 +4,7 @@ import { updateGeneratedPost } from "@/lib/supabase/queries/posts";
 import { recordActivity } from "@/lib/supabase/queries/activities";
 import { TwitterClient } from "@/lib/twitter/client";
 import { decryptNullable } from "@/lib/crypto/tokens";
+import { MOCK_TWITTER_ACCESS_TOKEN } from "@/lib/twitter/test-mode";
 
 const TWITTER_CLIENT_ID = process.env.TWITTER_CLIENT_ID!;
 const TWITTER_CLIENT_SECRET = process.env.TWITTER_CLIENT_SECRET!;
@@ -20,9 +21,15 @@ export async function getValidTokenWithClient(
 ): Promise<string | null> {
   const { data: userData } = await supabase
     .from("users")
-    .select("twitter_access_token_encrypted, twitter_refresh_token_encrypted")
+    .select(
+      "twitter_access_token_encrypted, twitter_refresh_token_encrypted, is_test_user",
+    )
     .eq("id", userId)
     .single();
+
+  if (userData?.is_test_user) {
+    return MOCK_TWITTER_ACCESS_TOKEN;
+  }
 
   const accessToken = decryptNullable(userData?.twitter_access_token_encrypted);
   const refreshToken = decryptNullable(

@@ -104,7 +104,7 @@ export async function POST() {
     const { data: userData, error: userError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, allowed_languages, ban_words, daily_force_refresh_count, daily_force_refresh_reset_at",
+        "id, email, twitter_username, allowed_languages, ban_words, daily_force_refresh_count, daily_force_refresh_reset_at, is_test_user",
       )
       .eq("id", accountUserId)
       .single();
@@ -140,7 +140,7 @@ export async function POST() {
     }
 
     const apiKey = process.env.TWITTER_API_KEY;
-    if (!apiKey) {
+    if (!apiKey && !userData.is_test_user) {
       return NextResponse.json(
         { error: "Twitter API key not configured" },
         { status: 500 },
@@ -156,7 +156,7 @@ export async function POST() {
     const postsAdded = await fetchPostsForUser(
       serviceSupabase,
       userData,
-      apiKey,
+      apiKey || "mock-api-key",
       { skipNotification: true },
     );
 

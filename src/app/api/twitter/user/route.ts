@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createTwitterClient } from "@/lib/twitter/client";
+import {
+  getMockTwitterProfile,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 export async function GET(request: Request) {
   try {
@@ -21,6 +25,16 @@ export async function GET(request: Request) {
 
     if (!authUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const testUserContext = await getTwitterTestUserContext(
+      supabase,
+      authUser.id,
+    );
+    if (testUserContext) {
+      return NextResponse.json(
+        getMockTwitterProfile(testUserContext, username),
+      );
     }
 
     const bearerToken = process.env.TWITTER_BEARER_TOKEN;

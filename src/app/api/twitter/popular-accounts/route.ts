@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  getMockPopularAccounts,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
@@ -21,6 +25,11 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
+    if (testUserContext) {
+      return NextResponse.json({ accounts: getMockPopularAccounts(keywords) });
     }
 
     const apiKey = process.env.TWITTER_API_KEY;

@@ -84,10 +84,11 @@ export async function GET() {
     const { data: users, error: usersError } = await supabase
       .from("users")
       .select(
-        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at, is_admin",
+        "id, email, twitter_username, timezone, active_hours_start, active_hours_end, allowed_languages, ban_words, last_force_refresh_at, subscription_plan, daily_cron_post_count, daily_cron_post_reset_at, is_admin, is_test_user",
       )
       .eq("onboarding_completed", true)
-      .eq("is_suspended", false);
+      .eq("is_suspended", false)
+      .eq("is_test_user", false);
 
     if (usersError) throw usersError;
 

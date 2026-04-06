@@ -67,7 +67,8 @@ export async function GET() {
       .from("users")
       .select("id, email, twitter_username")
       .eq("onboarding_completed", true)
-      .eq("is_suspended", false);
+      .eq("is_suspended", false)
+      .eq("is_test_user", false);
 
     if (usersError) throw usersError;
 

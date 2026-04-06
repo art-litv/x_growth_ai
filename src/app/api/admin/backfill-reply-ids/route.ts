@@ -3,6 +3,25 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const TWITTER_API_BASE = "https://api.twitterapi.io";
 
+interface BackfillUserRow {
+  user_id: string;
+  users:
+    | {
+        twitter_username?: string | null;
+        is_test_user?: boolean | null;
+      }
+    | Array<{
+        twitter_username?: string | null;
+        is_test_user?: boolean | null;
+      }>;
+}
+
+interface TwitterReplySummary {
+  id?: string;
+  inReplyToId?: string;
+  isReply?: boolean;
+}
+
 export async function GET() {
   const authClient = await createClient();
   const {
@@ -36,7 +55,7 @@ export async function GET() {
   // Get unique users who have replied to posts
   const { data: usersWithReplies, error: usersError } = await supabase
     .from("post_queue")
-    .select("user_id, users!inner(twitter_username)")
+    .select("user_id, users!inner(twitter_username, is_test_user)")
     .eq("status", "liked")
     .is("user_reply_tweet_id", null);
 
@@ -46,10 +65,11 @@ export async function GET() {
 
   // Get unique user IDs
   const uniqueUsers = new Map<string, string>();
-  for (const row of usersWithReplies || []) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const username = (row.users as any)?.twitter_username;
-    if (username && !uniqueUsers.has(row.user_id)) {
+  for (const row of (usersWithReplies || []) as BackfillUserRow[]) {
+    const usersData = Array.isArray(row.users) ? row.users[0] : row.users;
+    const username = usersData?.twitter_username;
+    const isTestUser = usersData?.is_test_user;
+    if (username && !isTestUser && !uniqueUsers.has(row.user_id)) {
       uniqueUsers.set(row.user_id, username);
     }
   }
@@ -78,8 +98,9 @@ export async function GET() {
       const tweets = data.data?.tweets || data.tweets || [];
 
       // Filter to only replies
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const userReplies = tweets.filter((t: any) => t.isReply && t.inReplyToId);
+      const userReplies = (tweets as TwitterReplySummary[]).filter(
+        (tweet) => tweet.isReply && tweet.inReplyToId,
+      );
 
       console.log(`Found ${userReplies.length} replies by @${twitterUsername}`);
 
@@ -93,9 +114,8 @@ export async function GET() {
 
       // Match replies to post_queue entries by inReplyToId
       for (const post of postsToBackfill || []) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const matchingReply = userReplies.find(
-          (r: any) => r.inReplyToId === post.twitter_post_id,
+          (reply) => reply.inReplyToId === post.twitter_post_id,
         );
 
         if (matchingReply) {

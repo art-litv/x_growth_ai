@@ -1,4 +1,11 @@
 import { TwitterApi, TweetV2, UserV2 } from "twitter-api-v2";
+import {
+  createMockTweetResult,
+  getMockFollowing,
+  getMockSearchTweets,
+  getMockTimelineTweets,
+  isMockTwitterToken,
+} from "@/lib/twitter/test-mode";
 
 export interface TwitterUser {
   id: string;
@@ -60,9 +67,11 @@ export class TwitterClient {
   private client: TwitterApi;
   private accessToken: string;
   private userId?: string;
+  private isMock: boolean;
 
   constructor(accessToken: string) {
     this.accessToken = accessToken;
+    this.isMock = isMockTwitterToken(accessToken);
     this.client = new TwitterApi(accessToken);
   }
 
@@ -145,6 +154,9 @@ export class TwitterClient {
   }
 
   private async getMyUserId(): Promise<string> {
+    if (this.isMock) {
+      return "mock-self-user";
+    }
     if (this.userId) return this.userId;
     const me = await this.client.v2.me();
     this.userId = me.data.id;
@@ -152,6 +164,27 @@ export class TwitterClient {
   }
 
   async searchTweets(query: string, limit = 20): Promise<TwitterPost[]> {
+    if (this.isMock) {
+      return getMockSearchTweets(query, limit).map((tweet) => ({
+        id: tweet.id,
+        text: tweet.text,
+        createdAt: tweet.createdAt,
+        likeCount: tweet.likeCount,
+        retweetCount: tweet.retweetCount,
+        replyCount: tweet.replyCount,
+        viewCount: tweet.viewCount,
+        author: {
+          id: tweet.author.id,
+          userName: tweet.author.userName,
+          name: tweet.author.name,
+          profilePicture: tweet.author.profilePicture,
+          description: tweet.author.description,
+          followersCount: tweet.author.followers,
+          followingCount: tweet.author.following,
+        },
+      }));
+    }
+
     const result = await this.client.v2.search(query, {
       max_results: Math.min(limit, 100),
       "tweet.fields": ["created_at", "public_metrics", "author_id"],
@@ -224,6 +257,27 @@ export class TwitterClient {
   }
 
   async getUserTimeline(username: string, limit = 10): Promise<TwitterPost[]> {
+    if (this.isMock) {
+      return getMockTimelineTweets(username, limit).map((tweet) => ({
+        id: tweet.id,
+        text: tweet.text,
+        createdAt: tweet.createdAt,
+        likeCount: tweet.likeCount,
+        retweetCount: tweet.retweetCount,
+        replyCount: tweet.replyCount,
+        viewCount: tweet.viewCount,
+        author: {
+          id: tweet.author.id,
+          userName: tweet.author.userName,
+          name: tweet.author.name,
+          profilePicture: tweet.author.profilePicture,
+          description: tweet.author.description,
+          followersCount: tweet.author.followers,
+          followingCount: tweet.author.following,
+        },
+      }));
+    }
+
     // Use twitterapi.io endpoint for fetching user tweets
     const apiKey = process.env.TWITTER_API_KEY;
     if (!apiKey) {
@@ -328,6 +382,27 @@ export class TwitterClient {
   }
 
   async getFollowing(username: string): Promise<TwitterUser[]> {
+    if (this.isMock) {
+      return getMockFollowing({
+        id: `mock-${username}`,
+        email: `${username}@example.com`,
+        full_name: username,
+        is_test_user: true,
+        twitter_username: username,
+        twitter_name: username,
+        twitter_id: `mock-${username}`,
+        onboarding_completed: true,
+      }).map((user) => ({
+        id: user.id,
+        userName: user.username,
+        name: user.name,
+        profilePicture: user.avatar,
+        description: user.description,
+        followersCount: user.followers_count,
+        followingCount: 100,
+      }));
+    }
+
     const user = await this.client.v2.userByUsername(username);
     if (!user.data) return [];
 
@@ -339,6 +414,18 @@ export class TwitterClient {
   }
 
   async getUserByUsername(username: string): Promise<TwitterUser> {
+    if (this.isMock) {
+      return {
+        id: `mock-${username}`,
+        userName: username,
+        name: username.replace(/_/g, " "),
+        profilePicture: "",
+        description: `Mock X user for ${username}`,
+        followersCount: 4200,
+        followingCount: 128,
+      };
+    }
+
     const user = await this.client.v2.userByUsername(username, {
       "user.fields": ["profile_image_url", "description", "public_metrics"],
     });
@@ -347,12 +434,18 @@ export class TwitterClient {
   }
 
   async likeTweet(tweetId: string): Promise<{ liked: boolean }> {
+    if (this.isMock) {
+      return { liked: true };
+    }
     const userId = await this.getMyUserId();
     const result = await this.client.v2.like(userId, tweetId);
     return { liked: result.data.liked };
   }
 
   async unlikeTweet(tweetId: string): Promise<{ liked: boolean }> {
+    if (this.isMock) {
+      return { liked: false };
+    }
     const userId = await this.getMyUserId();
     const result = await this.client.v2.unlike(userId, tweetId);
     return { liked: result.data.liked };
@@ -362,6 +455,9 @@ export class TwitterClient {
     tweetId: string,
     text: string,
   ): Promise<{ id: string; text: string }> {
+    if (this.isMock) {
+      return createMockTweetResult(text, `${tweetId}:${text}`);
+    }
     const result = await this.client.v2.reply(text, tweetId);
     return { id: result.data.id, text: result.data.text };
   }
@@ -370,6 +466,10 @@ export class TwitterClient {
     text: string,
     imageUrl?: string,
   ): Promise<{ id: string; text: string }> {
+    if (this.isMock) {
+      return createMockTweetResult(text, `${text}:${imageUrl || "no-image"}`);
+    }
+
     console.log(
       "[TwitterClient] Posting tweet, text length:",
       text.length,
@@ -424,18 +524,27 @@ export class TwitterClient {
   }
 
   async retweet(tweetId: string): Promise<{ retweeted: boolean }> {
+    if (this.isMock) {
+      return { retweeted: true };
+    }
     const userId = await this.getMyUserId();
     const result = await this.client.v2.retweet(userId, tweetId);
     return { retweeted: result.data.retweeted };
   }
 
   async unretweet(tweetId: string): Promise<{ retweeted: boolean }> {
+    if (this.isMock) {
+      return { retweeted: false };
+    }
     const userId = await this.getMyUserId();
     const result = await this.client.v2.unretweet(userId, tweetId);
     return { retweeted: result.data.retweeted };
   }
 
   async follow(username: string): Promise<{ following: boolean }> {
+    if (this.isMock) {
+      return { following: true };
+    }
     const userId = await this.getMyUserId();
     const targetUser = await this.client.v2.userByUsername(username);
     if (!targetUser.data) throw new Error("User not found");
@@ -444,6 +553,9 @@ export class TwitterClient {
   }
 
   async unfollow(username: string): Promise<{ following: boolean }> {
+    if (this.isMock) {
+      return { following: false };
+    }
     const userId = await this.getMyUserId();
     const targetUser = await this.client.v2.userByUsername(username);
     if (!targetUser.data) throw new Error("User not found");

@@ -14,6 +14,10 @@ import {
   countAuthorGroups,
   countLimitedAuthors,
 } from "@/lib/plans/limits";
+import {
+  getMockListMembers,
+  getTwitterTestUserContext,
+} from "@/lib/twitter/test-mode";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -27,6 +31,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    const testUserContext = await getTwitterTestUserContext(supabase, user.id);
     const body = await request.json();
     const { sourceTwitterListId, name } = body as {
       sourceTwitterListId: string;
@@ -55,7 +60,7 @@ export async function POST(request: Request) {
       .eq("id", user.id)
       .single();
 
-    if (!userData?.twitter_id) {
+    if (!userData?.twitter_id && !testUserContext) {
       return NextResponse.json(
         { error: "Twitter user ID not found" },
         { status: 400 },
@@ -63,34 +68,53 @@ export async function POST(request: Request) {
     }
 
     // Fetch members from the source list via official Twitter API v2 (supports private lists)
-    const client = new TwitterApi(accessToken);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const allMembers: any[] = [];
-
-    try {
-      const members = await client.v2.listMembers(sourceTwitterListId, {
-        "user.fields": [
-          "profile_image_url",
-          "description",
-          "public_metrics",
-          "username",
-        ],
-        max_results: 100,
-      });
-
-      for (const member of members.data?.data || []) {
-        allMembers.push({
-          id: member.id,
+    const allMembers = testUserContext
+      ? getMockListMembers(sourceTwitterListId).map((member) => ({
+          id: member.twitter_user_id,
           userName: member.username,
           name: member.name,
-          profilePicture: member.profile_image_url || null,
-          description: member.description || null,
-          followers: member.public_metrics?.followers_count || 0,
-        });
-      }
-    } catch (e) {
-      console.error("[import-list] Failed to fetch list members via v2:", e);
-    }
+          profilePicture: member.avatar_url,
+          description: member.description,
+          followers: member.followers_count,
+        }))
+      : await (async () => {
+          const client = new TwitterApi(accessToken);
+          const membersToReturn: Array<{
+            id: string;
+            userName: string;
+            name: string;
+            profilePicture: string | null;
+            description: string | null;
+            followers: number;
+          }> = [];
+
+          try {
+            const members = await client.v2.listMembers(sourceTwitterListId, {
+              "user.fields": [
+                "profile_image_url",
+                "description",
+                "public_metrics",
+                "username",
+              ],
+              max_results: 100,
+            });
+
+            for (const member of members.data?.data || []) {
+              membersToReturn.push({
+                id: member.id,
+                userName: member.username,
+                name: member.name,
+                profilePicture: member.profile_image_url || null,
+                description: member.description || null,
+                followers: member.public_metrics?.followers_count || 0,
+              });
+            }
+          } catch (e) {
+            console.error("[import-list] Failed to fetch list members via v2:", e);
+          }
+
+          return membersToReturn;
+        })();
 
     // Enforce plan limits
     const userPlan = await getUserPlan(supabase, user.id);
@@ -125,7 +149,7 @@ export async function POST(request: Request) {
     // Create a new private Twitter list as a Commeta clone
     const uniqueName = await getUniqueListName(
       accessToken,
-      userData.twitter_id,
+      userData?.twitter_id || `mock-${user.id}`,
       name.trim(),
     );
 
