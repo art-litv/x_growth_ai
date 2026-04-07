@@ -214,8 +214,8 @@ export function PricingPageClient({
       {/* Interval toggle */}
       <div
         className={cn(
-          "flex items-center justify-center gap-3",
-          isOnboarding ? "mb-8" : "text-center pb-10 px-6",
+          "relative flex items-center justify-center gap-3",
+          isOnboarding ? "mt-8 mb-8" : "mt-8 text-center pb-10 px-6",
         )}
       >
         <span
@@ -243,7 +243,7 @@ export function PricingPageClient({
           Annual
         </span>
         {interval === "annual" && (
-          <Badge className="bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
+          <Badge className="absolute left-1/2 top-full mt-2 -translate-x-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
             Save 20%
           </Badge>
         )}
