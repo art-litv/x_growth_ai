@@ -321,10 +321,10 @@ export function PricingPageClient({
                 </div>
 
                 {/* Features */}
-                <ul className="space-y-3 flex-1">
+                <ul className="space-y-2 flex-1">
                   {features.map((feature, i) =>
                     typeof feature === "string" ? (
-                      <li key={i} className="flex items-start gap-3 text-sm">
+                      <li key={i} className="flex items-start gap-3 text-[12px]">
                         <span className="flex items-center justify-center h-5 w-5 rounded-full bg-primary/15 shrink-0 mt-0.5">
                           <Check className="h-3 w-3 text-primary" />
                         </span>
@@ -348,7 +348,7 @@ export function PricingPageClient({
                         Everything in {feature.includes}, plus:
                       </li>
                     ) : (
-                      <li key={i} className="flex items-start gap-3 text-sm">
+                      <li key={i} className="flex items-start gap-3 text-[12px]">
                         <span className="flex items-center justify-center h-5 w-5 rounded-full bg-primary/15 shrink-0 mt-0.5">
                           <ArrowUp className="h-3 w-3 text-primary" />
                         </span>
