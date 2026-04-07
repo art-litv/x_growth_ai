@@ -79,6 +79,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
     { section: "Content Machine" },
     "Up to 60 posts / month",
     "Up to 3 topics",
+    "1 AI re-gen per post",
   ],
   pro: [
     { section: "Reply Guy" },
@@ -102,7 +103,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
       details: ["300 posts / month (from 60)", "10 topics (from 3)"],
     },
     "AI-generated images",
-    "Up to 3 AI re-gens per post",
+    "1 AI re-gen per post",
     "Autoposting",
     { section: "Other" },
     "AI Insights",
@@ -119,7 +120,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
     { section: "Other" },
     { includes: "Pro" },
     "Business documentation upload for enhanced AI",
-    "Custom organization dashboard (coming soon)",
+    "Agentic research (4 runs/day)",
   ],
 };
 
@@ -214,39 +215,43 @@ export function PricingPageClient({
       {/* Interval toggle */}
       <div
         className={cn(
-          "relative flex items-center justify-center gap-3",
+          "flex items-center justify-center",
           isOnboarding ? "mt-8 mb-8" : "mt-8 text-center pb-10 px-6",
         )}
       >
-        <span
-          className={cn(
-            "text-sm font-medium transition-colors",
-            interval === "monthly"
-              ? "text-foreground"
-              : "text-muted-foreground",
+        <div className="relative flex items-center gap-3">
+          <span
+            className={cn(
+              "text-sm font-medium transition-colors",
+              interval === "monthly"
+                ? "text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            Monthly
+          </span>
+          <Switch
+            checked={interval === "annual"}
+            onCheckedChange={(checked) =>
+              setInterval(checked ? "annual" : "monthly")
+            }
+          />
+          <span
+            className={cn(
+              "text-sm font-medium transition-colors",
+              interval === "annual"
+                ? "text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            Annual
+          </span>
+          {interval === "annual" && (
+            <Badge className="absolute left-full top-1/2 ml-3 -translate-y-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
+              Save 20%
+            </Badge>
           )}
-        >
-          Monthly
-        </span>
-        <Switch
-          checked={interval === "annual"}
-          onCheckedChange={(checked) =>
-            setInterval(checked ? "annual" : "monthly")
-          }
-        />
-        <span
-          className={cn(
-            "text-sm font-medium transition-colors",
-            interval === "annual" ? "text-foreground" : "text-muted-foreground",
-          )}
-        >
-          Annual
-        </span>
-        {interval === "annual" && (
-          <Badge className="absolute left-1/2 top-full mt-2 -translate-x-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
-            Save 20%
-          </Badge>
-        )}
+        </div>
       </div>
 
       {/* Plan cards */}
