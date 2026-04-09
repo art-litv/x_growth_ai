@@ -39,6 +39,9 @@ import { logCronJobStart, logCronJobFailure } from "@/lib/supabase/cron-logger";
 describe("fetch-communities cron", () => {
   let mockSupabase: any;
   let chainable: any;
+  const prodRequest = new Request(
+    "https://dashboard.commeta.app/api/cron/fetch-communities",
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -61,6 +64,19 @@ describe("fetch-communities cron", () => {
     (createClient as any).mockReturnValue(mockSupabase);
   });
 
+  it("skips outside the production app origin", async () => {
+    const { GET } = await import("@/app/api/cron/fetch-communities/route");
+    const response = await GET(
+      new Request("https://staging.dashboard.commeta.app/api/cron/fetch-communities"),
+    );
+    const data = await response.json();
+
+    expect(data.skipped).toBe(true);
+    expect(data.reason).toContain("https://dashboard.commeta.app");
+    expect(logCronJobStart).not.toHaveBeenCalled();
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
   it("logs cron start", async () => {
     // Admin token query will fail, triggering early return
     chainable.single = vi.fn().mockResolvedValue({
@@ -69,7 +85,7 @@ describe("fetch-communities cron", () => {
     });
 
     const { GET } = await import("@/app/api/cron/fetch-communities/route");
-    const response = await GET();
+    const response = await GET(prodRequest);
 
     expect(logCronJobStart).toHaveBeenCalledWith("fetch-communities");
   });
@@ -81,7 +97,7 @@ describe("fetch-communities cron", () => {
     });
 
     const { GET } = await import("@/app/api/cron/fetch-communities/route");
-    const response = await GET();
+    const response = await GET(prodRequest);
     const data = await response.json();
 
     expect(data.error).toBe("Admin Twitter token unavailable");

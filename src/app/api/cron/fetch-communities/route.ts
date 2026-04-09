@@ -19,6 +19,7 @@ const TWITTER_API_BASE = "https://api.twitterapi.io";
 
 const MIN_MEMBER_COUNT = 5000;
 const DELAY_BETWEEN_SEARCHES_MS = 2000;
+const PRODUCTION_APP_ORIGIN = "https://dashboard.commeta.app";
 
 /**
  * Search queries per topic — 1-2 primary keywords for X community search.
@@ -43,6 +44,17 @@ const TOPIC_SEARCH_QUERIES: Record<string, string[]> = {
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getRequestOrigin(request?: Request): string | null {
+  const url = request?.url || process.env.NEXT_PUBLIC_APP_URL;
+  if (!url) return null;
+
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -135,7 +147,17 @@ interface XCommunityResult {
   member_count?: number;
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
+  const requestOrigin = getRequestOrigin(request);
+  if (requestOrigin !== PRODUCTION_APP_ORIGIN) {
+    return NextResponse.json({
+      success: true,
+      skipped: true,
+      reason: `fetch-communities only runs on ${PRODUCTION_APP_ORIGIN}`,
+      requestOrigin,
+    });
+  }
+
   const runId = await logCronJobStart("fetch-communities");
 
   const supabase = createClient(
