@@ -74,6 +74,7 @@ export async function updateSession(request: NextRequest) {
       "/api/stripe/checkout",
       "/api/stripe/portal",
       "/api/stripe/test-subscription",
+      "/api/stripe/sync-subscription",
       "/api/stripe/webhook",
       "/api/account/delete",
     ];
@@ -151,8 +152,11 @@ export async function updateSession(request: NextRequest) {
       );
       const isPricingPage = pathname.startsWith("/pricing");
       const isOnboardingPage = pathname.startsWith("/onboarding");
+      const isCheckoutReturn =
+        isOnboardingPage &&
+        request.nextUrl.searchParams.get("checkout_success") === "true";
 
-      if (requiresSubscription && !isPricingPage) {
+      if (requiresSubscription && !isPricingPage && !isCheckoutReturn) {
         const url = request.nextUrl.clone();
         url.pathname = "/pricing";
         url.searchParams.set("onboarding", "1");

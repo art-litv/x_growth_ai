@@ -138,6 +138,26 @@ describe("updateSession onboarding gating", () => {
     expect(response.headers.get("location")).toBe("http://localhost/onboarding");
   });
 
+  it("allows checkout return to onboarding even without active subscription yet", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: false,
+        is_admin: false,
+        subscription_status: null,
+      }) as never,
+    );
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest(
+        "http://localhost/onboarding?checkout_success=true",
+      ),
+    );
+
+    // Should NOT redirect to pricing — let onboarding page handle sync
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   it("redirects onboarded users with canceled subscriptions back to pricing", async () => {
     vi.mocked(createServerClient).mockReturnValue(
       createSupabaseForUser({

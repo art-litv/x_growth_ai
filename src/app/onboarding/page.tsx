@@ -78,8 +78,20 @@ export default function OnboardingPage() {
       setCurrentStep(parseInt(savedStep, 10));
     }
 
-    // Fetch user's actual plan
+    // Sync subscription from Stripe if returning from checkout
+    const isCheckoutReturn = searchParams.get("checkout_success") === "true";
+
     (async () => {
+      if (isCheckoutReturn) {
+        try {
+          await fetch("/api/stripe/sync-subscription", { method: "POST" });
+        } catch {
+          // Webhook may have already synced — continue regardless
+        }
+        router.replace("/onboarding");
+      }
+
+      // Fetch user's actual plan
       const {
         data: { user },
       } = await supabase.auth.getUser();
