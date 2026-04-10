@@ -28,7 +28,38 @@ function getSubscriptionPeriodEnd(subscription: Stripe.Subscription) {
   return null;
 }
 
-export async function POST() {
+async function createTestSubscriptionCheckoutSession({
+  customerId,
+  userId,
+  origin,
+  onboardingCompleted,
+}: {
+  customerId: string;
+  userId: string;
+  origin: string;
+  onboardingCompleted: boolean | null;
+}) {
+  const successUrl = onboardingCompleted
+    ? `${origin}/settings/billing?success=true`
+    : `${origin}/onboarding?checkout_success=true`;
+  const cancelUrl = onboardingCompleted
+    ? `${origin}/settings/billing?canceled=true`
+    : `${origin}/pricing?onboarding=1`;
+
+  return stripe.checkout.sessions.create({
+    customer: customerId,
+    mode: "subscription",
+    line_items: [{ price: STRIPE_TEST_DAILY_PRICE_ID, quantity: 1 }],
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    subscription_data: {
+      metadata: { supabase_user_id: userId },
+    },
+    metadata: { supabase_user_id: userId },
+  });
+}
+
+export async function POST(request: Request) {
   try {
     const supabase = await createClient();
     const {
@@ -41,7 +72,9 @@ export async function POST() {
 
     const { data: adminUser, error: adminError } = await supabase
       .from("users")
-      .select("is_admin, stripe_customer_id, stripe_subscription_id, email, full_name")
+      .select(
+        "is_admin, onboarding_completed, stripe_customer_id, stripe_subscription_id, email, full_name",
+      )
       .eq("id", user.id)
       .single();
 
@@ -49,9 +82,15 @@ export async function POST() {
       return NextResponse.json({ error: adminError.message }, { status: 500 });
     }
 
-    if (!adminUser?.is_admin) {
+    const canUseTestSubscription =
+      adminUser?.is_admin || adminUser?.onboarding_completed === false;
+
+    if (!canUseTestSubscription) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    const origin =
+      request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "";
 
     if (!STRIPE_TEST_DAILY_PRICE_ID) {
       return NextResponse.json(
@@ -82,14 +121,42 @@ export async function POST() {
       );
     }
 
+    const serviceClient = await createServiceClient();
+
     let customerId = adminUser.stripe_customer_id;
     if (!customerId) {
-      const customer = await stripe.customers.create({
-        email: adminUser.email || user.email,
-        name: adminUser.full_name || undefined,
-        metadata: { supabase_user_id: user.id },
-      });
-      customerId = customer.id;
+      const customerEmail = adminUser.email || user.email;
+      const existingCustomers = customerEmail
+        ? await stripe.customers.list({ email: customerEmail, limit: 10 })
+        : { data: [] };
+
+      const matchingCustomer = existingCustomers.data.find(
+        (customer) => customer.metadata?.supabase_user_id === user.id,
+      );
+      const existingCustomer = matchingCustomer ?? existingCustomers.data[0];
+
+      if (existingCustomer) {
+        customerId = existingCustomer.id;
+      } else {
+        const customer = await stripe.customers.create({
+          email: customerEmail,
+          name: adminUser.full_name || undefined,
+          metadata: { supabase_user_id: user.id },
+        });
+        customerId = customer.id;
+      }
+
+      const { error: customerUpdateError } = await serviceClient
+        .from("users")
+        .update({ stripe_customer_id: customerId })
+        .eq("id", user.id);
+
+      if (customerUpdateError) {
+        return NextResponse.json(
+          { error: customerUpdateError.message },
+          { status: 500 },
+        );
+      }
     }
 
     let subscription: Stripe.Subscription | null = null;
@@ -134,14 +201,18 @@ export async function POST() {
     }
 
     if (!subscription) {
-      subscription = await stripe.subscriptions.create({
-        customer: customerId,
-        items: [{ price: STRIPE_TEST_DAILY_PRICE_ID }],
-        metadata: { supabase_user_id: user.id },
+      const checkoutSession = await createTestSubscriptionCheckoutSession({
+        customerId,
+        userId: user.id,
+        origin,
+        onboardingCompleted: adminUser.onboarding_completed,
+      });
+
+      return NextResponse.json({
+        url: checkoutSession.url,
       });
     }
 
-    const serviceClient = await createServiceClient();
     const { error: updateError } = await serviceClient
       .from("users")
       .update({

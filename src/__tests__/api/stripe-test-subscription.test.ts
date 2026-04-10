@@ -5,8 +5,9 @@ const mockAuthSingle = vi.fn();
 const mockServiceUpdateEq = vi.fn();
 const mockServiceUpdate = vi.fn(() => ({ eq: mockServiceUpdateEq }));
 const mockCustomersCreate = vi.fn();
+const mockCustomersList = vi.fn();
+const mockCheckoutSessionCreate = vi.fn();
 const mockPricesRetrieve = vi.fn();
-const mockSubscriptionsCreate = vi.fn();
 const mockSubscriptionsRetrieve = vi.fn();
 const mockSubscriptionsUpdate = vi.fn();
 
@@ -54,14 +55,19 @@ vi.mock("@/lib/stripe/config", () => ({
 
 vi.mock("@/lib/stripe/client", () => ({
   stripe: {
+    checkout: {
+      sessions: {
+        create: (...args: unknown[]) => mockCheckoutSessionCreate(...args),
+      },
+    },
     customers: {
       create: (...args: unknown[]) => mockCustomersCreate(...args),
+      list: (...args: unknown[]) => mockCustomersList(...args),
     },
     prices: {
       retrieve: (...args: unknown[]) => mockPricesRetrieve(...args),
     },
     subscriptions: {
-      create: (...args: unknown[]) => mockSubscriptionsCreate(...args),
       retrieve: (...args: unknown[]) => mockSubscriptionsRetrieve(...args),
       update: (...args: unknown[]) => mockSubscriptionsUpdate(...args),
     },
@@ -78,6 +84,7 @@ describe("POST /api/stripe/test-subscription", () => {
     mockAuthSingle.mockResolvedValue({
       data: {
         is_admin: true,
+        onboarding_completed: true,
         stripe_customer_id: "cus_existing",
         stripe_subscription_id: "sub_existing",
         email: "admin@example.com",
@@ -100,18 +107,18 @@ describe("POST /api/stripe/test-subscription", () => {
       status: "active",
       items: { data: [{ id: "si_existing", current_period_end: 1_800_000_000 }] },
     });
-    mockSubscriptionsCreate.mockResolvedValue({
-      id: "sub_new",
-      status: "active",
-      items: { data: [{ id: "si_new", current_period_end: 1_800_000_000 }] },
+    mockCustomersList.mockResolvedValue({ data: [] });
+    mockCheckoutSessionCreate.mockResolvedValue({
+      url: "https://checkout.stripe.test/session_123",
     });
     mockServiceUpdateEq.mockResolvedValue({ error: null });
   });
 
-  it("returns 403 for non-admins", async () => {
+  it("returns 403 for non-admins after onboarding", async () => {
     mockAuthSingle.mockResolvedValue({
       data: {
         is_admin: false,
+        onboarding_completed: true,
         stripe_customer_id: null,
         stripe_subscription_id: null,
         email: "admin@example.com",
@@ -121,14 +128,64 @@ describe("POST /api/stripe/test-subscription", () => {
     });
 
     const { POST } = await import("@/app/api/stripe/test-subscription/route");
-    const response = await POST();
+    const response = await POST(
+      new Request("http://localhost/api/stripe/test-subscription", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+      }),
+    );
 
     expect(response.status).toBe(403);
   });
 
+  it("allows non-admin onboarding users to activate the test subscription", async () => {
+    mockAuthSingle.mockResolvedValue({
+      data: {
+        is_admin: false,
+        onboarding_completed: false,
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
+        email: "new-user@example.com",
+        full_name: "New User",
+      },
+      error: null,
+    });
+    mockCustomersCreate.mockResolvedValue({ id: "cus_new" });
+
+    const { POST } = await import("@/app/api/stripe/test-subscription/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/test-subscription", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockCustomersCreate).toHaveBeenCalledWith({
+      email: "new-user@example.com",
+      name: "New User",
+      metadata: { supabase_user_id: "admin-1" },
+    });
+    expect(mockServiceUpdate).toHaveBeenCalledWith({
+      stripe_customer_id: "cus_new",
+    });
+    expect(mockCheckoutSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: "cus_new",
+        mode: "subscription",
+        line_items: [{ price: "price_test_daily", quantity: 1 }],
+      }),
+    );
+  });
+
   it("updates the existing subscription to the daily test price and stores basic limits", async () => {
     const { POST } = await import("@/app/api/stripe/test-subscription/route");
-    const response = await POST();
+    const response = await POST(
+      new Request("http://localhost/api/stripe/test-subscription", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+      }),
+    );
     const data = await response.json();
 
     expect(response.status).toBe(200);
@@ -154,10 +211,11 @@ describe("POST /api/stripe/test-subscription", () => {
     });
   });
 
-  it("creates a Stripe customer and new test subscription when none exists", async () => {
+  it("creates a Stripe customer once and redirects first-time users to checkout", async () => {
     mockAuthSingle.mockResolvedValue({
       data: {
         is_admin: true,
+        onboarding_completed: true,
         stripe_customer_id: null,
         stripe_subscription_id: null,
         email: "admin@example.com",
@@ -168,18 +226,77 @@ describe("POST /api/stripe/test-subscription", () => {
     mockCustomersCreate.mockResolvedValue({ id: "cus_new" });
 
     const { POST } = await import("@/app/api/stripe/test-subscription/route");
-    const response = await POST();
+    const response = await POST(
+      new Request("http://localhost/api/stripe/test-subscription", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+      }),
+    );
+    const data = await response.json();
 
     expect(response.status).toBe(200);
+    expect(mockCustomersList).toHaveBeenCalledWith({
+      email: "admin@example.com",
+      limit: 10,
+    });
     expect(mockCustomersCreate).toHaveBeenCalledWith({
       email: "admin@example.com",
       name: "Admin User",
       metadata: { supabase_user_id: "admin-1" },
     });
-    expect(mockSubscriptionsCreate).toHaveBeenCalledWith({
-      customer: "cus_new",
-      items: [{ price: "price_test_daily" }],
-      metadata: { supabase_user_id: "admin-1" },
+    expect(mockServiceUpdate).toHaveBeenCalledWith({
+      stripe_customer_id: "cus_new",
     });
+    expect(mockCheckoutSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: "cus_new",
+        mode: "subscription",
+        line_items: [{ price: "price_test_daily", quantity: 1 }],
+      }),
+    );
+    expect(data.url).toBe("https://checkout.stripe.test/session_123");
+  });
+
+  it("reuses an existing Stripe customer by email before checkout", async () => {
+    mockAuthSingle.mockResolvedValue({
+      data: {
+        is_admin: true,
+        onboarding_completed: true,
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
+        email: "admin@example.com",
+        full_name: "Admin User",
+      },
+      error: null,
+    });
+    mockCustomersList.mockResolvedValue({
+      data: [
+        {
+          id: "cus_reused",
+          metadata: { supabase_user_id: "admin-1" },
+        },
+      ],
+    });
+
+    const { POST } = await import("@/app/api/stripe/test-subscription/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/test-subscription", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockCustomersCreate).not.toHaveBeenCalled();
+    expect(mockServiceUpdate).toHaveBeenCalledWith({
+      stripe_customer_id: "cus_reused",
+    });
+    expect(mockCheckoutSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: "cus_reused",
+        mode: "subscription",
+        line_items: [{ price: "price_test_daily", quantity: 1 }],
+      }),
+    );
   });
 });

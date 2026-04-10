@@ -144,6 +144,7 @@ export function PricingPageClient({
   const [loadingTestSub, setLoadingTestSub] = useState(false);
 
   const isOnboarding = mode === "onboarding";
+  const canUseTestSub = isAdmin || isOnboarding;
   const effectivePlan = currentPlan;
   const hasCurrentSubscription = hasActiveSubscription(subscriptionStatus);
   const currentPlanIndex = effectivePlan && hasCurrentSubscription
@@ -202,6 +203,11 @@ export function PricingPageClient({
         method: "POST",
       });
       const data = await res.json();
+
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
 
       if (!res.ok) {
         toast.error(data.error || "Failed to switch to test subscription");
@@ -289,7 +295,7 @@ export function PricingPageClient({
               </Badge>
             )}
           </div>
-          {isAdmin && (
+          {canUseTestSub && (
             <Button
               variant="outline"
               size="sm"

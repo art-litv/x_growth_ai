@@ -194,6 +194,11 @@ export function BillingPageClient({
       });
       const data = await res.json();
 
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+
       if (!res.ok) {
         toast.error(data.error || "Failed to switch to test subscription");
         return;
