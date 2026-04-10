@@ -7,6 +7,7 @@ import type { PlanName } from "@/lib/plans/limits";
 export const STRIPE_PRICE_TO_PLAN: Record<string, PlanName> = {
   [process.env.STRIPE_BASIC_MONTHLY_PRICE_ID ?? ""]: "basic",
   [process.env.STRIPE_BASIC_ANNUAL_PRICE_ID ?? ""]: "basic",
+  [process.env.STRIPE_TEST_DAILY_PRICE_ID ?? ""]: "basic",
   [process.env.STRIPE_PRO_MONTHLY_PRICE_ID ?? ""]: "pro",
   [process.env.STRIPE_PRO_ANNUAL_PRICE_ID ?? ""]: "pro",
   [process.env.STRIPE_MAX_MONTHLY_PRICE_ID ?? ""]: "max",
@@ -39,3 +40,5 @@ export function getPlanFromPriceId(priceId: string): PlanName {
 }
 
 export const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? "";
+export const STRIPE_TEST_DAILY_PRICE_ID =
+  process.env.STRIPE_TEST_DAILY_PRICE_ID ?? "";

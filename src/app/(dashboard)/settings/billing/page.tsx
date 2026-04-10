@@ -35,6 +35,7 @@ export default async function BillingPage() {
       plan={userPlan.plan}
       subscriptionStatus={userPlan.subscriptionStatus}
       subscriptionPeriodEnd={userPlan.subscriptionPeriodEnd}
+      isAdmin={userPlan.isAdmin}
       usage={{
         authors: limitedAuthorsCount,
         authorGroups: authorGroupsCount,

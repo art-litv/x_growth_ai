@@ -73,6 +73,7 @@ export async function updateSession(request: NextRequest) {
     const subscriptionExemptApiRoutes = [
       "/api/stripe/checkout",
       "/api/stripe/portal",
+      "/api/stripe/test-subscription",
       "/api/stripe/webhook",
       "/api/account/delete",
     ];

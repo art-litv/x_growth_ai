@@ -90,12 +90,14 @@ describe("BillingPage", () => {
     vi.mocked(getUserPlan)
       .mockResolvedValueOnce({
         plan: "pro",
+        isAdmin: false,
         subscriptionStatus: "active",
         subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
         monthlyPostCount: 120,
       })
       .mockResolvedValueOnce({
         plan: "max",
+        isAdmin: false,
         subscriptionStatus: "trialing",
         subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
         monthlyPostCount: 450,
@@ -107,6 +109,7 @@ describe("BillingPage", () => {
 
     const firstRender = (await BillingPage()) as ReactElement<{
       plan: string;
+      isAdmin: boolean;
       subscriptionStatus: string;
       subscriptionPeriodEnd: string | null;
       usage: {
@@ -119,6 +122,7 @@ describe("BillingPage", () => {
     }>;
     const secondRender = (await BillingPage()) as ReactElement<{
       plan: string;
+      isAdmin: boolean;
       subscriptionStatus: string;
       subscriptionPeriodEnd: string | null;
       usage: {
@@ -132,6 +136,7 @@ describe("BillingPage", () => {
 
     expect(firstRender.props).toMatchObject({
       plan: "pro",
+      isAdmin: false,
       subscriptionStatus: "active",
       subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
       usage: {
@@ -144,6 +149,7 @@ describe("BillingPage", () => {
     });
     expect(secondRender.props).toMatchObject({
       plan: "max",
+      isAdmin: false,
       subscriptionStatus: "trialing",
       subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
       usage: {

@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockGetUser = vi.fn();
+const mockAuthSingle = vi.fn();
+const mockServiceUpdateEq = vi.fn();
+const mockServiceUpdate = vi.fn(() => ({ eq: mockServiceUpdateEq }));
+const mockCustomersCreate = vi.fn();
+const mockPricesRetrieve = vi.fn();
+const mockSubscriptionsCreate = vi.fn();
+const mockSubscriptionsRetrieve = vi.fn();
+const mockSubscriptionsUpdate = vi.fn();
+
+const mockAuthFrom = vi.fn((table: string) => {
+  if (table !== "users") {
+    throw new Error(`Unexpected auth table: ${table}`);
+  }
+
+  return {
+    select: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        single: mockAuthSingle,
+      })),
+    })),
+  };
+});
+
+const authSupabase = {
+  auth: { getUser: mockGetUser },
+  from: mockAuthFrom,
+};
+
+const mockServiceFrom = vi.fn((table: string) => {
+  if (table !== "users") {
+    throw new Error(`Unexpected service table: ${table}`);
+  }
+
+  return {
+    update: mockServiceUpdate,
+  };
+});
+
+const serviceSupabase = {
+  from: mockServiceFrom,
+};
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: vi.fn().mockResolvedValue(authSupabase),
+  createServiceClient: vi.fn().mockResolvedValue(serviceSupabase),
+}));
+
+vi.mock("@/lib/stripe/config", () => ({
+  STRIPE_TEST_DAILY_PRICE_ID: "price_test_daily",
+}));
+
+vi.mock("@/lib/stripe/client", () => ({
+  stripe: {
+    customers: {
+      create: (...args: unknown[]) => mockCustomersCreate(...args),
+    },
+    prices: {
+      retrieve: (...args: unknown[]) => mockPricesRetrieve(...args),
+    },
+    subscriptions: {
+      create: (...args: unknown[]) => mockSubscriptionsCreate(...args),
+      retrieve: (...args: unknown[]) => mockSubscriptionsRetrieve(...args),
+      update: (...args: unknown[]) => mockSubscriptionsUpdate(...args),
+    },
+  },
+}));
+
+describe("POST /api/stripe/test-subscription", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "admin-1", email: "admin@example.com" } },
+      error: null,
+    });
+    mockAuthSingle.mockResolvedValue({
+      data: {
+        is_admin: true,
+        stripe_customer_id: "cus_existing",
+        stripe_subscription_id: "sub_existing",
+        email: "admin@example.com",
+        full_name: "Admin User",
+      },
+      error: null,
+    });
+    mockPricesRetrieve.mockResolvedValue({
+      id: "price_test_daily",
+      active: true,
+      recurring: { interval: "day", interval_count: 1 },
+    });
+    mockSubscriptionsRetrieve.mockResolvedValue({
+      id: "sub_existing",
+      status: "active",
+      items: { data: [{ id: "si_existing", current_period_end: 1_800_000_000 }] },
+    });
+    mockSubscriptionsUpdate.mockResolvedValue({
+      id: "sub_existing",
+      status: "active",
+      items: { data: [{ id: "si_existing", current_period_end: 1_800_000_000 }] },
+    });
+    mockSubscriptionsCreate.mockResolvedValue({
+      id: "sub_new",
+      status: "active",
+      items: { data: [{ id: "si_new", current_period_end: 1_800_000_000 }] },
+    });
+    mockServiceUpdateEq.mockResolvedValue({ error: null });
+  });
+
+  it("returns 403 for non-admins", async () => {
+    mockAuthSingle.mockResolvedValue({
+      data: {
+        is_admin: false,
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
+        email: "admin@example.com",
+        full_name: "Admin User",
+      },
+      error: null,
+    });
+
+    const { POST } = await import("@/app/api/stripe/test-subscription/route");
+    const response = await POST();
+
+    expect(response.status).toBe(403);
+  });
+
+  it("updates the existing subscription to the daily test price and stores basic limits", async () => {
+    const { POST } = await import("@/app/api/stripe/test-subscription/route");
+    const response = await POST();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockSubscriptionsUpdate).toHaveBeenCalledWith("sub_existing", {
+      cancel_at_period_end: false,
+      proration_behavior: "none",
+      metadata: { supabase_user_id: "admin-1" },
+      items: [{ id: "si_existing", price: "price_test_daily" }],
+    });
+    expect(mockServiceUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_plan: "basic",
+        plan_limits_override: null,
+        stripe_customer_id: "cus_existing",
+        stripe_subscription_id: "sub_existing",
+        subscription_status: "active",
+      }),
+    );
+    expect(data).toMatchObject({
+      success: true,
+      subscriptionId: "sub_existing",
+      subscriptionStatus: "active",
+    });
+  });
+
+  it("creates a Stripe customer and new test subscription when none exists", async () => {
+    mockAuthSingle.mockResolvedValue({
+      data: {
+        is_admin: true,
+        stripe_customer_id: null,
+        stripe_subscription_id: null,
+        email: "admin@example.com",
+        full_name: "Admin User",
+      },
+      error: null,
+    });
+    mockCustomersCreate.mockResolvedValue({ id: "cus_new" });
+
+    const { POST } = await import("@/app/api/stripe/test-subscription/route");
+    const response = await POST();
+
+    expect(response.status).toBe(200);
+    expect(mockCustomersCreate).toHaveBeenCalledWith({
+      email: "admin@example.com",
+      name: "Admin User",
+      metadata: { supabase_user_id: "admin-1" },
+    });
+    expect(mockSubscriptionsCreate).toHaveBeenCalledWith({
+      customer: "cus_new",
+      items: [{ price: "price_test_daily" }],
+      metadata: { supabase_user_id: "admin-1" },
+    });
+  });
+});

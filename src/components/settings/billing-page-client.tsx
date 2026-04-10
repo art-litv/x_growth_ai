@@ -34,6 +34,7 @@ interface BillingPageClientProps {
   plan: PlanName;
   subscriptionStatus: SubscriptionStatus;
   subscriptionPeriodEnd: string | null;
+  isAdmin: boolean;
   usage: {
     authors: number;
     authorGroups: number;
@@ -111,11 +112,13 @@ export function BillingPageClient({
   plan,
   subscriptionStatus,
   subscriptionPeriodEnd,
+  isAdmin,
   usage,
 }: BillingPageClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loadingPortal, setLoadingPortal] = useState(false);
+  const [loadingTestSub, setLoadingTestSub] = useState(false);
 
   const success = searchParams.get("success");
   const canceled = searchParams.get("canceled");
@@ -180,6 +183,28 @@ export function BillingPageClient({
       toast.error("Failed to open billing portal");
     } finally {
       setLoadingPortal(false);
+    }
+  }
+
+  async function handleTestSub() {
+    setLoadingTestSub(true);
+    try {
+      const res = await fetch("/api/stripe/test-subscription", {
+        method: "POST",
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast.error(data.error || "Failed to switch to test subscription");
+        return;
+      }
+
+      toast.success("Switched to the daily test subscription.");
+      router.refresh();
+    } catch {
+      toast.error("Failed to switch to test subscription");
+    } finally {
+      setLoadingTestSub(false);
     }
   }
 
@@ -250,6 +275,19 @@ export function BillingPageClient({
                     Change Plan
                     <ArrowRight className="h-4 w-4 ml-1.5" />
                   </Button>
+                  {isAdmin && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleTestSub}
+                      disabled={loadingTestSub || loadingPortal}
+                    >
+                      {loadingTestSub ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : null}
+                      Test Sub
+                    </Button>
+                  )}
                   {billingIsManageable && (
                     <button
                       onClick={handleManageBilling}
