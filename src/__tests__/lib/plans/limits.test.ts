@@ -7,6 +7,7 @@ import {
   normalizeSubscriptionStatus,
   hasActiveSubscription,
   canManageBilling,
+  getUsageResetAt,
   PLAN_LIMITS,
   ADMIN_LIMITS,
   getUserPlan,
@@ -39,6 +40,14 @@ describe("getPlanLimits", () => {
     expect(limits.allowBusinessDocs).toBe(true);
   });
 
+  it("returns basic-equivalent limits for test plan", () => {
+    const limits = getPlanLimits("test");
+    expect(limits.maxAuthors).toBe(100);
+    expect(limits.maxTopics).toBe(3);
+    expect(limits.allowAutoposting).toBe(false);
+    expect(limits.plan).toBe("test");
+  });
+
   it("returns basic limits for unknown plan", () => {
     const limits = getPlanLimits("unknown" as any);
     expect(limits).toEqual(PLAN_LIMITS.basic);
@@ -65,7 +74,7 @@ describe("getEffectiveLimits", () => {
 });
 
 describe("isPlanName", () => {
-  it.each(["basic", "pro", "max"])("returns true for %s", (plan) => {
+  it.each(["basic", "test", "pro", "max"])("returns true for %s", (plan) => {
     expect(isPlanName(plan)).toBe(true);
   });
 
@@ -75,6 +84,38 @@ describe("isPlanName", () => {
       expect(isPlanName(plan)).toBe(false);
     },
   );
+});
+
+describe("getUsageResetAt", () => {
+  it("uses the future subscription period end when available", () => {
+    const result = getUsageResetAt(
+      "pro",
+      "2026-05-10T00:00:00.000Z",
+      null,
+      new Date("2026-04-10T00:00:00.000Z"),
+    );
+    expect(result).toBe("2026-05-10T00:00:00.000Z");
+  });
+
+  it("falls back to a daily reset for the test plan", () => {
+    const result = getUsageResetAt(
+      "test",
+      null,
+      null,
+      new Date("2026-04-10T00:00:00.000Z"),
+    );
+    expect(result).toBe("2026-04-11T00:00:00.000Z");
+  });
+
+  it("falls back to a 30-day reset for non-test plans", () => {
+    const result = getUsageResetAt(
+      "basic",
+      null,
+      null,
+      new Date("2026-04-10T00:00:00.000Z"),
+    );
+    expect(result).toBe("2026-05-10T00:00:00.000Z");
+  });
 });
 
 describe("subscription status helpers", () => {
@@ -132,6 +173,7 @@ describe("getUserPlan", () => {
     expect(result.plan).toBe("pro");
     expect(result.monthlyPostCount).toBe(10);
     expect(result.isAdmin).toBe(false);
+    expect(result.usageResetAt).toBeTruthy();
   });
 
   it("defaults to basic for unknown plan", async () => {
@@ -153,6 +195,7 @@ describe("getUserPlan", () => {
 
     const result = await getUserPlan(supabase as any, "user-1");
     expect(result.plan).toBe("basic");
+    expect(result.usageResetAt).toBeTruthy();
   });
 
   it("resets monthly post count when past reset date", async () => {
@@ -176,6 +219,7 @@ describe("getUserPlan", () => {
 
     const result = await getUserPlan(supabase as any, "user-1");
     expect(result.monthlyPostCount).toBe(0);
+    expect(result.usageResetAt).toBeTruthy();
     // Verify update was called to reset
     expect(supabase.from).toHaveBeenCalledWith("users");
   });
@@ -213,6 +257,7 @@ describe("getUserPlan", () => {
 
     const result = await getUserPlan(supabase as any, "user-1");
     expect(result.subscriptionStatus).toBe("inactive");
+    expect(result.usageResetAt).toBeTruthy();
   });
 });
 

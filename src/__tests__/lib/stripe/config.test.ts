@@ -34,11 +34,13 @@ describe("stripe config", () => {
   });
 
   it("resolves a plan from the incoming Stripe price id and defaults to basic", async () => {
+    process.env.STRIPE_TEST_DAILY_PRICE_ID = "price_test_daily";
     process.env.STRIPE_PRO_MONTHLY_PRICE_ID = "price_pro_monthly";
     process.env.STRIPE_MAX_ANNUAL_PRICE_ID = "price_max_annual";
 
     const { getPlanFromPriceId } = await import("@/lib/stripe/config");
 
+    expect(getPlanFromPriceId("price_test_daily")).toBe("test");
     expect(getPlanFromPriceId("price_pro_monthly")).toBe("pro");
     expect(getPlanFromPriceId("price_max_annual")).toBe("max");
     expect(getPlanFromPriceId("unknown_price")).toBe("basic");

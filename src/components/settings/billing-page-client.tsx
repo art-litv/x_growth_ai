@@ -34,6 +34,7 @@ interface BillingPageClientProps {
   plan: PlanName;
   subscriptionStatus: SubscriptionStatus;
   subscriptionPeriodEnd: string | null;
+  usageResetAt: string | null;
   isAdmin: boolean;
   usage: {
     authors: number;
@@ -59,6 +60,12 @@ const PLAN_DISPLAY: Record<
     description: "For aspiring creators just starting their journey.",
     icon: <Zap className="h-5 w-5" />,
   },
+  test: {
+    name: "Test",
+    price: 29,
+    description: "Daily test subscription with Basic-equivalent limits.",
+    icon: <Zap className="h-5 w-5" />,
+  },
   pro: {
     name: "Pro",
     price: 79,
@@ -81,6 +88,17 @@ const PLAN_FEATURES: Record<string, string[]> = {
     "Twitter list support",
     "Up to 5 communities",
     "Up to 60 posts / month",
+    "Up to 3 topics",
+  ],
+  test: [
+    "Daily test billing cycle",
+    "Basic-equivalent access and limits",
+    "Up to 5 twitter lists & 100 authors",
+    "1 AI re-generation per reply",
+    "1 content source",
+    "Twitter list support",
+    "Up to 5 communities",
+    "Up to 60 posts per billing cycle",
     "Up to 3 topics",
   ],
   pro: [
@@ -112,6 +130,7 @@ export function BillingPageClient({
   plan,
   subscriptionStatus,
   subscriptionPeriodEnd,
+  usageResetAt,
   isAdmin,
   usage,
 }: BillingPageClientProps) {
@@ -219,12 +238,36 @@ export function BillingPageClient({
       ? Math.min((usage.postsThisMonth / limits.maxPostsPerMonth) * 100, 100)
       : 0;
 
-  // Days until reset (end of month)
   const now = new Date();
-  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  const daysUntilReset = Math.ceil(
-    (endOfMonth.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
-  );
+  const resetDate = usageResetAt ? new Date(usageResetAt) : null;
+  const hoursUntilReset = resetDate
+    ? Math.max(
+        0,
+        Math.ceil((resetDate.getTime() - now.getTime()) / (1000 * 60 * 60)),
+      )
+    : null;
+  const daysUntilReset = resetDate
+    ? Math.max(
+        0,
+        Math.ceil((resetDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
+      )
+    : null;
+  const resetBadgeLabel = plan === "test"
+    ? hoursUntilReset === null
+      ? "Resets daily"
+      : hoursUntilReset <= 24
+        ? "Resets tomorrow"
+        : `Resets in ${hoursUntilReset} hours`
+    : daysUntilReset === null
+      ? "Resets every 30 days"
+      : `Resets in ${daysUntilReset} days`;
+  const postsUsageLabel = plan === "test" ? "Posts today" : "Posts this cycle";
+  const usageWarningLabel = plan === "test"
+    ? "You've reached your daily post limit."
+    : "You've reached your post limit for this billing cycle.";
+  const usageProgressLabel = plan === "test"
+    ? `${Math.round(postsPercentage)}% of today's posts used.`
+    : `${Math.round(postsPercentage)}% of this billing cycle's posts used.`;
 
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
@@ -339,7 +382,7 @@ export function BillingPageClient({
                   variant="outline"
                   className="text-xs text-muted-foreground"
                 >
-                  Resets in {daysUntilReset} days
+                  {resetBadgeLabel}
                 </Badge>
               </div>
 
@@ -347,7 +390,7 @@ export function BillingPageClient({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">
-                    Posts this month
+                    {postsUsageLabel}
                   </span>
                   <span className="font-medium">
                     <span
@@ -384,8 +427,8 @@ export function BillingPageClient({
                   <p className="text-sm text-muted-foreground flex items-center gap-1.5">
                     <Info className="h-4 w-4" />
                     {postsPercentage >= 100
-                      ? "You've reached your monthly post limit."
-                      : `${Math.round(postsPercentage)}% of your monthly posts used.`}
+                      ? usageWarningLabel
+                      : usageProgressLabel}
                   </p>
                 )}
               </div>

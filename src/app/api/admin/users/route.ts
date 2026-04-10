@@ -127,7 +127,7 @@ export async function PATCH(request: Request) {
   if (!subscription_plan || !isPlanName(subscription_plan)) {
     return NextResponse.json(
       {
-        error: "Valid subscription_plan (basic/pro/max) required",
+        error: "Valid subscription_plan (basic/test/pro/max) required",
       },
       { status: 400 },
     );

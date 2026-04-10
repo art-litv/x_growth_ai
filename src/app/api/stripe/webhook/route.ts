@@ -84,6 +84,7 @@ export async function POST(request: Request) {
                 : (session.customer?.id ?? null),
             subscription_status: mapSubscriptionStatus(subscription.status),
             subscription_period_end: periodEnd,
+            monthly_post_reset_at: periodEnd,
           })
           .eq("id", userId);
 
@@ -127,6 +128,7 @@ export async function POST(request: Request) {
               subscription_plan: plan,
               subscription_status: mapSubscriptionStatus(subscription.status),
               subscription_period_end: periodEndInner,
+              monthly_post_reset_at: periodEndInner,
             })
             .eq("id", user.id);
 
@@ -150,6 +152,7 @@ export async function POST(request: Request) {
             subscription_plan: plan,
             subscription_status: mapSubscriptionStatus(subscription.status),
             subscription_period_end: periodEndOuter,
+            monthly_post_reset_at: periodEndOuter,
           })
           .eq("id", userId);
 
@@ -182,6 +185,7 @@ export async function POST(request: Request) {
               subscription_status: "canceled",
               stripe_subscription_id: null,
               subscription_period_end: null,
+              monthly_post_reset_at: null,
             })
             .eq("id", targetUserId);
 

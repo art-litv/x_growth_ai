@@ -29,6 +29,7 @@ describe("author import quotas", () => {
       subscriptionStatus: "active",
       monthlyPostCount: 0,
       subscriptionPeriodEnd: null,
+      usageResetAt: null,
       isAdmin: false,
       planLimitsOverride: null,
     });

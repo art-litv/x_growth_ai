@@ -178,7 +178,7 @@ describe("POST /api/stripe/test-subscription", () => {
     );
   });
 
-  it("updates the existing subscription to the daily test price and stores basic limits", async () => {
+  it("updates the existing subscription to the daily test price and stores the test plan", async () => {
     const { POST } = await import("@/app/api/stripe/test-subscription/route");
     const response = await POST(
       new Request("http://localhost/api/stripe/test-subscription", {
@@ -197,11 +197,12 @@ describe("POST /api/stripe/test-subscription", () => {
     });
     expect(mockServiceUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        subscription_plan: "basic",
+        subscription_plan: "test",
         plan_limits_override: null,
         stripe_customer_id: "cus_existing",
         stripe_subscription_id: "sub_existing",
         subscription_status: "active",
+        monthly_post_reset_at: new Date(1_800_000_000 * 1000).toISOString(),
       }),
     );
     expect(data).toMatchObject({

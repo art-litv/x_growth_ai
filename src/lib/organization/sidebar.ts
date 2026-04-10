@@ -6,6 +6,7 @@ import {
 
 const PLAN_LABELS: Record<string, string> = {
   basic: "Basic Plan",
+  test: "Test Plan",
   pro: "Pro Plan",
   max: "Max Plan",
 };

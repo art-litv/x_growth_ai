@@ -49,6 +49,8 @@ vi.mock("@/lib/stripe/config", () => ({
     pro: { monthly: "price_pro_monthly", annual: "price_pro_annual" },
     max: { monthly: "price_max_monthly", annual: "price_max_annual" },
   },
+  isCheckoutPlanName: (value: string) =>
+    value === "basic" || value === "pro" || value === "max",
 }));
 
 describe("POST /api/stripe/checkout", () => {

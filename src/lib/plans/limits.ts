@@ -1,7 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
-export type PlanName = "basic" | "pro" | "max";
+export type PlanName = "basic" | "test" | "pro" | "max";
 export type SubscriptionStatus =
   | "inactive"
   | "active"
@@ -37,6 +37,9 @@ export interface PlanLimits {
   maxContentSources: number;
 }
 
+const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
+const THIRTY_DAYS_IN_MS = 30 * ONE_DAY_IN_MS;
+
 /**
  * In-memory plan limits fallback.
  * The source of truth is the `plan_limits` DB table — use `getPlanLimitsFromDb`
@@ -46,6 +49,29 @@ export interface PlanLimits {
 export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   basic: {
     plan: "basic",
+    maxAuthors: 100,
+    maxAuthorGroups: 5,
+    maxCommunities: 5,
+    maxTopics: 3,
+    maxPostsPerMonth: 60,
+    maxReplyRegensPerPost: 1,
+    maxPostRegensPerPost: 0,
+    maxDailyReplyGuyPosts: 20,
+    maxDailyForceRefreshes: 3,
+    allowImages: false,
+    allowAutoposting: false,
+    allowForceRefresh: true,
+    allowRespondToAll: false,
+    allowNotificationsAll: false,
+    allowAiInsights: false,
+    allowHeatmap: false,
+    allowAgenticResearch: false,
+    allowBusinessDocs: false,
+    maxDailyAgentRuns: 0,
+    maxContentSources: 1,
+  },
+  test: {
+    plan: "test",
     maxAuthors: 100,
     maxAuthorGroups: 5,
     maxCommunities: 5,
@@ -138,7 +164,34 @@ export function getEffectiveLimits(
 }
 
 export function isPlanName(value: string): value is PlanName {
-  return value === "basic" || value === "pro" || value === "max";
+  return (
+    value === "basic" ||
+    value === "test" ||
+    value === "pro" ||
+    value === "max"
+  );
+}
+
+function getDefaultUsageResetAt(plan: PlanName, referenceDate = new Date()) {
+  const duration = plan === "test" ? ONE_DAY_IN_MS : THIRTY_DAYS_IN_MS;
+  return new Date(referenceDate.getTime() + duration).toISOString();
+}
+
+export function getUsageResetAt(
+  plan: PlanName,
+  subscriptionPeriodEnd: string | null | undefined,
+  storedResetAt?: string | null,
+  referenceDate = new Date(),
+) {
+  if (subscriptionPeriodEnd && new Date(subscriptionPeriodEnd) > referenceDate) {
+    return subscriptionPeriodEnd;
+  }
+
+  if (storedResetAt && new Date(storedResetAt) > referenceDate) {
+    return storedResetAt;
+  }
+
+  return getDefaultUsageResetAt(plan, referenceDate);
 }
 
 export function normalizeSubscriptionStatus(
@@ -189,6 +242,7 @@ export async function getUserPlan(
   subscriptionStatus: SubscriptionStatus;
   monthlyPostCount: number;
   subscriptionPeriodEnd: string | null;
+  usageResetAt: string | null;
   isAdmin: boolean;
   planLimitsOverride: Partial<PlanLimits> | null;
 }> {
@@ -207,22 +261,24 @@ export async function getUserPlan(
     ? data.subscription_plan
     : "basic";
 
-  // Auto-reset monthly post count if past the reset date
+  // Reset usage when the current billing/test cycle has elapsed.
   let monthlyPostCount = data.monthly_post_count ?? 0;
-  if (
-    data.monthly_post_reset_at &&
-    new Date(data.monthly_post_reset_at) <= new Date()
-  ) {
+  const currentResetAt =
+    data.subscription_period_end ?? data.monthly_post_reset_at ?? null;
+  let usageResetAt = getUsageResetAt(
+    plan,
+    data.subscription_period_end,
+    data.monthly_post_reset_at,
+  );
+
+  if (currentResetAt && new Date(currentResetAt) <= new Date()) {
     monthlyPostCount = 0;
+    usageResetAt = getUsageResetAt(plan, null, null);
     await supabase
       .from("users")
       .update({
         monthly_post_count: 0,
-        monthly_post_reset_at: new Date(
-          new Date().getFullYear(),
-          new Date().getMonth() + 1,
-          1,
-        ).toISOString(),
+        monthly_post_reset_at: usageResetAt,
       })
       .eq("id", workspaceUserId);
   }
@@ -232,6 +288,7 @@ export async function getUserPlan(
     subscriptionStatus: normalizeSubscriptionStatus(data.subscription_status),
     monthlyPostCount,
     subscriptionPeriodEnd: data.subscription_period_end ?? null,
+    usageResetAt,
     isAdmin: data.is_admin ?? false,
     planLimitsOverride: data.plan_limits_override ?? null,
   };

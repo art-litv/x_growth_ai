@@ -47,11 +47,13 @@ describe("PricingPage", () => {
         plan: "pro",
         isAdmin: false,
         subscriptionStatus: "active",
+        usageResetAt: "2026-05-01T00:00:00.000Z",
       })
       .mockResolvedValueOnce({
         plan: "max",
         isAdmin: false,
         subscriptionStatus: "trialing",
+        usageResetAt: "2026-06-01T00:00:00.000Z",
       });
 
     const { default: PricingPage } = await import("@/app/pricing/page");
@@ -86,6 +88,7 @@ describe("PricingPage", () => {
       plan: "basic",
       isAdmin: true,
       subscriptionStatus: "active",
+      usageResetAt: "2026-05-01T00:00:00.000Z",
     });
 
     const { default: PricingPage } = await import("@/app/pricing/page");

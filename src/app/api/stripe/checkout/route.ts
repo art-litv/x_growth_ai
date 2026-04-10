@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe/client";
-import { PLAN_TO_STRIPE_PRICE } from "@/lib/stripe/config";
-import { isPlanName } from "@/lib/plans/limits";
+import {
+  PLAN_TO_STRIPE_PRICE,
+  isCheckoutPlanName,
+} from "@/lib/stripe/config";
 
 export async function POST(request: Request) {
   try {
@@ -18,7 +20,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { plan, interval = "monthly" } = body;
 
-    if (!plan || !isPlanName(plan)) {
+    if (!plan || !isCheckoutPlanName(plan)) {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
     }
 

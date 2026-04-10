@@ -1,5 +1,7 @@
 import type { PlanName } from "@/lib/plans/limits";
 
+export type CheckoutPlanName = Exclude<PlanName, "test">;
+
 /**
  * Maps Stripe Price IDs → plan names.
  * Set these in your .env.local after creating products in Stripe Dashboard.
@@ -7,7 +9,7 @@ import type { PlanName } from "@/lib/plans/limits";
 export const STRIPE_PRICE_TO_PLAN: Record<string, PlanName> = {
   [process.env.STRIPE_BASIC_MONTHLY_PRICE_ID ?? ""]: "basic",
   [process.env.STRIPE_BASIC_ANNUAL_PRICE_ID ?? ""]: "basic",
-  [process.env.STRIPE_TEST_DAILY_PRICE_ID ?? ""]: "basic",
+  [process.env.STRIPE_TEST_DAILY_PRICE_ID ?? ""]: "test",
   [process.env.STRIPE_PRO_MONTHLY_PRICE_ID ?? ""]: "pro",
   [process.env.STRIPE_PRO_ANNUAL_PRICE_ID ?? ""]: "pro",
   [process.env.STRIPE_MAX_MONTHLY_PRICE_ID ?? ""]: "max",
@@ -18,7 +20,7 @@ export const STRIPE_PRICE_TO_PLAN: Record<string, PlanName> = {
  * Maps plan names → Stripe Price IDs (monthly).
  */
 export const PLAN_TO_STRIPE_PRICE: Record<
-  PlanName,
+  CheckoutPlanName,
   { monthly: string; annual: string }
 > = {
   basic: {
@@ -34,6 +36,10 @@ export const PLAN_TO_STRIPE_PRICE: Record<
     annual: process.env.STRIPE_MAX_ANNUAL_PRICE_ID ?? "",
   },
 };
+
+export function isCheckoutPlanName(value: string): value is CheckoutPlanName {
+  return value === "basic" || value === "pro" || value === "max";
+}
 
 export function getPlanFromPriceId(priceId: string): PlanName {
   return STRIPE_PRICE_TO_PLAN[priceId] ?? "basic";

@@ -93,6 +93,7 @@ describe("BillingPage", () => {
         isAdmin: false,
         subscriptionStatus: "active",
         subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
+        usageResetAt: "2026-05-01T00:00:00.000Z",
         monthlyPostCount: 120,
       })
       .mockResolvedValueOnce({
@@ -100,6 +101,7 @@ describe("BillingPage", () => {
         isAdmin: false,
         subscriptionStatus: "trialing",
         subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+        usageResetAt: "2026-06-01T00:00:00.000Z",
         monthlyPostCount: 450,
       });
 
@@ -112,6 +114,7 @@ describe("BillingPage", () => {
       isAdmin: boolean;
       subscriptionStatus: string;
       subscriptionPeriodEnd: string | null;
+      usageResetAt: string | null;
       usage: {
         authors: number;
         authorGroups: number;
@@ -125,6 +128,7 @@ describe("BillingPage", () => {
       isAdmin: boolean;
       subscriptionStatus: string;
       subscriptionPeriodEnd: string | null;
+      usageResetAt: string | null;
       usage: {
         authors: number;
         authorGroups: number;
@@ -139,6 +143,7 @@ describe("BillingPage", () => {
       isAdmin: false,
       subscriptionStatus: "active",
       subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
+      usageResetAt: "2026-05-01T00:00:00.000Z",
       usage: {
         authors: 42,
         authorGroups: 4,
@@ -152,6 +157,7 @@ describe("BillingPage", () => {
       isAdmin: false,
       subscriptionStatus: "trialing",
       subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+      usageResetAt: "2026-06-01T00:00:00.000Z",
       usage: {
         authors: 42,
         authorGroups: 4,

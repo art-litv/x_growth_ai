@@ -33,6 +33,7 @@ vi.mock("@/lib/stripe/client", () => ({
 vi.mock("@/lib/stripe/config", () => ({
   STRIPE_WEBHOOK_SECRET: "whsec_test",
   getPlanFromPriceId: vi.fn((priceId: string) => {
+    if (priceId.startsWith("price_test")) return "test";
     if (priceId.startsWith("price_pro")) return "pro";
     if (priceId.startsWith("price_max")) return "max";
     return "basic";
@@ -124,6 +125,7 @@ describe("POST /api/stripe/webhook", () => {
         stripe_subscription_id: "sub_123",
         stripe_customer_id: "cus_123",
         subscription_status: "active",
+        monthly_post_reset_at: new Date(1_725_000_000 * 1000).toISOString(),
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
@@ -165,6 +167,7 @@ describe("POST /api/stripe/webhook", () => {
       expect.objectContaining({
         subscription_plan: "max",
         subscription_status: "past_due",
+        monthly_post_reset_at: new Date(1_725_000_100 * 1000).toISOString(),
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-2");
@@ -197,6 +200,7 @@ describe("POST /api/stripe/webhook", () => {
       subscription_status: "canceled",
       stripe_subscription_id: null,
       subscription_period_end: null,
+      monthly_post_reset_at: null,
     });
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
   });

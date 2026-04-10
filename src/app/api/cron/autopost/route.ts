@@ -83,10 +83,13 @@ export async function GET() {
         continue;
       }
 
-      // Plan enforcement: skip users without autoposting permission (basic plan)
-      if (userData?.subscription_plan === "basic") {
+      // Plan enforcement: skip users without autoposting permission (basic/test plans)
+      if (
+        userData?.subscription_plan === "basic" ||
+        userData?.subscription_plan === "test"
+      ) {
         console.log(
-          `[autopost] Skipping user ${userId}: basic plan does not include autoposting`,
+          `[autopost] Skipping user ${userId}: basic/test plan does not include autoposting`,
         );
         continue;
       }

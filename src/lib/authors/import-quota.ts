@@ -55,13 +55,11 @@ export function getPrivateMonthlyImportLimit(
   planLimitsOverride: Partial<PlanLimits> | null,
 ) {
   const effectivePlanLimit = getEffectiveLimits(plan, planLimitsOverride).maxAuthors;
+  const envPlanKey =
+    plan === "test" ? "BASIC" : plan.toUpperCase();
+
   return readLimit(
-    process.env[
-      `PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_${plan.toUpperCase()}` as
-        | "PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_BASIC"
-        | "PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_PRO"
-        | "PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_MAX"
-    ],
+    process.env[`PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_${envPlanKey}`],
     effectivePlanLimit,
   );
 }

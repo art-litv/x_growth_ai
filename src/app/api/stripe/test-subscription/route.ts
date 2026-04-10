@@ -216,12 +216,13 @@ export async function POST(request: Request) {
     const { error: updateError } = await serviceClient
       .from("users")
       .update({
-        subscription_plan: "basic",
+        subscription_plan: "test",
         plan_limits_override: null,
         stripe_customer_id: customerId,
         stripe_subscription_id: subscription.id,
         subscription_status: mapSubscriptionStatus(subscription.status),
         subscription_period_end: getSubscriptionPeriodEnd(subscription),
+        monthly_post_reset_at: getSubscriptionPeriodEnd(subscription),
       })
       .eq("id", user.id);
 

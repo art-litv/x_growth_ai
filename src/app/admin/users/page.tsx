@@ -560,6 +560,7 @@ function SuspendToggleButton({
 
 const PLAN_COLORS: Record<string, string> = {
   basic: "text-blue-600 dark:text-blue-400",
+  test: "text-sky-600 dark:text-sky-400",
   pro: "text-amber-600 dark:text-amber-400",
   max: "text-purple-600 dark:text-purple-400",
 };
@@ -621,6 +622,9 @@ function PlanSelect({
         <SelectContent>
           <SelectItem value="basic">
             <span className={PLAN_COLORS.basic}>Basic</span>
+          </SelectItem>
+          <SelectItem value="test">
+            <span className={PLAN_COLORS.test}>Test</span>
           </SelectItem>
           <SelectItem value="pro">
             <span className={PLAN_COLORS.pro}>Pro</span>
