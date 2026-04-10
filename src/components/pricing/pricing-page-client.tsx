@@ -29,6 +29,7 @@ import {
 
 interface PricingPageClientProps {
   currentPlan?: PlanName;
+  isAdmin: boolean;
   subscriptionStatus?: SubscriptionStatus;
   mode?: "default" | "onboarding";
 }
@@ -132,6 +133,7 @@ const planOrder: ("basic" | "pro" | "max")[] = ["basic", "pro", "max"];
 
 export function PricingPageClient({
   currentPlan,
+  isAdmin,
   subscriptionStatus,
   mode = "default",
 }: PricingPageClientProps) {
@@ -139,6 +141,7 @@ export function PricingPageClient({
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
+  const [loadingTestSub, setLoadingTestSub] = useState(false);
 
   const isOnboarding = mode === "onboarding";
   const effectivePlan = currentPlan;
@@ -192,6 +195,28 @@ export function PricingPageClient({
     }
   }
 
+  async function handleTestSub() {
+    setLoadingTestSub(true);
+    try {
+      const res = await fetch("/api/stripe/test-subscription", {
+        method: "POST",
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast.error(data.error || "Failed to switch to test subscription");
+        return;
+      }
+
+      toast.success("Switched to the daily test subscription.");
+      router.refresh();
+    } catch {
+      toast.error("Failed to switch to test subscription");
+    } finally {
+      setLoadingTestSub(false);
+    }
+  }
+
   return (
     <div className={cn(isOnboarding ? "" : "min-h-screen bg-background")}>
       {/* Nav — hidden in onboarding */}
@@ -230,37 +255,52 @@ export function PricingPageClient({
           isOnboarding ? "mt-8 mb-8" : "mt-8 text-center pb-10 px-6",
         )}
       >
-        <div className="relative flex items-center gap-3">
-          <span
-            className={cn(
-              "text-sm font-medium transition-colors",
-              interval === "monthly"
-                ? "text-foreground"
-                : "text-muted-foreground",
+        <div className="flex flex-col items-center gap-4">
+          <div className="relative flex items-center gap-3">
+            <span
+              className={cn(
+                "text-sm font-medium transition-colors",
+                interval === "monthly"
+                  ? "text-foreground"
+                  : "text-muted-foreground",
+              )}
+            >
+              Monthly
+            </span>
+            <Switch
+              checked={interval === "annual"}
+              onCheckedChange={(checked) =>
+                setInterval(checked ? "annual" : "monthly")
+              }
+            />
+            <span
+              className={cn(
+                "text-sm font-medium transition-colors",
+                interval === "annual"
+                  ? "text-foreground"
+                  : "text-muted-foreground",
+              )}
+            >
+              Annual
+            </span>
+            {interval === "annual" && (
+              <Badge className="absolute left-full top-1/2 ml-3 -translate-y-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
+                Save 20%
+              </Badge>
             )}
-          >
-            Monthly
-          </span>
-          <Switch
-            checked={interval === "annual"}
-            onCheckedChange={(checked) =>
-              setInterval(checked ? "annual" : "monthly")
-            }
-          />
-          <span
-            className={cn(
-              "text-sm font-medium transition-colors",
-              interval === "annual"
-                ? "text-foreground"
-                : "text-muted-foreground",
-            )}
-          >
-            Annual
-          </span>
-          {interval === "annual" && (
-            <Badge className="absolute left-full top-1/2 ml-3 -translate-y-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
-              Save 20%
-            </Badge>
+          </div>
+          {isAdmin && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleTestSub}
+              disabled={loadingTestSub || loadingPlan !== null || loadingPortal}
+            >
+              {loadingTestSub ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : null}
+              Test Sub
+            </Button>
           )}
         </div>
       </div>

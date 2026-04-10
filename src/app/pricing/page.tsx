@@ -24,6 +24,7 @@ export default async function PricingPage({ searchParams }: PricingPageProps = {
   return (
     <PricingPageClient
       currentPlan={userPlan.plan}
+      isAdmin={userPlan.isAdmin}
       subscriptionStatus={userPlan.subscriptionStatus}
       mode={resolvedSearchParams.onboarding === "1" ? "onboarding" : "default"}
     />

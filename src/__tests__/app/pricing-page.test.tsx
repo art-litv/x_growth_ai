@@ -45,10 +45,12 @@ describe("PricingPage", () => {
     vi.mocked(getUserPlan)
       .mockResolvedValueOnce({
         plan: "pro",
+        isAdmin: false,
         subscriptionStatus: "active",
       })
       .mockResolvedValueOnce({
         plan: "max",
+        isAdmin: false,
         subscriptionStatus: "trialing",
       });
 
@@ -56,20 +58,24 @@ describe("PricingPage", () => {
 
     const firstRender = (await PricingPage()) as ReactElement<{
       currentPlan: string;
+      isAdmin: boolean;
       subscriptionStatus: string;
     }>;
     const secondRender = (await PricingPage()) as ReactElement<{
       currentPlan: string;
+      isAdmin: boolean;
       subscriptionStatus: string;
     }>;
 
     expect(firstRender.props).toMatchObject({
       currentPlan: "pro",
+      isAdmin: false,
       subscriptionStatus: "active",
       mode: "default",
     });
     expect(secondRender.props).toMatchObject({
       currentPlan: "max",
+      isAdmin: false,
       subscriptionStatus: "trialing",
       mode: "default",
     });
@@ -78,6 +84,7 @@ describe("PricingPage", () => {
   it("renders onboarding pricing mode when redirected from first-login gating", async () => {
     vi.mocked(getUserPlan).mockResolvedValue({
       plan: "basic",
+      isAdmin: true,
       subscriptionStatus: "active",
     });
 
@@ -86,12 +93,14 @@ describe("PricingPage", () => {
       searchParams: { onboarding: "1" },
     })) as ReactElement<{
       currentPlan: string;
+      isAdmin: boolean;
       subscriptionStatus: string;
       mode: string;
     }>;
 
     expect(render.props).toMatchObject({
       currentPlan: "basic",
+      isAdmin: true,
       subscriptionStatus: "active",
       mode: "onboarding",
     });
