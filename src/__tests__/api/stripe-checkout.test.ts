@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockGetUser = vi.fn();
 const mockCustomersCreate = vi.fn();
 const mockCheckoutSessionCreate = vi.fn();
+const mockPricesRetrieve = vi.fn();
 const mockUserSingle = vi.fn();
 const mockUserUpdateEq = vi.fn();
 const mockUserUpdate = vi.fn(() => ({ eq: mockUserUpdateEq }));
@@ -30,6 +31,9 @@ vi.mock("@/lib/stripe/client", () => ({
   stripe: {
     customers: {
       create: (...args: unknown[]) => mockCustomersCreate(...args),
+    },
+    prices: {
+      retrieve: (...args: unknown[]) => mockPricesRetrieve(...args),
     },
     checkout: {
       sessions: {
@@ -65,6 +69,11 @@ describe("POST /api/stripe/checkout", () => {
     });
     mockUserUpdateEq.mockResolvedValue({ error: null });
     mockCustomersCreate.mockResolvedValue({ id: "cus_123" });
+    mockPricesRetrieve.mockResolvedValue({
+      id: "price_pro_annual",
+      active: true,
+      recurring: { interval: "year" },
+    });
     mockCheckoutSessionCreate.mockResolvedValue({
       url: "https://checkout.stripe.test/session_123",
     });
@@ -102,6 +111,27 @@ describe("POST /api/stripe/checkout", () => {
       }),
     );
     expect(invalidInterval.status).toBe(400);
+  });
+
+  it("rejects non-recurring Stripe prices", async () => {
+    mockPricesRetrieve.mockResolvedValue({
+      id: "price_pro_monthly",
+      active: true,
+      recurring: null,
+    });
+
+    const { POST } = await import("@/app/api/stripe/checkout/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/checkout", {
+        method: "POST",
+        body: JSON.stringify({ plan: "pro", interval: "monthly" }),
+      }),
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(data.error).toMatch("not recurring");
+    expect(mockCheckoutSessionCreate).not.toHaveBeenCalled();
   });
 
   it("creates a Stripe customer and onboarding checkout session", async () => {

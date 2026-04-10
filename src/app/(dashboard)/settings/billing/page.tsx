@@ -35,7 +35,6 @@ export default async function BillingPage() {
       plan={userPlan.plan}
       subscriptionStatus={userPlan.subscriptionStatus}
       subscriptionPeriodEnd={userPlan.subscriptionPeriodEnd}
-      monthlyPostCount={userPlan.monthlyPostCount}
       usage={{
         authors: limitedAuthorsCount,
         authorGroups: authorGroupsCount,

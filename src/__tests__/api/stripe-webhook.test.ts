@@ -196,6 +196,7 @@ describe("POST /api/stripe/webhook", () => {
       subscription_plan: "basic",
       subscription_status: "canceled",
       stripe_subscription_id: null,
+      subscription_period_end: null,
     });
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
   });

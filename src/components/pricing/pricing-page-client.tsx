@@ -21,11 +21,15 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
-import type { PlanName } from "@/lib/plans/limits";
+import {
+  hasActiveSubscription,
+  type PlanName,
+  type SubscriptionStatus,
+} from "@/lib/plans/limits";
 
 interface PricingPageClientProps {
   currentPlan?: PlanName;
-  subscriptionStatus?: string;
+  subscriptionStatus?: SubscriptionStatus;
   mode?: "default" | "onboarding";
 }
 
@@ -128,7 +132,7 @@ const planOrder: ("basic" | "pro" | "max")[] = ["basic", "pro", "max"];
 
 export function PricingPageClient({
   currentPlan,
-  subscriptionStatus: _subscriptionStatus,
+  subscriptionStatus,
   mode = "default",
 }: PricingPageClientProps) {
   const router = useRouter();
@@ -138,12 +142,19 @@ export function PricingPageClient({
 
   const isOnboarding = mode === "onboarding";
   const effectivePlan = currentPlan;
-  const currentPlanIndex = effectivePlan
+  const hasCurrentSubscription = hasActiveSubscription(subscriptionStatus);
+  const currentPlanIndex = effectivePlan && hasCurrentSubscription
     ? planOrder.indexOf(effectivePlan as "basic" | "pro" | "max")
     : -1;
 
   async function handleSubscribe(targetPlan: "basic" | "pro" | "max") {
-    if (!isOnboarding && targetPlan === effectivePlan) return;
+    if (
+      !isOnboarding &&
+      hasCurrentSubscription &&
+      targetPlan === effectivePlan
+    ) {
+      return;
+    }
     setLoadingPlan(targetPlan);
     try {
       const res = await fetch("/api/stripe/checkout", {
@@ -259,8 +270,10 @@ export function PricingPageClient({
         {planOrder.map((p, index) => {
           const display = PLAN_DISPLAY[p];
           const features = PLAN_FEATURES[p];
-          const isCurrent = !isOnboarding && p === effectivePlan;
-          const isDowngrade = !isOnboarding && index < currentPlanIndex;
+          const isCurrent =
+            !isOnboarding && hasCurrentSubscription && p === effectivePlan;
+          const isDowngrade =
+            !isOnboarding && hasCurrentSubscription && index < currentPlanIndex;
           const isPopular = p === "pro";
           const price =
             interval === "annual" ? display.annualPrice : display.price;

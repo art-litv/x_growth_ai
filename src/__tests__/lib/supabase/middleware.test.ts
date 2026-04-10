@@ -39,7 +39,7 @@ vi.mock("@/lib/organization/service", () => ({
 type UserRow = {
   onboarding_completed: boolean;
   is_admin: boolean;
-  subscription_plan: string | null;
+  subscription_status: string | null;
 };
 
 function createSupabaseForUser(userRow: UserRow | null) {
@@ -83,12 +83,12 @@ describe("updateSession onboarding gating", () => {
     vi.mocked(ensureUserAndOrganizationAccess).mockResolvedValue(undefined);
   });
 
-  it("redirects first-login basic users to pricing before onboarding", async () => {
+  it("redirects first-login users without a paid subscription to pricing before onboarding", async () => {
     vi.mocked(createServerClient).mockReturnValue(
       createSupabaseForUser({
         onboarding_completed: false,
         is_admin: false,
-        subscription_plan: "basic",
+        subscription_status: "inactive",
       }) as never,
     );
 
@@ -102,12 +102,12 @@ describe("updateSession onboarding gating", () => {
     );
   });
 
-  it("does not allow unfinished basic users to enter onboarding before subscribing", async () => {
+  it("does not allow unfinished unpaid users to enter onboarding before subscribing", async () => {
     vi.mocked(createServerClient).mockReturnValue(
       createSupabaseForUser({
         onboarding_completed: false,
         is_admin: false,
-        subscription_plan: "basic",
+        subscription_status: "inactive",
       }) as never,
     );
 
@@ -121,12 +121,12 @@ describe("updateSession onboarding gating", () => {
     );
   });
 
-  it("allows subscribed unfinished users to continue into onboarding", async () => {
+  it("allows paid basic users to continue into onboarding", async () => {
     vi.mocked(createServerClient).mockReturnValue(
       createSupabaseForUser({
         onboarding_completed: false,
         is_admin: false,
-        subscription_plan: "pro",
+        subscription_status: "active",
       }) as never,
     );
 
@@ -136,5 +136,22 @@ describe("updateSession onboarding gating", () => {
     );
 
     expect(response.headers.get("location")).toBe("http://localhost/onboarding");
+  });
+
+  it("redirects onboarded users with canceled subscriptions back to pricing", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: true,
+        is_admin: false,
+        subscription_status: "canceled",
+      }) as never,
+    );
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/reply-guy/new-posts"),
+    );
+
+    expect(response.headers.get("location")).toBe("http://localhost/pricing");
   });
 });

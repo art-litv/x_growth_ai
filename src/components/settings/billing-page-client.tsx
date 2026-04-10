@@ -21,13 +21,19 @@ import {
   Rocket,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { type PlanName, PLAN_LIMITS } from "@/lib/plans/limits";
+import {
+  canManageBilling,
+  hasActiveSubscription,
+  normalizeSubscriptionStatus,
+  type PlanName,
+  PLAN_LIMITS,
+  type SubscriptionStatus,
+} from "@/lib/plans/limits";
 
 interface BillingPageClientProps {
   plan: PlanName;
-  subscriptionStatus: string;
+  subscriptionStatus: SubscriptionStatus;
   subscriptionPeriodEnd: string | null;
-  monthlyPostCount: number;
   usage: {
     authors: number;
     authorGroups: number;
@@ -105,7 +111,6 @@ export function BillingPageClient({
   plan,
   subscriptionStatus,
   subscriptionPeriodEnd,
-  monthlyPostCount: _monthlyPostCount,
   usage,
 }: BillingPageClientProps) {
   const router = useRouter();
@@ -126,9 +131,40 @@ export function BillingPageClient({
   }, [success, canceled, router]);
 
   const effectivePlan = plan;
+  const normalizedStatus = normalizeSubscriptionStatus(subscriptionStatus);
   const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
   const currentFeatures = PLAN_FEATURES[effectivePlan] ?? PLAN_FEATURES.basic;
+  const billingIsManageable = canManageBilling(normalizedStatus);
+  const hasPaidAccess = hasActiveSubscription(normalizedStatus);
+  const statusLabelMap: Record<SubscriptionStatus, string> = {
+    active: "Active",
+    trialing: "Trialing",
+    past_due: "Past Due",
+    canceled: "Canceled",
+    unpaid: "Unpaid",
+    incomplete: "Payment Incomplete",
+    incomplete_expired: "Checkout Expired",
+    paused: "Paused",
+    inactive: "Inactive",
+  };
+  const statusToneClassMap: Record<SubscriptionStatus, string> = {
+    active: "bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30",
+    trialing:
+      "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
+    past_due:
+      "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+    canceled:
+      "text-destructive border-destructive/30 bg-destructive/10",
+    unpaid: "text-destructive border-destructive/30 bg-destructive/10",
+    incomplete:
+      "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+    incomplete_expired:
+      "text-destructive border-destructive/30 bg-destructive/10",
+    paused:
+      "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+    inactive: "text-muted-foreground border-border bg-muted/40",
+  };
 
   async function handleManageBilling() {
     setLoadingPortal(true);
@@ -182,18 +218,15 @@ export function BillingPageClient({
               {/* Top row: plan info (left) ↔ actions (right, centered) */}
               <div className="flex items-center justify-between gap-4">
                 <div className="space-y-2">
-                  {subscriptionStatus === "canceled" ? (
-                    <Badge
-                      variant="outline"
-                      className="text-xs text-destructive border-destructive/30"
-                    >
-                      Canceled
-                    </Badge>
-                  ) : (
-                    <Badge className="bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30 text-xs">
-                      Active
-                    </Badge>
-                  )}
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-xs",
+                      statusToneClassMap[normalizedStatus],
+                    )}
+                  >
+                    {statusLabelMap[normalizedStatus]}
+                  </Badge>
                   <div className="flex items-end gap-2">
                     <div className="flex items-center gap-2.5">
                       {currentDisplay.icon}
@@ -217,7 +250,7 @@ export function BillingPageClient({
                     Change Plan
                     <ArrowRight className="h-4 w-4 ml-1.5" />
                   </Button>
-                  {effectivePlan !== "basic" && (
+                  {billingIsManageable && (
                     <button
                       onClick={handleManageBilling}
                       className="text-sm text-muted-foreground hover:text-primary transition-colors cursor-pointer"
@@ -229,11 +262,11 @@ export function BillingPageClient({
               </div>
 
               {/* Info rows */}
-              {subscriptionPeriodEnd && subscriptionStatus !== "canceled" && (
+              {subscriptionPeriodEnd && billingIsManageable && (
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
-                      Next billing date
+                      {hasPaidAccess ? "Next billing date" : "Billing period end"}
                     </span>
                     <span className="font-medium">
                       {new Date(subscriptionPeriodEnd).toLocaleDateString(
@@ -341,7 +374,7 @@ export function BillingPageClient({
           </Card>
 
           {/* Cancel subscription */}
-          {effectivePlan !== "basic" && subscriptionStatus !== "canceled" && (
+          {billingIsManageable && normalizedStatus !== "canceled" && (
             <div className="flex justify-center pt-2">
               <button
                 onClick={handleManageBilling}
@@ -394,7 +427,7 @@ export function BillingPageClient({
             <CardContent className="px-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold">Payment Method</h3>
-                {effectivePlan !== "basic" && (
+                {billingIsManageable && (
                   <button
                     onClick={handleManageBilling}
                     className="text-sm text-primary hover:underline cursor-pointer"
@@ -403,7 +436,7 @@ export function BillingPageClient({
                   </button>
                 )}
               </div>
-              {effectivePlan !== "basic" ? (
+              {billingIsManageable ? (
                 <div className="flex items-center gap-3">
                   <div className="rounded-lg border bg-muted/50 p-2">
                     <CreditCard className="h-4 w-4 text-muted-foreground" />
@@ -411,7 +444,8 @@ export function BillingPageClient({
                   <div>
                     <p className="text-sm font-medium">Managed via Stripe</p>
                     <p className="text-sm text-muted-foreground">
-                      Click &quot;Update&quot; to manage payment methods
+                      Open the billing portal to manage payment methods and your
+                      subscription
                     </p>
                   </div>
                 </div>
@@ -444,22 +478,27 @@ export function BillingPageClient({
                 <div>
                   <p className="font-medium">Need help?</p>
                   <p className="text-sm text-muted-foreground mt-0.5">
-                    Manage invoices, update payment info, or resolve billing
-                    issues through the Stripe portal.
+                    {billingIsManageable
+                      ? "Manage invoices, update payment info, or resolve billing issues through the Stripe portal."
+                      : "Choose a paid plan to start your subscription and unlock billing management."}
                   </p>
                 </div>
                 <Button
                   variant="outline"
                   className="cursor-pointer"
-                  onClick={handleManageBilling}
-                  disabled={loadingPortal}
+                  onClick={
+                    billingIsManageable
+                      ? handleManageBilling
+                      : () => router.push("/pricing")
+                  }
+                  disabled={billingIsManageable ? loadingPortal : false}
                 >
-                  {loadingPortal ? (
+                  {billingIsManageable && loadingPortal ? (
                     <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
                   ) : (
                     <ExternalLink className="h-4 w-4 mr-1.5" />
                   )}
-                  Billing Portal
+                  {billingIsManageable ? "Billing Portal" : "View Plans"}
                 </Button>
               </div>
             </CardContent>

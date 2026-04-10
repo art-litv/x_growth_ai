@@ -1,14 +1,17 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   getPlanLimits,
   getEffectiveLimits,
   isPlanName,
+  normalizeSubscriptionStatus,
+  hasActiveSubscription,
+  canManageBilling,
   PLAN_LIMITS,
   ADMIN_LIMITS,
   getUserPlan,
   checkFeatureAllowed,
   checkNumericLimit,
-  checkDailyAuthorOps,
   incrementPostCount,
 } from "@/lib/plans/limits";
 import { createMockSupabase, createDataBuilder } from "../../helpers/mock-supabase";
@@ -72,6 +75,27 @@ describe("isPlanName", () => {
       expect(isPlanName(plan)).toBe(false);
     },
   );
+});
+
+describe("subscription status helpers", () => {
+  it("defaults unknown or empty statuses to inactive", () => {
+    expect(normalizeSubscriptionStatus(undefined)).toBe("inactive");
+    expect(normalizeSubscriptionStatus(null)).toBe("inactive");
+    expect(normalizeSubscriptionStatus("unknown")).toBe("inactive");
+  });
+
+  it("treats only active and trialing as paid access", () => {
+    expect(hasActiveSubscription("active")).toBe(true);
+    expect(hasActiveSubscription("trialing")).toBe(true);
+    expect(hasActiveSubscription("past_due")).toBe(false);
+    expect(hasActiveSubscription("canceled")).toBe(false);
+  });
+
+  it("allows billing management for any started subscription lifecycle", () => {
+    expect(canManageBilling("inactive")).toBe(false);
+    expect(canManageBilling("active")).toBe(true);
+    expect(canManageBilling("canceled")).toBe(true);
+  });
 });
 
 describe("ADMIN_LIMITS", () => {
@@ -169,6 +193,27 @@ describe("getUserPlan", () => {
       message: "DB error",
     });
   });
+
+  it("defaults subscription status to inactive when missing", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "basic",
+        subscription_status: null,
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await getUserPlan(supabase as any, "user-1");
+    expect(result.subscriptionStatus).toBe("inactive");
+  });
 });
 
 describe("checkFeatureAllowed", () => {
@@ -204,6 +249,31 @@ describe("checkFeatureAllowed", () => {
       data: {
         subscription_plan: "basic",
         subscription_status: "active",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkFeatureAllowed(
+      supabase as any,
+      "user-1",
+      "allowAutoposting",
+    );
+    expect(result).toBe(false);
+  });
+
+  it("returns false for users without an active subscription", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "pro",
+        subscription_status: "past_due",
         monthly_post_count: 0,
         monthly_post_reset_at: null,
         subscription_period_end: null,
@@ -303,6 +373,33 @@ describe("checkNumericLimit", () => {
     );
     expect(result.allowed).toBe(false);
     expect(result.max).toBe(100);
+  });
+
+  it("returns zero allowance for inactive subscriptions", async () => {
+    const supabase = createMockSupabase();
+    const builder = createDataBuilder(null);
+    builder.single = vi.fn().mockResolvedValue({
+      data: {
+        subscription_plan: "max",
+        subscription_status: "canceled",
+        monthly_post_count: 0,
+        monthly_post_reset_at: null,
+        subscription_period_end: null,
+        is_admin: false,
+        plan_limits_override: null,
+      },
+      error: null,
+    });
+    supabase._mockTable("users", builder);
+
+    const result = await checkNumericLimit(
+      supabase as any,
+      "user-1",
+      "maxAuthors",
+      10,
+    );
+    expect(result.allowed).toBe(false);
+    expect(result.max).toBe(0);
   });
 });
 

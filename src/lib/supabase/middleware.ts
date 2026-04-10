@@ -7,11 +7,12 @@ import {
   getDefaultDashboardPath,
 } from "@/lib/organization/access";
 import { getOrganizationContextForUser } from "@/lib/organization/server";
-import { isPlanName } from "@/lib/plans/limits";
+import { hasActiveSubscription } from "@/lib/plans/limits";
 import { createServiceClient } from "@/lib/supabase/server";
 import { ensureUserAndOrganizationAccess } from "@/lib/organization/service";
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -60,18 +61,28 @@ export async function updateSession(request: NextRequest) {
   );
 
   // API routes handle their own authentication
-  const isApiRoute = request.nextUrl.pathname.startsWith("/api");
+  const isApiRoute = pathname.startsWith("/api");
 
   // Block suspended users from all API routes
   if (isApiRoute && user) {
     const organizationContext = await getOrganizationContextForUser(user.id);
-    if (!canAccessApiPath(request.nextUrl.pathname, organizationContext.capabilities)) {
+    if (!canAccessApiPath(pathname, organizationContext.capabilities)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const subscriptionExemptApiRoutes = [
+      "/api/stripe/checkout",
+      "/api/stripe/portal",
+      "/api/stripe/webhook",
+      "/api/account/delete",
+    ];
+    const isSubscriptionExemptApiRoute = subscriptionExemptApiRoutes.some(
+      (route) => pathname.startsWith(route),
+    );
+
     const { data: apiUserData } = await supabase
       .from("users")
-      .select("is_suspended")
+      .select("is_suspended, subscription_status")
       .eq("id", user.id)
       .single();
 
@@ -82,12 +93,22 @@ export async function updateSession(request: NextRequest) {
       );
     }
 
+    if (
+      !isSubscriptionExemptApiRoute &&
+      !hasActiveSubscription(apiUserData?.subscription_status)
+    ) {
+      return NextResponse.json(
+        { error: "Active subscription required" },
+        { status: 402 },
+      );
+    }
+
     // API routes handle their own auth beyond suspension check
     return supabaseResponse;
   }
 
   // Cron routes require a shared secret
-  const isCronRoute = request.nextUrl.pathname.startsWith("/api/cron");
+  const isCronRoute = pathname.startsWith("/api/cron");
   if (isCronRoute) {
     const cronSecret = request.headers.get("x-cron-secret");
     if (!process.env.CRON_SECRET || cronSecret !== process.env.CRON_SECRET) {
@@ -111,7 +132,7 @@ export async function updateSession(request: NextRequest) {
   if (user && !isPublicRoute) {
     const { data: userData, error } = await supabase
       .from("users")
-      .select("onboarding_completed, is_admin, subscription_plan")
+      .select("onboarding_completed, is_admin, subscription_status")
       .eq("id", user.id)
       .single();
 
@@ -124,12 +145,11 @@ export async function updateSession(request: NextRequest) {
     }
 
     if (userData && !userData.onboarding_completed) {
-      const currentPlan = isPlanName(userData.subscription_plan)
-        ? userData.subscription_plan
-        : "basic";
-      const requiresSubscription = currentPlan === "basic";
-      const isPricingPage = request.nextUrl.pathname.startsWith("/pricing");
-      const isOnboardingPage = request.nextUrl.pathname.startsWith("/onboarding");
+      const requiresSubscription = !hasActiveSubscription(
+        userData.subscription_status,
+      );
+      const isPricingPage = pathname.startsWith("/pricing");
+      const isOnboardingPage = pathname.startsWith("/onboarding");
 
       if (requiresSubscription && !isPricingPage) {
         const url = request.nextUrl.clone();
@@ -145,25 +165,38 @@ export async function updateSession(request: NextRequest) {
       }
     }
 
+    const isPricingPage = pathname.startsWith("/pricing");
+    const isBillingPage = pathname.startsWith("/settings/billing");
+    if (
+      userData.onboarding_completed &&
+      !hasActiveSubscription(userData.subscription_status) &&
+      !isPricingPage &&
+      !isBillingPage
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/pricing";
+      return NextResponse.redirect(url);
+    }
+
     const organizationContext = await getOrganizationContextForUser(user.id);
     if (
-      !request.nextUrl.pathname.startsWith("/onboarding") &&
-      !request.nextUrl.pathname.startsWith("/pricing") &&
-      !request.nextUrl.pathname.startsWith("/beta-expired") &&
+      !pathname.startsWith("/onboarding") &&
+      !pathname.startsWith("/pricing") &&
+      !pathname.startsWith("/beta-expired") &&
       !canAccessDashboardPath(
-        request.nextUrl.pathname,
+        pathname,
         organizationContext.capabilities,
       )
     ) {
       const url = request.nextUrl.clone();
-      url.pathname = request.nextUrl.pathname.startsWith("/content-sources")
+      url.pathname = pathname.startsWith("/content-sources")
         ? getDefaultContentSourcesPath(organizationContext.capabilities)
         : getDefaultDashboardPath(organizationContext.capabilities);
       return NextResponse.redirect(url);
     }
 
     // Check admin access for /admin routes
-    if (request.nextUrl.pathname.startsWith("/admin") && !userData?.is_admin) {
+    if (pathname.startsWith("/admin") && !userData?.is_admin) {
       const url = request.nextUrl.clone();
       url.pathname = "/";
       return NextResponse.redirect(url);
@@ -173,8 +206,7 @@ export async function updateSession(request: NextRequest) {
   // Redirect authenticated users away from login and signup
   if (
     user &&
-    (request.nextUrl.pathname === "/login" ||
-      request.nextUrl.pathname === "/signup")
+    (pathname === "/login" || pathname === "/signup")
   ) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
@@ -185,7 +217,6 @@ export async function updateSession(request: NextRequest) {
   if (user && !isPublicRoute && !isApiRoute) {
     const ua = request.headers.get("user-agent") ?? "";
     const isMobile = /Android.*Mobile|iPhone|iPod|IEMobile|Opera Mini/i.test(ua);
-    const pathname = request.nextUrl.pathname;
     const isMobileExcluded =
       pathname.startsWith("/reply-guy") ||
       pathname.startsWith("/onboarding") ||

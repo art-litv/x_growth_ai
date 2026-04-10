@@ -35,6 +35,24 @@ export async function POST(request: Request) {
       );
     }
 
+    const price = await stripe.prices.retrieve(priceId);
+    if (!price.active) {
+      return NextResponse.json(
+        { error: "Configured Stripe price is inactive" },
+        { status: 400 },
+      );
+    }
+
+    if (!price.recurring) {
+      return NextResponse.json(
+        {
+          error:
+            "Configured Stripe price is not recurring. Create recurring monthly/yearly prices for every paid plan.",
+        },
+        { status: 400 },
+      );
+    }
+
     // Get or create Stripe customer
     const { data: userData } = await supabase
       .from("users")

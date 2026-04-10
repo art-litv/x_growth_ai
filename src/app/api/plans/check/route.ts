@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getUserPlan, getEffectiveLimits, countLimitedAuthors, countAuthorGroups } from "@/lib/plans/limits";
+import {
+  getUserPlan,
+  getEffectiveLimits,
+  countLimitedAuthors,
+  countAuthorGroups,
+  hasActiveSubscription,
+} from "@/lib/plans/limits";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export async function GET(request: Request) {
@@ -23,6 +29,7 @@ export async function GET(request: Request) {
       userPlan.plan,
       userPlan.planLimitsOverride,
     );
+    const hasSubscription = hasActiveSubscription(userPlan.subscriptionStatus);
 
     // If a specific feature is requested, check it
     if (feature) {
@@ -31,7 +38,7 @@ export async function GET(request: Request) {
         return NextResponse.json({
           plan: userPlan.plan,
           feature,
-          allowed: value,
+          allowed: hasSubscription && value,
         });
       }
 
@@ -81,9 +88,9 @@ export async function GET(request: Request) {
       return NextResponse.json({
         plan: userPlan.plan,
         feature,
-        allowed: currentCount < max,
+        allowed: hasSubscription && currentCount < max,
         current: currentCount,
-        max,
+        max: hasSubscription ? max : 0,
       });
     }
 

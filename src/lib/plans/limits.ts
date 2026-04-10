@@ -2,6 +2,16 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
 export type PlanName = "basic" | "pro" | "max";
+export type SubscriptionStatus =
+  | "inactive"
+  | "active"
+  | "trialing"
+  | "past_due"
+  | "canceled"
+  | "unpaid"
+  | "incomplete"
+  | "incomplete_expired"
+  | "paused";
 
 export interface PlanLimits {
   plan: PlanName;
@@ -131,6 +141,35 @@ export function isPlanName(value: string): value is PlanName {
   return value === "basic" || value === "pro" || value === "max";
 }
 
+export function normalizeSubscriptionStatus(
+  value: string | null | undefined,
+): SubscriptionStatus {
+  switch (value) {
+    case "active":
+    case "trialing":
+    case "past_due":
+    case "canceled":
+    case "unpaid":
+    case "incomplete":
+    case "incomplete_expired":
+    case "paused":
+      return value;
+    default:
+      return "inactive";
+  }
+}
+
+export function hasActiveSubscription(
+  status: string | null | undefined,
+): boolean {
+  const normalizedStatus = normalizeSubscriptionStatus(status);
+  return normalizedStatus === "active" || normalizedStatus === "trialing";
+}
+
+export function canManageBilling(status: string | null | undefined): boolean {
+  return normalizeSubscriptionStatus(status) !== "inactive";
+}
+
 async function resolveWorkspaceUserId(
   supabase: SupabaseClient,
   userId: string,
@@ -147,7 +186,7 @@ export async function getUserPlan(
   userId: string,
 ): Promise<{
   plan: PlanName;
-  subscriptionStatus: string;
+  subscriptionStatus: SubscriptionStatus;
   monthlyPostCount: number;
   subscriptionPeriodEnd: string | null;
   isAdmin: boolean;
@@ -190,7 +229,7 @@ export async function getUserPlan(
 
   return {
     plan,
-    subscriptionStatus: data.subscription_status ?? "active",
+    subscriptionStatus: normalizeSubscriptionStatus(data.subscription_status),
     monthlyPostCount,
     subscriptionPeriodEnd: data.subscription_period_end ?? null,
     isAdmin: data.is_admin ?? false,
@@ -267,7 +306,13 @@ export async function checkFeatureAllowed(
   userId: string,
   feature: keyof PlanLimits,
 ): Promise<boolean> {
-  const { plan, planLimitsOverride } = await getUserPlan(supabase, userId);
+  const { plan, planLimitsOverride, subscriptionStatus } = await getUserPlan(
+    supabase,
+    userId,
+  );
+  if (!hasActiveSubscription(subscriptionStatus)) {
+    return false;
+  }
   const limits = getEffectiveLimits(plan, planLimitsOverride);
   const value = limits[feature];
   return typeof value === "boolean" ? value : true;
@@ -283,7 +328,17 @@ export async function checkNumericLimit(
   feature: keyof PlanLimits,
   currentCount: number,
 ): Promise<{ allowed: boolean; current: number; max: number }> {
-  const { plan, planLimitsOverride } = await getUserPlan(supabase, userId);
+  const { plan, planLimitsOverride, subscriptionStatus } = await getUserPlan(
+    supabase,
+    userId,
+  );
+  if (!hasActiveSubscription(subscriptionStatus)) {
+    return {
+      allowed: false,
+      current: currentCount,
+      max: 0,
+    };
+  }
   const limits = getEffectiveLimits(plan, planLimitsOverride);
   const max = limits[feature] as number;
   return {

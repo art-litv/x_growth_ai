@@ -22,6 +22,11 @@ For each product:
 4. Click **Add another price** → Recurring → Yearly → set price
 5. Save
 
+Important:
+- Every app plan is paid, including `Basic`
+- Every Stripe price used by the app must be a recurring price, not a one-time payment price
+- If you accidentally configure a one-time price, checkout will now fail fast instead of creating a one-off payment
+
 After creating all products, copy each **Price ID** (starts with `price_`) from the product detail page.
 
 ## 3. Configure Environment Variables

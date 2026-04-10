@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe/client";
 import { getPlanFromPriceId, STRIPE_WEBHOOK_SECRET } from "@/lib/stripe/config";
 import { createClient } from "@supabase/supabase-js";
@@ -8,6 +9,21 @@ const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
+
+function mapSubscriptionStatus(status: Stripe.Subscription.Status) {
+  const statusMap: Record<Stripe.Subscription.Status, string> = {
+    active: "active",
+    trialing: "trialing",
+    past_due: "past_due",
+    canceled: "canceled",
+    unpaid: "unpaid",
+    incomplete: "incomplete",
+    incomplete_expired: "incomplete_expired",
+    paused: "paused",
+  };
+
+  return statusMap[status];
+}
 
 export async function POST(request: Request) {
   const body = await request.text();
@@ -66,8 +82,7 @@ export async function POST(request: Request) {
               typeof session.customer === "string"
                 ? session.customer
                 : (session.customer?.id ?? null),
-            subscription_status:
-              subscription.status === "active" ? "active" : "trialing",
+            subscription_status: mapSubscriptionStatus(subscription.status),
             subscription_period_end: periodEnd,
           })
           .eq("id", userId);
@@ -101,14 +116,6 @@ export async function POST(request: Request) {
           const priceId = subscription.items.data[0]?.price?.id ?? "";
           const plan = getPlanFromPriceId(priceId);
 
-          const statusMap: Record<string, string> = {
-            active: "active",
-            trialing: "trialing",
-            past_due: "past_due",
-            canceled: "canceled",
-            unpaid: "unpaid",
-          };
-
           const subItemInner = subscription.items.data[0];
           const periodEndInner = subItemInner?.current_period_end
             ? new Date(subItemInner.current_period_end * 1000).toISOString()
@@ -118,7 +125,7 @@ export async function POST(request: Request) {
             .from("users")
             .update({
               subscription_plan: plan,
-              subscription_status: statusMap[subscription.status] ?? "active",
+              subscription_status: mapSubscriptionStatus(subscription.status),
               subscription_period_end: periodEndInner,
             })
             .eq("id", user.id);
@@ -132,14 +139,6 @@ export async function POST(request: Request) {
         const priceId = subscription.items.data[0]?.price?.id ?? "";
         const plan = getPlanFromPriceId(priceId);
 
-        const statusMap: Record<string, string> = {
-          active: "active",
-          trialing: "trialing",
-          past_due: "past_due",
-          canceled: "canceled",
-          unpaid: "unpaid",
-        };
-
         const subItemOuter = subscription.items.data[0];
         const periodEndOuter = subItemOuter?.current_period_end
           ? new Date(subItemOuter.current_period_end * 1000).toISOString()
@@ -149,7 +148,7 @@ export async function POST(request: Request) {
           .from("users")
           .update({
             subscription_plan: plan,
-            subscription_status: statusMap[subscription.status] ?? "active",
+            subscription_status: mapSubscriptionStatus(subscription.status),
             subscription_period_end: periodEndOuter,
           })
           .eq("id", userId);
@@ -182,6 +181,7 @@ export async function POST(request: Request) {
               subscription_plan: "basic",
               subscription_status: "canceled",
               stripe_subscription_id: null,
+              subscription_period_end: null,
             })
             .eq("id", targetUserId);
 
