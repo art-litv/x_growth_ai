@@ -28,6 +28,29 @@ function getSubscriptionPeriodEnd(subscription: Stripe.Subscription) {
   return null;
 }
 
+function parseIsoTimestamp(value: string | null | undefined): number | null {
+  if (!value) {
+    return null;
+  }
+
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function hasBillingCycleRenewed(
+  previousCycleEnd: string | null | undefined,
+  nextCycleEnd: string | null | undefined,
+  now = Date.now(),
+) {
+  const previousCycleEndMs = parseIsoTimestamp(previousCycleEnd);
+  const nextCycleEndMs = parseIsoTimestamp(nextCycleEnd);
+
+  return previousCycleEndMs !== null &&
+    nextCycleEndMs !== null &&
+    nextCycleEndMs > previousCycleEndMs &&
+    previousCycleEndMs <= now;
+}
+
 async function createTestSubscriptionCheckoutSession({
   customerId,
   userId,
@@ -213,6 +236,21 @@ export async function POST(request: Request) {
       });
     }
 
+    const nextPeriodEnd = getSubscriptionPeriodEnd(subscription);
+    const { data: existingUser } = await serviceClient
+      .from("users")
+      .select("subscription_period_end, monthly_post_reset_at")
+      .eq("id", user.id)
+      .maybeSingle<{
+        subscription_period_end: string | null;
+        monthly_post_reset_at: string | null;
+      }>();
+
+    const previousCycleEnd =
+      existingUser?.subscription_period_end ??
+      existingUser?.monthly_post_reset_at ??
+      null;
+
     const { error: updateError } = await serviceClient
       .from("users")
       .update({
@@ -221,8 +259,11 @@ export async function POST(request: Request) {
         stripe_customer_id: customerId,
         stripe_subscription_id: subscription.id,
         subscription_status: mapSubscriptionStatus(subscription.status),
-        subscription_period_end: getSubscriptionPeriodEnd(subscription),
-        monthly_post_reset_at: getSubscriptionPeriodEnd(subscription),
+        subscription_period_end: nextPeriodEnd,
+        monthly_post_reset_at: nextPeriodEnd,
+        ...(hasBillingCycleRenewed(previousCycleEnd, nextPeriodEnd)
+          ? { monthly_post_count: 0 }
+          : {}),
       })
       .eq("id", user.id);
 

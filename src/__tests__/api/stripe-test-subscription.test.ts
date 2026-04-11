@@ -4,6 +4,9 @@ const mockGetUser = vi.fn();
 const mockAuthSingle = vi.fn();
 const mockServiceUpdateEq = vi.fn();
 const mockServiceUpdate = vi.fn(() => ({ eq: mockServiceUpdateEq }));
+const mockServiceMaybeSingle = vi.fn();
+const mockServiceSelectEq = vi.fn(() => ({ maybeSingle: mockServiceMaybeSingle }));
+const mockServiceSelect = vi.fn(() => ({ eq: mockServiceSelectEq }));
 const mockCustomersCreate = vi.fn();
 const mockCustomersList = vi.fn();
 const mockCheckoutSessionCreate = vi.fn();
@@ -36,6 +39,7 @@ const mockServiceFrom = vi.fn((table: string) => {
   }
 
   return {
+    select: mockServiceSelect,
     update: mockServiceUpdate,
   };
 });
@@ -110,6 +114,13 @@ describe("POST /api/stripe/test-subscription", () => {
     mockCustomersList.mockResolvedValue({ data: [] });
     mockCheckoutSessionCreate.mockResolvedValue({
       url: "https://checkout.stripe.test/session_123",
+    });
+    mockServiceMaybeSingle.mockResolvedValue({
+      data: {
+        subscription_period_end: "2024-01-01T00:00:00.000Z",
+        monthly_post_reset_at: "2024-01-01T00:00:00.000Z",
+      },
+      error: null,
     });
     mockServiceUpdateEq.mockResolvedValue({ error: null });
   });
@@ -202,6 +213,7 @@ describe("POST /api/stripe/test-subscription", () => {
         stripe_customer_id: "cus_existing",
         stripe_subscription_id: "sub_existing",
         subscription_status: "active",
+        monthly_post_count: 0,
         monthly_post_reset_at: new Date(1_800_000_000 * 1000).toISOString(),
       }),
     );

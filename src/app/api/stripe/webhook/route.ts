@@ -25,6 +25,58 @@ function mapSubscriptionStatus(status: Stripe.Subscription.Status) {
   return statusMap[status];
 }
 
+function getSubscriptionPeriodEnd(
+  subscription: Stripe.Subscription,
+): string | null {
+  const item = subscription.items.data[0];
+  if (!item?.current_period_end) {
+    return null;
+  }
+
+  return new Date(item.current_period_end * 1000).toISOString();
+}
+
+function parseIsoTimestamp(value: string | null | undefined): number | null {
+  if (!value) {
+    return null;
+  }
+
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function hasBillingCycleRenewed(
+  previousCycleEnd: string | null | undefined,
+  nextCycleEnd: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  const previousCycleEndMs = parseIsoTimestamp(previousCycleEnd);
+  const nextCycleEndMs = parseIsoTimestamp(nextCycleEnd);
+
+  if (previousCycleEndMs === null || nextCycleEndMs === null) {
+    return false;
+  }
+
+  return nextCycleEndMs > previousCycleEndMs && previousCycleEndMs <= now;
+}
+
+async function getExistingCycleEnd(userId: string): Promise<string | null> {
+  const { data: existingUser } = await supabaseAdmin
+    .from("users")
+    .select("subscription_period_end, monthly_post_reset_at")
+    .eq("id", userId)
+    .maybeSingle<{
+      subscription_period_end: string | null;
+      monthly_post_reset_at: string | null;
+    }>();
+
+  return (
+    existingUser?.subscription_period_end ??
+    existingUser?.monthly_post_reset_at ??
+    null
+  );
+}
+
 export async function POST(request: Request) {
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
@@ -72,6 +124,7 @@ export async function POST(request: Request) {
         const periodEnd = subItem?.current_period_end
           ? new Date(subItem.current_period_end * 1000).toISOString()
           : null;
+        const previousCycleEnd = await getExistingCycleEnd(userId);
 
         await supabaseAdmin
           .from("users")
@@ -85,6 +138,9 @@ export async function POST(request: Request) {
             subscription_status: mapSubscriptionStatus(subscription.status),
             subscription_period_end: periodEnd,
             monthly_post_reset_at: periodEnd,
+            ...(hasBillingCycleRenewed(previousCycleEnd, periodEnd)
+              ? { monthly_post_count: 0 }
+              : {}),
           })
           .eq("id", userId);
 
@@ -121,6 +177,7 @@ export async function POST(request: Request) {
           const periodEndInner = subItemInner?.current_period_end
             ? new Date(subItemInner.current_period_end * 1000).toISOString()
             : null;
+          const previousCycleEnd = await getExistingCycleEnd(user.id);
 
           await supabaseAdmin
             .from("users")
@@ -129,6 +186,9 @@ export async function POST(request: Request) {
               subscription_status: mapSubscriptionStatus(subscription.status),
               subscription_period_end: periodEndInner,
               monthly_post_reset_at: periodEndInner,
+              ...(hasBillingCycleRenewed(previousCycleEnd, periodEndInner)
+                ? { monthly_post_count: 0 }
+                : {}),
             })
             .eq("id", user.id);
 
@@ -145,6 +205,7 @@ export async function POST(request: Request) {
         const periodEndOuter = subItemOuter?.current_period_end
           ? new Date(subItemOuter.current_period_end * 1000).toISOString()
           : null;
+        const previousCycleEnd = await getExistingCycleEnd(userId);
 
         await supabaseAdmin
           .from("users")
@@ -153,6 +214,9 @@ export async function POST(request: Request) {
             subscription_status: mapSubscriptionStatus(subscription.status),
             subscription_period_end: periodEndOuter,
             monthly_post_reset_at: periodEndOuter,
+            ...(hasBillingCycleRenewed(previousCycleEnd, periodEndOuter)
+              ? { monthly_post_count: 0 }
+              : {}),
           })
           .eq("id", userId);
 

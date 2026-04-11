@@ -5,7 +5,11 @@ const mockRetrieveSubscription = vi.fn();
 const mockUpdateEq = vi.fn();
 const mockUsersUpdate = vi.fn(() => ({ eq: mockUpdateEq }));
 const mockSelectSingle = vi.fn();
-const mockSelectEq = vi.fn(() => ({ single: mockSelectSingle }));
+const mockSelectMaybeSingle = vi.fn();
+const mockSelectEq = vi.fn(() => ({
+  single: mockSelectSingle,
+  maybeSingle: mockSelectMaybeSingle,
+}));
 const mockUsersSelect = vi.fn(() => ({ eq: mockSelectEq }));
 const mockSupabaseAdmin = {
   from: vi.fn((table: string) => {
@@ -51,6 +55,13 @@ describe("POST /api/stripe/webhook", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role";
     mockUpdateEq.mockResolvedValue({ error: null });
     mockSelectSingle.mockResolvedValue({ data: { id: "user-2" }, error: null });
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        subscription_period_end: null,
+        monthly_post_reset_at: null,
+      },
+      error: null,
+    });
   });
 
   it("returns 400 when the signature is missing", async () => {
@@ -96,6 +107,7 @@ describe("POST /api/stripe/webhook", () => {
       },
     });
     mockRetrieveSubscription.mockResolvedValue({
+      id: "sub_123",
       items: {
         data: [
           {
@@ -171,6 +183,52 @@ describe("POST /api/stripe/webhook", () => {
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-2");
+  });
+
+  it("resets usage when a renewed subscription advances to a new billing cycle", async () => {
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_renewed",
+          metadata: { supabase_user_id: "user-1" },
+          status: "active",
+          items: {
+            data: [
+              {
+                price: { id: "price_test_daily" },
+                current_period_end: 2_000_000_000,
+              },
+            ],
+          },
+        },
+      },
+    });
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        subscription_period_end: "2023-11-14T22:13:20.000Z",
+        monthly_post_reset_at: "2023-11-14T22:13:20.000Z",
+      },
+      error: null,
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        monthly_post_count: 0,
+      }),
+    );
+    expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
   });
 
   it("handles customer.subscription.deleted by resetting the user to basic", async () => {
