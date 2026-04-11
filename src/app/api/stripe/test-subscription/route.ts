@@ -3,53 +3,7 @@ import type Stripe from "stripe";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe/client";
 import { STRIPE_TEST_DAILY_PRICE_ID } from "@/lib/stripe/config";
-
-function mapSubscriptionStatus(status: Stripe.Subscription.Status) {
-  const statusMap: Record<Stripe.Subscription.Status, string> = {
-    active: "active",
-    trialing: "trialing",
-    past_due: "past_due",
-    canceled: "canceled",
-    unpaid: "unpaid",
-    incomplete: "incomplete",
-    incomplete_expired: "incomplete_expired",
-    paused: "paused",
-  };
-
-  return statusMap[status];
-}
-
-function getSubscriptionPeriodEnd(subscription: Stripe.Subscription) {
-  const item = subscription.items.data[0];
-  if (item?.current_period_end) {
-    return new Date(item.current_period_end * 1000).toISOString();
-  }
-
-  return null;
-}
-
-function parseIsoTimestamp(value: string | null | undefined): number | null {
-  if (!value) {
-    return null;
-  }
-
-  const timestamp = Date.parse(value);
-  return Number.isNaN(timestamp) ? null : timestamp;
-}
-
-function hasBillingCycleRenewed(
-  previousCycleEnd: string | null | undefined,
-  nextCycleEnd: string | null | undefined,
-  now = Date.now(),
-) {
-  const previousCycleEndMs = parseIsoTimestamp(previousCycleEnd);
-  const nextCycleEndMs = parseIsoTimestamp(nextCycleEnd);
-
-  return previousCycleEndMs !== null &&
-    nextCycleEndMs !== null &&
-    nextCycleEndMs > previousCycleEndMs &&
-    previousCycleEndMs <= now;
-}
+import { syncUserSubscriptionRecord } from "@/lib/stripe/subscription-sync";
 
 async function createTestSubscriptionCheckoutSession({
   customerId,
@@ -236,46 +190,18 @@ export async function POST(request: Request) {
       });
     }
 
-    const nextPeriodEnd = getSubscriptionPeriodEnd(subscription);
-    const { data: existingUser } = await serviceClient
-      .from("users")
-      .select("subscription_period_end, monthly_post_reset_at")
-      .eq("id", user.id)
-      .maybeSingle<{
-        subscription_period_end: string | null;
-        monthly_post_reset_at: string | null;
-      }>();
-
-    const previousCycleEnd =
-      existingUser?.subscription_period_end ??
-      existingUser?.monthly_post_reset_at ??
-      null;
-
-    const { error: updateError } = await serviceClient
-      .from("users")
-      .update({
-        subscription_plan: "test",
-        plan_limits_override: null,
-        stripe_customer_id: customerId,
-        stripe_subscription_id: subscription.id,
-        subscription_status: mapSubscriptionStatus(subscription.status),
-        subscription_period_end: nextPeriodEnd,
-        monthly_post_reset_at: nextPeriodEnd,
-        ...(hasBillingCycleRenewed(previousCycleEnd, nextPeriodEnd)
-          ? { monthly_post_count: 0 }
-          : {}),
-      })
-      .eq("id", user.id);
-
-    if (updateError) {
-      return NextResponse.json({ error: updateError.message }, { status: 500 });
-    }
+    const synced = await syncUserSubscriptionRecord({
+      supabase: serviceClient,
+      userId: user.id,
+      subscription,
+      customerId,
+    });
 
     return NextResponse.json({
       success: true,
       subscriptionId: subscription.id,
-      subscriptionStatus: mapSubscriptionStatus(subscription.status),
-      subscriptionPeriodEnd: getSubscriptionPeriodEnd(subscription),
+      subscriptionStatus: synced.subscriptionStatus,
+      subscriptionPeriodEnd: synced.subscriptionPeriodEnd,
     });
   } catch (error) {
     console.error("[stripe/test-subscription] Error:", error);

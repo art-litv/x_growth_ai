@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { getClientOrganizationContext } from "@/lib/organization/client";
 import { type Topic } from "./topics-step";
 
 interface ListMember {
@@ -71,6 +72,17 @@ export function TwitterListsStep({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
+
+  useEffect(() => {
+    getClientOrganizationContext()
+      .then((context) => {
+        setLimitedFreeTrial(
+          context.workspacePlan === "max" &&
+            context.workspaceSubscriptionStatus === "trialing",
+        );
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     loadRecommendedLists();
@@ -220,12 +232,20 @@ export function TwitterListsStep({
   const [selectedImportLists, setSelectedImportLists] = useState<Set<string>>(
     new Set(),
   );
+  const [limitedFreeTrial, setLimitedFreeTrial] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [importedListIds, setImportedListIds] = useState<Set<string>>(
     new Set(),
   );
 
   const openImportDialog = async () => {
+    if (limitedFreeTrial) {
+      toast.error(
+        "During the free trial only one public list can be added. Importing your own lists unlocks after the trial ends.",
+      );
+      return;
+    }
+
     setSelectedImportLists(new Set());
     setImportDialogOpen(true);
     setLoadingUserLists(true);
@@ -361,11 +381,16 @@ export function TwitterListsStep({
             variant="outline"
             size="sm"
             onClick={openImportDialog}
-            disabled={isSaving}
+            disabled={isSaving || limitedFreeTrial}
           >
             <Import className="h-4 w-4 mr-1.5" />
             Import your Lists
           </Button>
+          {limitedFreeTrial && (
+            <span className="text-xs text-muted-foreground">
+              Trial: public lists only
+            </span>
+          )}
           {hasLists && (
             <span className="text-sm text-primary font-medium">
               {selectedIds.size} selected

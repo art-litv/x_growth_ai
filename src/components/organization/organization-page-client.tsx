@@ -22,6 +22,7 @@ import {
   type OrganizationInviteRole,
   type OrganizationRole,
 } from "@/lib/organization/access";
+import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
 
 interface OrganizationMember {
   id: string;
@@ -37,6 +38,8 @@ interface OrganizationMember {
 interface OrganizationPageClientProps {
   initialMembers: OrganizationMember[];
   currentRole: OrganizationRole;
+  trialLimited: boolean;
+  trialEndsAt: string | null;
 }
 
 const inviteRoles: OrganizationInviteRole[] = [
@@ -48,14 +51,29 @@ const inviteRoles: OrganizationInviteRole[] = [
 export function OrganizationPageClient({
   initialMembers,
   currentRole,
+  trialLimited,
+  trialEndsAt,
 }: OrganizationPageClientProps) {
   const [members, setMembers] = useState(initialMembers);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<OrganizationInviteRole>("reply_guy");
   const [isInviting, setIsInviting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const trialActionMessage =
+    "During the Max trial you can review the Organization workspace, but inviting and managing members unlocks after the trial ends.";
+  const formattedTrialEnd = trialEndsAt
+    ? new Date(trialEndsAt).toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
 
   const inviteMember = async () => {
+    if (trialLimited) {
+      return;
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) {
       toast.error("Email is required");
@@ -90,6 +108,10 @@ export function OrganizationPageClient({
   };
 
   const removeMember = async (member: OrganizationMember) => {
+    if (trialLimited) {
+      return;
+    }
+
     setDeletingId(member.id);
     try {
       const response = await fetch("/api/organization/members", {
@@ -123,6 +145,15 @@ export function OrganizationPageClient({
         infoTooltip="Available on Max. Invited members skip onboarding and work directly inside the owner’s existing dashboard context."
       />
 
+      {trialLimited && (
+        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
+          Max trial access is active
+          {formattedTrialEnd ? ` until ${formattedTrialEnd}` : ""}. You can
+          review this workspace now. Inviting and managing members unlocks
+          after the trial.
+        </div>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -137,10 +168,12 @@ export function OrganizationPageClient({
               placeholder="manager@example.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+              disabled={trialLimited}
             />
             <Select
               value={role}
               onValueChange={(value) => setRole(value as OrganizationInviteRole)}
+              disabled={trialLimited}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select role" />
@@ -153,9 +186,15 @@ export function OrganizationPageClient({
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={inviteMember} disabled={isInviting}>
-              Invite
-            </Button>
+            <FeatureLimitedTooltip
+              disabled={trialLimited}
+              content={trialActionMessage}
+              className="w-full md:w-auto"
+            >
+              <Button onClick={inviteMember} disabled={isInviting || trialLimited}>
+                Invite
+              </Button>
+            </FeatureLimitedTooltip>
           </div>
 
           <div className="grid gap-3 md:grid-cols-3">
@@ -224,15 +263,20 @@ export function OrganizationPageClient({
                 </div>
 
                 {canDelete ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => removeMember(member)}
-                    disabled={deletingId === member.id}
+                  <FeatureLimitedTooltip
+                    disabled={trialLimited}
+                    content={trialActionMessage}
                   >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Remove
-                  </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => removeMember(member)}
+                      disabled={deletingId === member.id || trialLimited}
+                    >
+                      <Trash2 className="mr-2 h-4 w-4" />
+                      Remove
+                    </Button>
+                  </FeatureLimitedTooltip>
                 ) : (
                   <span className="text-sm text-muted-foreground">
                     Protected

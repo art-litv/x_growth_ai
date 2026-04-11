@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { getOrganizationContextForUser } from "@/lib/organization/server";
 import { OrganizationPageClient } from "@/components/organization/organization-page-client";
+import { getUserPlan, isLimitedFreeTrial } from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,13 @@ export default async function OrganizationPage() {
   }
 
   const context = await getOrganizationContextForUser(user.id);
+  const userPlan = await getUserPlan(supabase, user.id);
+  const trialLimited =
+    userPlan.plan === "max" &&
+    isLimitedFreeTrial(
+      userPlan.subscriptionStatus,
+      userPlan.planLimitsOverride,
+    );
   if (!context.capabilities.canAccessOrganization) {
     redirect("/");
   }
@@ -33,6 +41,8 @@ export default async function OrganizationPage() {
     <OrganizationPageClient
       initialMembers={members || []}
       currentRole={context.role}
+      trialLimited={trialLimited}
+      trialEndsAt={userPlan.subscriptionPeriodEnd}
     />
   );
 }

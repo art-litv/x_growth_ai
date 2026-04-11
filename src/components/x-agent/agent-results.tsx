@@ -26,12 +26,15 @@ import remarkGfm from "remark-gfm";
 import type { AgentRun } from "@/lib/x-agent/use-agent-stream";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
 
 interface AgentResultsProps {
   currentRun: AgentRun;
   isRunning: boolean;
   error: string | null;
   onAddToContentMachine: (postId: string) => Promise<void>;
+  trialLimited?: boolean;
+  trialLimitedMessage?: string;
 }
 
 function getFaviconUrl(url: string): string {
@@ -72,6 +75,8 @@ export function AgentResults({
   isRunning,
   error,
   onAddToContentMachine,
+  trialLimited = false,
+  trialLimitedMessage = "",
 }: AgentResultsProps) {
   const [researchDialogOpen, setResearchDialogOpen] = useState(false);
   const [processExpanded, setProcessExpanded] = useState(false);
@@ -85,6 +90,10 @@ export function AgentResults({
   };
 
   const handleAddToContentMachine = async (postId: string, index: number) => {
+    if (trialLimited) {
+      return;
+    }
+
     setAddingIndex(index);
     try {
       await onAddToContentMachine(postId);
@@ -242,29 +251,36 @@ export function AgentResults({
                     )}
                     {copiedIndex === i ? "Copied" : "Copy"}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={cn(
-                      "h-6 text-[11px] px-2",
-                      post.added_to_content_machine && "text-green-600",
-                    )}
-                    disabled={
-                      post.added_to_content_machine || addingIndex === i
-                    }
-                    onClick={() => handleAddToContentMachine(post.id, i)}
+                  <FeatureLimitedTooltip
+                    disabled={trialLimited}
+                    content={trialLimitedMessage}
                   >
-                    {addingIndex === i ? (
-                      <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                    ) : post.added_to_content_machine ? (
-                      <Check className="h-3 w-3 mr-1" />
-                    ) : (
-                      <Plus className="h-3 w-3 mr-1" />
-                    )}
-                    {post.added_to_content_machine
-                      ? "Added"
-                      : "Add to Content Machine"}
-                  </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={cn(
+                        "h-6 text-[11px] px-2",
+                        post.added_to_content_machine && "text-green-600",
+                      )}
+                      disabled={
+                        post.added_to_content_machine ||
+                        addingIndex === i ||
+                        trialLimited
+                      }
+                      onClick={() => handleAddToContentMachine(post.id, i)}
+                    >
+                      {addingIndex === i ? (
+                        <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                      ) : post.added_to_content_machine ? (
+                        <Check className="h-3 w-3 mr-1" />
+                      ) : (
+                        <Plus className="h-3 w-3 mr-1" />
+                      )}
+                      {post.added_to_content_machine
+                        ? "Added"
+                        : "Add to Content Machine"}
+                    </Button>
+                  </FeatureLimitedTooltip>
                 </div>
               </div>
             ))}

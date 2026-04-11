@@ -2,6 +2,17 @@ export interface ClientOrganizationContext {
   authUserId: string;
   accountUserId: string;
   workspacePlan: "basic" | "test" | "pro" | "max";
+  workspaceSubscriptionStatus:
+    | "inactive"
+    | "active"
+    | "trialing"
+    | "past_due"
+    | "canceled"
+    | "unpaid"
+    | "incomplete"
+    | "incomplete_expired"
+    | "paused";
+  workspaceSubscriptionPeriodEnd: string | null;
   role: "owner" | "admin" | "reply_guy" | "content_creator";
   capabilities: {
     canAccessDashboard: boolean;

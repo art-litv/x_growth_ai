@@ -14,7 +14,14 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
-import { type PlanName, PLAN_LIMITS, isPlanName } from "@/lib/plans/limits";
+import {
+  type PlanName,
+  getEffectiveLimits,
+  getDailyGoalLimits,
+  isLimitedFreeTrial,
+  isPlanName,
+  normalizeSubscriptionStatus,
+} from "@/lib/plans/limits";
 import { TimezoneAutoSync } from "@/components/timezone-auto-sync";
 
 const STEPS = [
@@ -62,6 +69,11 @@ export default function OnboardingPage() {
   const [canProceed, setCanProceed] = useState(false);
   const [communitiesSelected, setCommunitiesSelected] = useState(0);
   const [userPlan, setUserPlan] = useState<PlanName>("basic");
+  const [subscriptionStatus, setSubscriptionStatus] = useState("inactive");
+  const [planLimitsOverride, setPlanLimitsOverride] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
@@ -98,16 +110,21 @@ export default function OnboardingPage() {
       if (user) {
         const { data } = await supabase
           .from("users")
-          .select("subscription_plan")
+          .select("subscription_plan, subscription_status, plan_limits_override")
           .eq("id", user.id)
           .single();
         if (data && isPlanName(data.subscription_plan)) {
           setUserPlan(data.subscription_plan);
         }
+        setSubscriptionStatus(
+          normalizeSubscriptionStatus(data?.subscription_status),
+        );
+        setPlanLimitsOverride(data?.plan_limits_override ?? null);
       }
     })();
 
     setIsHydrated(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Persist step to localStorage (only after hydration)
@@ -223,29 +240,37 @@ export default function OnboardingPage() {
           />
         );
       case "communities":
+        const effectiveLimits = getEffectiveLimits(
+          userPlan,
+          planLimitsOverride as never,
+        );
         return (
           <CommunitiesStep
             onNext={handleNext}
             selectedTopics={selectedTopics}
             onSelectionChange={setCommunitiesSelected}
-            maxCommunities={PLAN_LIMITS[userPlan].maxCommunities}
+            maxCommunities={effectiveLimits.maxCommunities}
           />
         );
       case "keywords":
         return <KeywordsStep onNext={handleNext} />;
       case "preferences": {
-        const planLimits = PLAN_LIMITS[userPlan];
-        const maxDailyPosts = Math.max(
-          1,
-          Math.floor(planLimits.maxPostsPerMonth / 30),
+        const effectiveLimits = getEffectiveLimits(
+          userPlan,
+          planLimitsOverride as never,
         );
+        const dailyGoalLimits = getDailyGoalLimits(effectiveLimits, {
+          limitedFreeTrial: isLimitedFreeTrial(
+            subscriptionStatus,
+            planLimitsOverride as never,
+          ),
+        });
         return (
           <PreferencesStep
             onNext={handleComplete}
             isLoading={isLoading}
-            maxLikes={planLimits.maxDailyReplyGuyPosts}
-            maxComments={planLimits.maxDailyReplyGuyPosts}
-            maxPosts={maxDailyPosts}
+            maxComments={dailyGoalLimits.comments}
+            maxPosts={dailyGoalLimits.posts}
           />
         );
       }

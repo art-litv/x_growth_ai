@@ -22,6 +22,7 @@ import { AgentProgress } from "./agent-progress";
 import { RunHistory } from "./run-history";
 import { useAgentStream, type AgentRun } from "@/lib/x-agent/use-agent-stream";
 import { toast } from "sonner";
+import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
 
 interface DataGroup {
   id: string;
@@ -47,6 +48,8 @@ interface PastedLink {
 interface XAgentPageClientProps {
   isAdmin: boolean;
   userTimezone: string;
+  trialLimited: boolean;
+  trialEndsAt: string | null;
   initialGroups: DataGroup[];
   initialSettings: AgentSettings;
   initialRuns: AgentRun[];
@@ -55,6 +58,8 @@ interface XAgentPageClientProps {
 export function XAgentPageClient({
   isAdmin,
   userTimezone,
+  trialLimited,
+  trialEndsAt,
   initialGroups,
   initialSettings,
   initialRuns,
@@ -294,6 +299,15 @@ export function XAgentPageClient({
   // Show when user has no sources attached (no groups or all groups have 0 sources)
   const totalSourceCount = groups.reduce((sum, g) => sum + g.source_count, 0);
   const needsSetup = totalSourceCount === 0 && !setupDismissed && runHistory.length === 0;
+  const trialActionMessage =
+    "During the Max trial you can review Agentic Research, but running research, uploading sources, and sending posts to Content Machine unlock after the trial ends.";
+  const formattedTrialEnd = trialEndsAt
+    ? new Date(trialEndsAt).toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
 
   return (
     <div className="relative flex flex-col h-full">
@@ -326,16 +340,31 @@ export function XAgentPageClient({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSourcesDrawerOpen(true)}
+            <FeatureLimitedTooltip
+              disabled={trialLimited}
+              content={trialActionMessage}
             >
-              <Database className="h-4 w-4 mr-1.5" />
-              Sources & Settings
-            </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSourcesDrawerOpen(true)}
+                disabled={trialLimited}
+              >
+                <Database className="h-4 w-4 mr-1.5" />
+                Sources & Settings
+              </Button>
+            </FeatureLimitedTooltip>
           </div>
         </div>
+        {trialLimited && (
+          <div className="mt-4 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
+            Max trial access is active
+            {formattedTrialEnd ? ` until ${formattedTrialEnd}` : ""}. You can
+            review the research workspace now. Running research, uploading
+            sources, and moving results into Content Machine unlock after the
+            trial.
+          </div>
+        )}
       </div>
 
       {/* Main content area */}
@@ -354,6 +383,8 @@ export function XAgentPageClient({
             isRunning={isRunning}
             error={error}
             onAddToContentMachine={handleAddToContentMachine}
+            trialLimited={trialLimited}
+            trialLimitedMessage={trialActionMessage}
           />
         ) : (
           <div className="flex-1 flex items-center justify-center p-6">
@@ -384,6 +415,8 @@ export function XAgentPageClient({
         onRun={handleRun}
         isAdmin={isAdmin}
         onStopRun={handleStopRun}
+        trialLimited={trialLimited}
+        trialLimitedMessage={trialActionMessage}
       />
 
       {/* Drawers */}
@@ -431,12 +464,21 @@ export function XAgentPageClient({
                 </div>
               </div>
               <div className="flex flex-col gap-2">
-                <Button onClick={() => {
-                  setSetupDismissed(true);
-                  setSourcesDrawerOpen(true);
-                }}>
-                  Add Sources
-                </Button>
+                <FeatureLimitedTooltip
+                  disabled={trialLimited}
+                  content={trialActionMessage}
+                  className="w-full"
+                >
+                  <Button
+                    onClick={() => {
+                      setSetupDismissed(true);
+                      setSourcesDrawerOpen(true);
+                    }}
+                    disabled={trialLimited}
+                  >
+                    Add Sources
+                  </Button>
+                </FeatureLimitedTooltip>
                 <Button variant="outline" onClick={() => setSetupDismissed(true)}>
                   Skip for now
                 </Button>

@@ -3,7 +3,12 @@ import { redirect } from "next/navigation";
 import { XAgentPageClient } from "@/components/x-agent/x-agent-page-client";
 import { parseAgentSettingsMeta } from "@/lib/x-agent/agent-settings-meta";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
-import { checkFeatureAllowed } from "@/lib/plans/limits";
+import {
+  getEffectiveLimits,
+  getUserPlan,
+  hasActiveSubscription,
+  isLimitedFreeTrial,
+} from "@/lib/plans/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +20,24 @@ export default async function XAgentPage() {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const allowed = await checkFeatureAllowed(
-    supabase,
-    user.id,
-    "allowAgenticResearch",
+  const userPlan = await getUserPlan(supabase, user.id);
+  const effectiveLimits = getEffectiveLimits(
+    userPlan.plan,
+    userPlan.planLimitsOverride,
   );
-  if (!allowed) redirect("/");
+  const trialLimited =
+    userPlan.plan === "max" &&
+    isLimitedFreeTrial(
+      userPlan.subscriptionStatus,
+      userPlan.planLimitsOverride,
+    );
+
+  if (
+    !hasActiveSubscription(userPlan.subscriptionStatus) ||
+    (!effectiveLimits.allowAgenticResearch && !trialLimited)
+  ) {
+    redirect("/");
+  }
   const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
 
   const { data: userData } = await supabase
@@ -97,6 +114,8 @@ export default async function XAgentPage() {
     <XAgentPageClient
       isAdmin={isAdmin}
       userTimezone={timezone}
+      trialLimited={trialLimited}
+      trialEndsAt={userPlan.subscriptionPeriodEnd}
       initialGroups={groups}
       initialSettings={{
         id: settings?.id || "",

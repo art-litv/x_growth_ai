@@ -11,6 +11,7 @@ import {
   getUserPlan,
   getEffectiveLimits,
   countAuthorGroups,
+  isLimitedFreeTrial,
 } from "@/lib/plans/limits";
 import {
   getMockListMembers,
@@ -92,6 +93,21 @@ export async function POST(request: Request) {
       userPlan.plan,
       userPlan.planLimitsOverride,
     );
+    const limitedFreeTrial = isLimitedFreeTrial(
+      userPlan.subscriptionStatus,
+      userPlan.planLimitsOverride,
+    );
+
+    if (limitedFreeTrial) {
+      return NextResponse.json(
+        {
+          error:
+            "During the free trial only one public list can be added. Importing private lists unlocks after the trial ends.",
+          code: "TRIAL_RESTRICTED",
+        },
+        { status: 403 },
+      );
+    }
 
     // Check author group limit
     const currentGroupCount = await countAuthorGroups(supabase, user.id);

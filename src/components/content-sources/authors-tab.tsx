@@ -197,6 +197,7 @@ export function AuthorsTab({
   );
 
   const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
+  const [limitedFreeTrial, setLimitedFreeTrial] = useState(false);
   const [hasAuthorsSource, setHasAuthorsSource] = useState(false);
   const [autoIncludeInSources, setAutoIncludeInSources] = useState(true);
 
@@ -220,7 +221,9 @@ export function AuthorsTab({
   const supabase = createClient();
 
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
-  const privateImportQuotaLabel = `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} authors from private groups can be added this month`;
+  const privateImportQuotaLabel = limitedFreeTrial
+    ? "Private list imports are unavailable during the free trial"
+    : `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} authors from private groups can be added this month`;
 
   useEffect(() => {
     setRemainingPrivateImports(authorImportQuota.remainingPrivate);
@@ -228,6 +231,14 @@ export function AuthorsTab({
 
   useEffect(() => {
     loadGroups();
+    getClientOrganizationContext()
+      .then((context) => {
+        setLimitedFreeTrial(
+          context.workspacePlan === "max" &&
+            context.workspaceSubscriptionStatus === "trialing",
+        );
+      })
+      .catch(() => {});
     fetch("/api/plans/check?feature=maxAuthorGroups")
       .then((r) => r.json())
       .then((d) => {
@@ -243,6 +254,7 @@ export function AuthorsTab({
         setHasAuthorsSource(hasAuthors);
       })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Set collapsible defaults for new groups; persist to localStorage
@@ -620,7 +632,6 @@ export function AuthorsTab({
 
   const toggleAuthorSelection = (
     author: TwitterFollowing | RecommendedAuthor,
-    _source: "following" | "recommended",
   ) => {
     const twitterId =
       "twitter_user_id" in author ? author.twitter_user_id : author.id;
@@ -855,7 +866,10 @@ export function AuthorsTab({
         const data = await response.json();
 
         if (!response.ok) {
-          if (data.code === "LIMIT_REACHED") {
+          if (
+            data.code === "LIMIT_REACHED" ||
+            data.code === "TRIAL_RESTRICTED"
+          ) {
             toast.error(data.error);
             break;
           }
@@ -924,10 +938,27 @@ export function AuthorsTab({
             <Globe className="h-4 w-4 mr-2" />
             Add Public List
           </Button>
-          <Button variant="outline" onClick={openImportDialog}>
-            <Import className="h-4 w-4 mr-2" />
-            Import List
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button
+                  variant="outline"
+                  onClick={openImportDialog}
+                  disabled={limitedFreeTrial}
+                >
+                  <Import className="h-4 w-4 mr-2" />
+                  Import List
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-[260px]">
+              <p className="text-xs">
+                {limitedFreeTrial
+                  ? "Free trials allow one public list total. Private list imports unlock after the trial ends."
+                  : `Private list imports reset on ${formatResetDate(authorImportQuota.resetDate)}.`}
+              </p>
+            </TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <div className="inline-flex items-center rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground cursor-default">
@@ -936,8 +967,9 @@ export function AuthorsTab({
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-[260px]">
               <p className="text-xs">
-                Private list imports reset on{" "}
-                {formatResetDate(authorImportQuota.resetDate)}.
+                {limitedFreeTrial
+                  ? "Free trials allow one public list total."
+                  : `Private list imports reset on ${formatResetDate(authorImportQuota.resetDate)}.`}
               </p>
             </TooltipContent>
           </Tooltip>
@@ -1075,7 +1107,7 @@ export function AuthorsTab({
                       }}
                       isSelected={pendingAuthors.has(following.id)}
                       onClick={() =>
-                        toggleAuthorSelection(following, "following")
+                        toggleAuthorSelection(following)
                       }
                     />
                   ))}
@@ -1110,7 +1142,7 @@ export function AuthorsTab({
                       }}
                       isSelected={pendingAuthors.has(author.twitter_user_id)}
                       onClick={() =>
-                        toggleAuthorSelection(author, "recommended")
+                        toggleAuthorSelection(author)
                       }
                     />
                   ))}

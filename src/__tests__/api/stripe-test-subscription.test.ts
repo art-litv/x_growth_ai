@@ -55,6 +55,9 @@ vi.mock("@/lib/supabase/server", () => ({
 
 vi.mock("@/lib/stripe/config", () => ({
   STRIPE_TEST_DAILY_PRICE_ID: "price_test_daily",
+  getPlanFromPriceId: vi.fn((priceId: string) =>
+    priceId === "price_test_daily" ? "test" : "basic"
+  ),
 }));
 
 vi.mock("@/lib/stripe/client", () => ({
@@ -104,12 +107,28 @@ describe("POST /api/stripe/test-subscription", () => {
     mockSubscriptionsRetrieve.mockResolvedValue({
       id: "sub_existing",
       status: "active",
-      items: { data: [{ id: "si_existing", current_period_end: 1_800_000_000 }] },
+      items: {
+        data: [
+          {
+            id: "si_existing",
+            price: { id: "price_test_daily" },
+            current_period_end: 1_800_000_000,
+          },
+        ],
+      },
     });
     mockSubscriptionsUpdate.mockResolvedValue({
       id: "sub_existing",
       status: "active",
-      items: { data: [{ id: "si_existing", current_period_end: 1_800_000_000 }] },
+      items: {
+        data: [
+          {
+            id: "si_existing",
+            price: { id: "price_test_daily" },
+            current_period_end: 1_800_000_000,
+          },
+        ],
+      },
     });
     mockCustomersList.mockResolvedValue({ data: [] });
     mockCheckoutSessionCreate.mockResolvedValue({
@@ -117,6 +136,7 @@ describe("POST /api/stripe/test-subscription", () => {
     });
     mockServiceMaybeSingle.mockResolvedValue({
       data: {
+        plan_limits_override: null,
         subscription_period_end: "2024-01-01T00:00:00.000Z",
         monthly_post_reset_at: "2024-01-01T00:00:00.000Z",
       },

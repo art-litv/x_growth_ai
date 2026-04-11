@@ -13,6 +13,7 @@ import {
   getUserPlan,
   getEffectiveLimits,
   countAuthorGroups,
+  isLimitedFreeTrial,
 } from "@/lib/plans/limits";
 
 export async function GET() {
@@ -75,6 +76,21 @@ export async function POST(request: Request) {
       userPlan.plan,
       userPlan.planLimitsOverride,
     );
+    const limitedFreeTrial = isLimitedFreeTrial(
+      userPlan.subscriptionStatus,
+      userPlan.planLimitsOverride,
+    );
+
+    if (limitedFreeTrial) {
+      return NextResponse.json(
+        {
+          error:
+            "During the free trial only one public list can be added. Private lists and manual list groups unlock after the trial ends.",
+          code: "TRIAL_RESTRICTED",
+        },
+        { status: 403 },
+      );
+    }
 
     const currentGroupCount = await countAuthorGroups(supabase, user.id);
     if (currentGroupCount >= limits.maxAuthorGroups) {

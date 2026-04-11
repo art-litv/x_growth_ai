@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { SourceChip } from "./source-chip";
 import { detectPlatform } from "@/lib/x-agent/platform-detect";
+import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
 
 interface PastedLink {
   url: string;
@@ -34,6 +35,8 @@ interface PromptInputProps {
   onRun?: () => void;
   isAdmin?: boolean;
   onStopRun?: () => void;
+  trialLimited?: boolean;
+  trialLimitedMessage?: string;
 }
 
 const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
@@ -53,6 +56,8 @@ export function PromptInput({
   onRun,
   isAdmin,
   onStopRun,
+  trialLimited = false,
+  trialLimitedMessage = "",
 }: PromptInputProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -121,6 +126,7 @@ export function PromptInput({
             onChange={(e) => onPromptChange(e.target.value)}
             onPaste={handlePaste}
             placeholder="What should the agent research?"
+            disabled={trialLimited}
             className={cn(
               "w-full bg-transparent px-3 py-2 text-sm",
               "placeholder:text-muted-foreground",
@@ -192,6 +198,7 @@ export function PromptInput({
             onValueChange={(value) =>
               onResearchModeChange(value as "specific" | "excessive")
             }
+            disabled={trialLimited}
           >
             <SelectTrigger className="h-8 min-w-32">
               <SelectValue />
@@ -214,15 +221,21 @@ export function PromptInput({
               className="hidden"
               accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.gif,.mp3,.mp4,.wav,.webm"
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-muted-foreground"
+            <FeatureLimitedTooltip
+              disabled={trialLimited}
+              content={trialLimitedMessage}
             >
-              <Paperclip className="h-4 w-4 mr-1.5" />
-              Attach Files
-            </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-muted-foreground"
+                disabled={trialLimited}
+              >
+                <Paperclip className="h-4 w-4 mr-1.5" />
+                Attach Files
+              </Button>
+            </FeatureLimitedTooltip>
           </div>
 
           {(isRunning || isPolling) && isAdmin && onStopRun ? (
@@ -236,19 +249,24 @@ export function PromptInput({
               <span className="ml-1.5">Stop</span>
             </Button>
           ) : (
-            <Button
-              onClick={onRun}
-              disabled={!hasContent || isRunning || isPolling}
-              size="sm"
-              className="shrink-0"
+            <FeatureLimitedTooltip
+              disabled={trialLimited}
+              content={trialLimitedMessage}
             >
-              {isRunning || isPolling ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Play className="h-4 w-4" />
-              )}
-              <span className="ml-1.5">Run</span>
-            </Button>
+              <Button
+                onClick={onRun}
+                disabled={!hasContent || isRunning || isPolling || trialLimited}
+                size="sm"
+                className="shrink-0"
+              >
+                {isRunning || isPolling ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+                <span className="ml-1.5">Run</span>
+              </Button>
+            </FeatureLimitedTooltip>
           )}
         </div>
       </div>

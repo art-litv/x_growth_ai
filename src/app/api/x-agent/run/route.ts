@@ -10,6 +10,7 @@ import { Agent } from "undici";
 import {
   getUserPlan,
   getEffectiveLimits,
+  isLimitedFreeTrial,
 } from "@/lib/plans/limits";
 
 const GEMINI_API_KEY = process.env.GOOGLE_AI_API_KEY || "";
@@ -141,12 +142,28 @@ export async function POST(request: Request) {
             userPlan.plan,
             userPlan.planLimitsOverride,
           );
+          const trialLimited =
+            userPlan.plan === "max" &&
+            isLimitedFreeTrial(
+              userPlan.subscriptionStatus,
+              userPlan.planLimitsOverride,
+            );
 
           if (!limits.allowAgenticResearch) {
             send({
               type: "error",
               message:
                 "Agentic Research is available on the Max plan. Upgrade to unlock this feature.",
+            });
+            closeStream();
+            return;
+          }
+
+          if (trialLimited) {
+            send({
+              type: "error",
+              message:
+                "Agentic Research runs unlock after the Max trial ends. During the trial you can review the workspace and existing results only.",
             });
             closeStream();
             return;

@@ -2,7 +2,13 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { getUserWithSettings } from "@/lib/supabase/queries/users";
 import { getKeywords } from "@/lib/supabase/queries/keywords";
-import { getUserPlan, hasActiveSubscription } from "@/lib/plans/limits";
+import {
+  getDailyGoalLimits,
+  getEffectiveLimits,
+  getUserPlan,
+  hasActiveSubscription,
+  isLimitedFreeTrial,
+} from "@/lib/plans/limits";
 import { SettingsPageClient } from "@/components/settings/settings-page-client";
 
 export default async function SettingsPage() {
@@ -19,10 +25,22 @@ export default async function SettingsPage() {
     getUserPlan(supabase, user.id),
   ]);
 
+  const effectiveLimits = getEffectiveLimits(
+    planData.plan,
+    planData.planLimitsOverride,
+  );
+  const dailyGoalLimits = getDailyGoalLimits(effectiveLimits, {
+    limitedFreeTrial: isLimitedFreeTrial(
+      planData.subscriptionStatus,
+      planData.planLimitsOverride,
+    ),
+  });
+
   return (
     <SettingsPageClient
       initialUser={userData}
       initialKeywords={keywords}
+      dailyGoalLimits={dailyGoalLimits}
       hasActiveSubscription={hasActiveSubscription(
         planData.subscriptionStatus,
       )}

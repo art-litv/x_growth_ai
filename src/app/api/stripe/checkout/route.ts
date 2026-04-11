@@ -5,6 +5,7 @@ import {
   PLAN_TO_STRIPE_PRICE,
   isCheckoutPlanName,
 } from "@/lib/stripe/config";
+import { getStripeTrialEnd } from "@/lib/stripe/subscription-sync";
 
 export async function POST(request: Request) {
   try {
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { plan, interval = "monthly" } = body;
+    const { plan, interval = "monthly", trial = false } = body;
 
     if (!plan || !isCheckoutPlanName(plan)) {
       return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
@@ -26,6 +27,13 @@ export async function POST(request: Request) {
 
     if (interval !== "monthly" && interval !== "annual") {
       return NextResponse.json({ error: "Invalid interval" }, { status: 400 });
+    }
+
+    if (typeof trial !== "boolean") {
+      return NextResponse.json(
+        { error: "Invalid trial flag" },
+        { status: 400 },
+      );
     }
 
     const priceId =
@@ -58,7 +66,9 @@ export async function POST(request: Request) {
     // Get or create Stripe customer
     const { data: userData } = await supabase
       .from("users")
-      .select("stripe_customer_id, email, full_name, onboarding_completed")
+      .select(
+        "stripe_customer_id, stripe_subscription_id, subscription_status, email, full_name, onboarding_completed",
+      )
       .eq("id", user.id)
       .single();
 
@@ -90,6 +100,17 @@ export async function POST(request: Request) {
       ? `${origin}/onboarding`
       : `${origin}/settings/billing?canceled=true`;
 
+    const hasStartedSubscription =
+      userData?.subscription_status &&
+      userData.subscription_status !== "inactive";
+
+    if (trial && (hasStartedSubscription || userData?.stripe_subscription_id)) {
+      return NextResponse.json(
+        { error: "Free trial is only available before starting a subscription" },
+        { status: 409 },
+      );
+    }
+
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "subscription",
@@ -98,6 +119,7 @@ export async function POST(request: Request) {
       cancel_url: cancelUrl,
       subscription_data: {
         metadata: { supabase_user_id: user.id },
+        ...(trial ? { trial_end: getStripeTrialEnd() } : {}),
       },
       metadata: { supabase_user_id: user.id },
     });

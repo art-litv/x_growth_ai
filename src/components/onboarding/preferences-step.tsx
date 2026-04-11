@@ -2,16 +2,13 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 interface PreferencesStepProps {
   onNext: () => void;
   isLoading?: boolean;
-  maxLikes?: number;
   maxComments?: number;
   maxPosts?: number;
 }
@@ -19,11 +16,9 @@ interface PreferencesStepProps {
 export function PreferencesStep({
   onNext,
   isLoading: externalLoading,
-  maxLikes = 50,
   maxComments = 10,
   maxPosts = 4,
 }: PreferencesStepProps) {
-  const [likesGoal, setLikesGoal] = useState("10");
   const [commentsGoal, setCommentsGoal] = useState("5");
   const [postsGoal, setPostsGoal] = useState("1");
   const [isSaving, setIsSaving] = useState(false);
@@ -49,7 +44,6 @@ export function PreferencesStep({
       .single();
 
     if (data) {
-      setLikesGoal(String(data.daily_likes_goal || 10));
       setCommentsGoal(String(data.daily_comments_goal || 5));
       setPostsGoal(String(data.daily_posts_goal || 1));
     }
@@ -63,7 +57,6 @@ export function PreferencesStep({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          likesGoal: Number(likesGoal),
           commentsGoal: Number(commentsGoal),
           postsGoal: Number(postsGoal),
         }),
@@ -77,7 +70,6 @@ export function PreferencesStep({
 
       // Update local state with validated values from server
       if (data.limits) {
-        setLikesGoal(String(data.limits.likesGoal));
         setCommentsGoal(String(data.limits.commentsGoal));
         setPostsGoal(String(data.limits.postsGoal));
       }
@@ -111,21 +103,6 @@ export function PreferencesStep({
 
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="likes">Daily Likes Goal</Label>
-          <Input
-            id="likes"
-            type="number"
-            min={1}
-            max={maxLikes}
-            value={likesGoal}
-            onChange={(e) => setLikesGoal(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            Number of posts to like per day (max {maxLikes})
-          </p>
-        </div>
-
-        <div className="space-y-2">
           <Label htmlFor="comments">Daily Comments Goal</Label>
           <Input
             id="comments"
@@ -134,6 +111,7 @@ export function PreferencesStep({
             max={maxComments}
             value={commentsGoal}
             onChange={(e) => setCommentsGoal(e.target.value)}
+            disabled={isLoading}
           />
           <p className="text-xs text-muted-foreground">
             Number of replies to leave per day (max {maxComments})
@@ -149,6 +127,7 @@ export function PreferencesStep({
             max={maxPosts}
             value={postsGoal}
             onChange={(e) => setPostsGoal(e.target.value)}
+            disabled={isLoading}
           />
           <p className="text-xs text-muted-foreground">
             Number of posts to publish per day (max {maxPosts})

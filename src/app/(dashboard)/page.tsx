@@ -15,7 +15,6 @@ import { FollowerGrowthWrapper } from "@/components/dashboard/follower-growth-wr
 import { PageTitle } from "@/components/ui/page-title";
 
 interface UserSettings {
-  daily_likes_goal: number | null;
   daily_comments_goal: number | null;
   daily_posts_goal: number | null;
 }
@@ -113,8 +112,6 @@ export default async function DashboardPage() {
         {/* Left Column - Daily Goals + AI Coach */}
         <div className="flex flex-col gap-4">
           <DailyChecklist
-            likesGoal={settings.daily_likes_goal || 10}
-            likesDone={todayCounts.likes}
             commentsGoal={settings.daily_comments_goal || 5}
             commentsDone={todayCounts.comments}
             postsGoal={settings.daily_posts_goal || 1}

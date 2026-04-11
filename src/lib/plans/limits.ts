@@ -37,6 +37,37 @@ export interface PlanLimits {
   maxContentSources: number;
 }
 
+const PLAN_LIMIT_OVERRIDE_KEYS = [
+  "maxAuthors",
+  "maxAuthorGroups",
+  "maxCommunities",
+  "maxTopics",
+  "maxPostsPerMonth",
+  "maxReplyRegensPerPost",
+  "maxPostRegensPerPost",
+  "maxDailyReplyGuyPosts",
+  "maxDailyForceRefreshes",
+  "allowImages",
+  "allowAutoposting",
+  "allowForceRefresh",
+  "allowRespondToAll",
+  "allowNotificationsAll",
+  "allowAiInsights",
+  "allowHeatmap",
+  "allowAgenticResearch",
+  "allowBusinessDocs",
+  "maxDailyAgentRuns",
+  "maxContentSources",
+] as const satisfies ReadonlyArray<keyof PlanLimits>;
+
+type TrialPlanLimitsOverrideMetadata = {
+  __trial_limited?: true;
+  __trial_base_override?: Partial<PlanLimits> | null;
+};
+
+type StoredPlanLimitsOverride = Partial<PlanLimits> &
+  TrialPlanLimitsOverrideMetadata;
+
 const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
 const THIRTY_DAYS_IN_MS = 30 * ONE_DAY_IN_MS;
 
@@ -147,6 +178,18 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
  */
 export const ADMIN_LIMITS: PlanLimits = { ...PLAN_LIMITS.max };
 
+export const FREE_TRIAL_LIMITS_OVERRIDE: Partial<PlanLimits> = Object.freeze({
+  maxAuthorGroups: 1,
+  maxCommunities: 2,
+  maxPostsPerMonth: 3,
+  maxDailyReplyGuyPosts: 2,
+});
+
+export const FREE_TRIAL_DAILY_GOAL_LIMITS = Object.freeze({
+  comments: 5,
+  posts: 1,
+});
+
 export function getPlanLimits(plan: PlanName): PlanLimits {
   return PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
 }
@@ -159,8 +202,9 @@ export function getEffectiveLimits(
   overrides: Partial<PlanLimits> | null,
 ): PlanLimits {
   const base = getPlanLimits(plan);
-  if (!overrides) return base;
-  return { ...base, ...overrides, plan: base.plan };
+  const sanitizedOverride = sanitizePlanLimitsOverride(overrides);
+  if (!sanitizedOverride) return base;
+  return { ...base, ...sanitizedOverride, plan: base.plan };
 }
 
 export function isPlanName(value: string): value is PlanName {
@@ -170,6 +214,97 @@ export function isPlanName(value: string): value is PlanName {
     value === "pro" ||
     value === "max"
   );
+}
+
+function sanitizePlanLimitsOverride(
+  overrides: Partial<PlanLimits> | null | undefined,
+): Partial<PlanLimits> | null {
+  if (!overrides) {
+    return null;
+  }
+
+  const sanitized: Partial<PlanLimits> = {};
+  for (const key of PLAN_LIMIT_OVERRIDE_KEYS) {
+    const value = overrides[key];
+    if (value !== undefined) {
+      (sanitized as Record<string, unknown>)[key] = value;
+    }
+  }
+
+  return Object.keys(sanitized).length > 0 ? sanitized : null;
+}
+
+export function isFreeTrialOverride(
+  overrides: Partial<PlanLimits> | null | undefined,
+): boolean {
+  if (!overrides) {
+    return false;
+  }
+
+  const metadata = overrides as StoredPlanLimitsOverride;
+  if (metadata.__trial_limited !== true) {
+    return false;
+  }
+
+  return Object.entries(FREE_TRIAL_LIMITS_OVERRIDE).every(
+    ([key, value]) =>
+      overrides[key as keyof PlanLimits] === value,
+  );
+}
+
+export function getStoredOverrideAfterTrial(
+  overrides: Partial<PlanLimits> | null | undefined,
+): Partial<PlanLimits> | null {
+  if (!isFreeTrialOverride(overrides)) {
+    return sanitizePlanLimitsOverride(overrides);
+  }
+
+  const metadata = overrides as StoredPlanLimitsOverride;
+  return sanitizePlanLimitsOverride(metadata.__trial_base_override ?? null);
+}
+
+export function createFreeTrialOverride(
+  existingOverrides: Partial<PlanLimits> | null | undefined,
+): Partial<PlanLimits> {
+  const metadataSource = existingOverrides as StoredPlanLimitsOverride | null;
+  const baseOverride = isFreeTrialOverride(existingOverrides)
+    ? sanitizePlanLimitsOverride(
+        metadataSource?.__trial_base_override ?? null,
+      )
+    : sanitizePlanLimitsOverride(existingOverrides);
+
+  return {
+    ...FREE_TRIAL_LIMITS_OVERRIDE,
+    __trial_limited: true,
+    __trial_base_override: baseOverride,
+  } as Partial<PlanLimits>;
+}
+
+export function isLimitedFreeTrial(
+  status: string | null | undefined,
+  overrides: Partial<PlanLimits> | null | undefined,
+): boolean {
+  return normalizeSubscriptionStatus(status) === "trialing" &&
+    isFreeTrialOverride(overrides);
+}
+
+export function getDailyGoalLimits(
+  limits: PlanLimits,
+  options?: {
+    limitedFreeTrial?: boolean;
+  },
+) {
+  if (options?.limitedFreeTrial) {
+    return {
+      comments: FREE_TRIAL_DAILY_GOAL_LIMITS.comments,
+      posts: FREE_TRIAL_DAILY_GOAL_LIMITS.posts,
+    };
+  }
+
+  return {
+    comments: limits.maxDailyReplyGuyPosts,
+    posts: Math.max(1, Math.floor(limits.maxPostsPerMonth / 30)),
+  };
 }
 
 function getDefaultUsageResetAt(plan: PlanName, referenceDate = new Date()) {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe/client";
-import { getPlanFromPriceId } from "@/lib/stripe/config";
+import { syncUserSubscriptionRecord } from "@/lib/stripe/subscription-sync";
 
 export async function POST() {
   try {
@@ -38,38 +38,35 @@ export async function POST() {
     // Fetch latest subscription from Stripe
     const subscriptions = await stripe.subscriptions.list({
       customer: userData.stripe_customer_id,
-      status: "active",
-      limit: 1,
+      status: "all",
+      limit: 10,
     });
 
-    const subscription = subscriptions.data[0];
+    const subscription = subscriptions.data.find(
+      (item) =>
+        item.status === "active" ||
+        item.status === "trialing" ||
+        item.status === "past_due" ||
+        item.status === "unpaid",
+    );
     if (!subscription) {
       return NextResponse.json(
-        { error: "No active subscription found" },
+        { error: "No active or trialing subscription found" },
         { status: 404 },
       );
     }
 
-    const priceId = subscription.items.data[0]?.price?.id ?? "";
-    const plan = getPlanFromPriceId(priceId);
-    const periodEnd = subscription.items.data[0]?.current_period_end
-      ? new Date(
-          subscription.items.data[0].current_period_end * 1000,
-        ).toISOString()
-      : null;
+    const synced = await syncUserSubscriptionRecord({
+      supabase,
+      userId: user.id,
+      subscription,
+    });
 
-    await supabase
-      .from("users")
-      .update({
-        subscription_plan: plan,
-        subscription_status: subscription.status,
-        stripe_subscription_id: subscription.id,
-        subscription_period_end: periodEnd,
-        monthly_post_reset_at: periodEnd,
-      })
-      .eq("id", user.id);
-
-    return NextResponse.json({ synced: true, plan, status: subscription.status });
+    return NextResponse.json({
+      synced: true,
+      plan: synced.plan,
+      status: synced.subscriptionStatus,
+    });
   } catch (error) {
     console.error("Sync subscription error:", error);
     return NextResponse.json(

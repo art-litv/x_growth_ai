@@ -4,7 +4,6 @@ import {
   isOrganizationInviteRole,
   ORGANIZATION_ROLE_DESCRIPTIONS,
   ORGANIZATION_ROLE_LABELS,
-  type OrganizationRole,
 } from "@/lib/organization/access";
 import { getOrganizationContextForUser } from "@/lib/organization/server";
 import { buildOrganizationInviteUrl } from "@/lib/organization/invite";
@@ -66,6 +65,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  if (
+    context.workspacePlan === "max" &&
+    context.workspaceSubscriptionStatus === "trialing"
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Organization member management unlocks after the Max trial ends.",
+      },
+      { status: 403 },
+    );
+  }
+
   const body = await request.json();
   const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
   const role = typeof body.role === "string" ? body.role : "";
@@ -123,6 +135,19 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  if (
+    context.workspacePlan === "max" &&
+    context.workspaceSubscriptionStatus === "trialing"
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Organization member management unlocks after the Max trial ends.",
+      },
+      { status: 403 },
+    );
+  }
+
   const body = await request.json();
   const membershipId =
     typeof body.membershipId === "string" ? body.membershipId : "";
@@ -141,10 +166,12 @@ export async function DELETE(request: Request) {
     .eq("owner_user_id", context.accountUserId)
     .eq("id", membershipId);
 
-  const { data: member, error } =
-    "maybeSingle" in (membershipQuery as object)
-      ? await (membershipQuery as any).maybeSingle()
-      : await (membershipQuery as any).single();
+  const queryWithSingle = membershipQuery as typeof membershipQuery & {
+    maybeSingle?: typeof membershipQuery.single;
+  };
+  const { data: member, error } = queryWithSingle.maybeSingle
+    ? await queryWithSingle.maybeSingle()
+    : await queryWithSingle.single();
 
   if (error || !member) {
     return NextResponse.json({ error: "Member not found" }, { status: 404 });

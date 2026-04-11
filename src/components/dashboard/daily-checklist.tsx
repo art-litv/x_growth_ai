@@ -4,11 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { CheckCircle2, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StreakStatus } from "@/components/streak-status";
 
 interface DailyChecklistProps {
-  likesGoal: number;
-  likesDone: number;
   commentsGoal: number;
   commentsDone: number;
   postsGoal: number;
@@ -16,20 +13,12 @@ interface DailyChecklistProps {
 }
 
 export function DailyChecklist({
-  likesGoal,
-  likesDone,
   commentsGoal,
   commentsDone,
   postsGoal,
   postsDone,
 }: DailyChecklistProps) {
   const tasks = [
-    {
-      label: "Likes",
-      done: likesDone,
-      goal: likesGoal,
-      completed: likesDone >= likesGoal,
-    },
     {
       label: "Comments",
       done: commentsDone,

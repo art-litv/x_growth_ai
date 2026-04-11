@@ -1,6 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import { getUserPlan, countLimitedAuthors, countAuthorGroups } from "@/lib/plans/limits";
+import {
+  countAuthorGroups,
+  countLimitedAuthors,
+  getEffectiveLimits,
+  getUserPlan,
+} from "@/lib/plans/limits";
 import { BillingPageClient } from "@/components/settings/billing-page-client";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +19,10 @@ export default async function BillingPage() {
   if (!user) redirect("/login");
 
   const userPlan = await getUserPlan(supabase, user.id);
+  const effectiveLimits = getEffectiveLimits(
+    userPlan.plan,
+    userPlan.planLimitsOverride,
+  );
 
   // Get usage counts for meters
   const [limitedAuthorsCount, authorGroupsCount, communitiesResult, topicsResult] =
@@ -37,6 +46,7 @@ export default async function BillingPage() {
       subscriptionPeriodEnd={userPlan.subscriptionPeriodEnd}
       usageResetAt={userPlan.usageResetAt}
       isAdmin={userPlan.isAdmin}
+      limits={effectiveLimits}
       usage={{
         authors: limitedAuthorsCount,
         authorGroups: authorGroupsCount,

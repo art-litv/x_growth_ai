@@ -57,6 +57,7 @@ describe("POST /api/stripe/webhook", () => {
     mockSelectSingle.mockResolvedValue({ data: { id: "user-2" }, error: null });
     mockSelectMaybeSingle.mockResolvedValue({
       data: {
+        plan_limits_override: null,
         subscription_period_end: null,
         monthly_post_reset_at: null,
       },
@@ -206,6 +207,7 @@ describe("POST /api/stripe/webhook", () => {
     });
     mockSelectMaybeSingle.mockResolvedValue({
       data: {
+        plan_limits_override: null,
         subscription_period_end: "2023-11-14T22:13:20.000Z",
         monthly_post_reset_at: "2023-11-14T22:13:20.000Z",
       },
@@ -225,7 +227,10 @@ describe("POST /api/stripe/webhook", () => {
     expect(response.status).toBe(200);
     expect(mockUsersUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
+        subscription_plan: "test",
+        subscription_status: "active",
         monthly_post_count: 0,
+        monthly_post_reset_at: new Date(2_000_000_000 * 1000).toISOString(),
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
@@ -253,13 +258,16 @@ describe("POST /api/stripe/webhook", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mockUsersUpdate).toHaveBeenCalledWith({
-      subscription_plan: "basic",
-      subscription_status: "canceled",
-      stripe_subscription_id: null,
-      subscription_period_end: null,
-      monthly_post_reset_at: null,
-    });
+    expect(mockUsersUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_plan: "basic",
+        subscription_status: "canceled",
+        stripe_subscription_id: null,
+        subscription_period_end: null,
+        monthly_post_reset_at: null,
+        monthly_post_count: 0,
+      }),
+    );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
   });
 

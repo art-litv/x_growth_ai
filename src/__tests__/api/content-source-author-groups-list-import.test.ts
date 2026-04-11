@@ -39,6 +39,7 @@ vi.mock("@/lib/plans/limits", () => ({
     maxAuthorGroups: Infinity,
   },
   countAuthorGroups: vi.fn().mockResolvedValue(0),
+  isLimitedFreeTrial: vi.fn().mockReturnValue(false),
 }));
 
 vi.mock("@/lib/authors/import-quota", () => ({
@@ -410,6 +411,36 @@ describe("author group list imports", () => {
     expect(data.error).toContain(
       "You've reached your monthly private author import limit (100).",
     );
+    expect(mockGetValidTwitterToken).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockCreatePrivateTwitterList).not.toHaveBeenCalled();
+    expect(mockIncrementImportQuota).not.toHaveBeenCalled();
+  });
+
+  it("blocks private imports entirely during the limited free trial", async () => {
+    const plans = await import("@/lib/plans/limits");
+    vi.mocked(plans.isLimitedFreeTrial).mockReturnValueOnce(true);
+
+    const { POST } = await import(
+      "@/app/api/content-sources/author-groups/import-list/route"
+    );
+    const request = new Request(
+      "http://localhost/api/content-sources/author-groups/import-list",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          sourceTwitterListId: "source-list-1",
+          name: "Private Import",
+          authorCount: 1,
+        }),
+      },
+    );
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(data.code).toBe("TRIAL_RESTRICTED");
     expect(mockGetValidTwitterToken).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
     expect(mockCreatePrivateTwitterList).not.toHaveBeenCalled();

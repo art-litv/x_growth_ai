@@ -140,6 +140,7 @@ export function PricingPageClient({
   const router = useRouter();
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
+  const [loadingTrialPlan, setLoadingTrialPlan] = useState<string | null>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const [loadingTestSub, setLoadingTestSub] = useState(false);
 
@@ -164,7 +165,7 @@ export function PricingPageClient({
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: targetPlan, interval }),
+        body: JSON.stringify({ plan: targetPlan, interval, trial: false }),
       });
       const data = await res.json();
       if (data.url) {
@@ -176,6 +177,31 @@ export function PricingPageClient({
       toast.error("Failed to start checkout");
     } finally {
       setLoadingPlan(null);
+    }
+  }
+
+  async function handleStartTrial(targetPlan: "basic" | "pro" | "max") {
+    if (hasCurrentSubscription) {
+      return;
+    }
+
+    setLoadingTrialPlan(targetPlan);
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan: targetPlan, interval, trial: true }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        toast.error(data.error || "Failed to start free trial");
+      }
+    } catch {
+      toast.error("Failed to start free trial");
+    } finally {
+      setLoadingTrialPlan(null);
     }
   }
 
@@ -458,9 +484,9 @@ export function PricingPageClient({
                   )}
                 </ul>
 
-                {/* CTA Button */}
-                <div className="mt-8 pt-6 border-t border-border">
-                  <Button
+              {/* CTA Button */}
+              <div className="mt-8 pt-6 border-t border-border">
+                <Button
                     className={cn(
                       "w-full cursor-pointer h-11 text-sm font-medium rounded-lg",
                       isPopular && !isCurrent && !isDowngrade
@@ -470,7 +496,10 @@ export function PricingPageClient({
                         "bg-transparent border border-border text-muted-foreground cursor-default",
                     )}
                     disabled={
-                      isCurrent || loadingPlan !== null || loadingPortal
+                      isCurrent ||
+                      loadingPlan !== null ||
+                      loadingTrialPlan !== null ||
+                      loadingPortal
                     }
                     onClick={() => {
                       if (isDowngrade) {
@@ -490,6 +519,41 @@ export function PricingPageClient({
                       `Choose ${display.label}`
                     )}
                   </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="mt-2 block w-full">
+                        <Button
+                          variant="ghost"
+                          className="w-full text-sm text-muted-foreground hover:text-foreground"
+                          disabled={
+                            isCurrent ||
+                            hasCurrentSubscription ||
+                            loadingPlan !== null ||
+                            loadingTrialPlan !== null ||
+                            loadingPortal
+                          }
+                          onClick={() => handleStartTrial(p)}
+                        >
+                          {loadingTrialPlan === p ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            "Try for free"
+                          )}
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    {hasCurrentSubscription && (
+                      <TooltipContent side="bottom">
+                        Free trial is only available before starting a paid
+                        subscription.
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                  {!hasCurrentSubscription && (
+                    <p className="mt-1 text-center text-xs text-muted-foreground">
+                      Starts an exact 3-day Stripe trial for {display.label}.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

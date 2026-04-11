@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import type Stripe from "stripe";
 import { stripe } from "@/lib/stripe/client";
-import { getPlanFromPriceId, STRIPE_WEBHOOK_SECRET } from "@/lib/stripe/config";
+import { STRIPE_WEBHOOK_SECRET } from "@/lib/stripe/config";
+import {
+  clearUserSubscriptionRecord,
+  syncUserSubscriptionRecord,
+} from "@/lib/stripe/subscription-sync";
 import { createClient } from "@supabase/supabase-js";
 
 // Use service role client for webhook (no user session)
@@ -9,73 +12,6 @@ const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
-
-function mapSubscriptionStatus(status: Stripe.Subscription.Status) {
-  const statusMap: Record<Stripe.Subscription.Status, string> = {
-    active: "active",
-    trialing: "trialing",
-    past_due: "past_due",
-    canceled: "canceled",
-    unpaid: "unpaid",
-    incomplete: "incomplete",
-    incomplete_expired: "incomplete_expired",
-    paused: "paused",
-  };
-
-  return statusMap[status];
-}
-
-function getSubscriptionPeriodEnd(
-  subscription: Stripe.Subscription,
-): string | null {
-  const item = subscription.items.data[0];
-  if (!item?.current_period_end) {
-    return null;
-  }
-
-  return new Date(item.current_period_end * 1000).toISOString();
-}
-
-function parseIsoTimestamp(value: string | null | undefined): number | null {
-  if (!value) {
-    return null;
-  }
-
-  const timestamp = Date.parse(value);
-  return Number.isNaN(timestamp) ? null : timestamp;
-}
-
-function hasBillingCycleRenewed(
-  previousCycleEnd: string | null | undefined,
-  nextCycleEnd: string | null | undefined,
-  now = Date.now(),
-): boolean {
-  const previousCycleEndMs = parseIsoTimestamp(previousCycleEnd);
-  const nextCycleEndMs = parseIsoTimestamp(nextCycleEnd);
-
-  if (previousCycleEndMs === null || nextCycleEndMs === null) {
-    return false;
-  }
-
-  return nextCycleEndMs > previousCycleEndMs && previousCycleEndMs <= now;
-}
-
-async function getExistingCycleEnd(userId: string): Promise<string | null> {
-  const { data: existingUser } = await supabaseAdmin
-    .from("users")
-    .select("subscription_period_end, monthly_post_reset_at")
-    .eq("id", userId)
-    .maybeSingle<{
-      subscription_period_end: string | null;
-      monthly_post_reset_at: string | null;
-    }>();
-
-  return (
-    existingUser?.subscription_period_end ??
-    existingUser?.monthly_post_reset_at ??
-    null
-  );
-}
 
 export async function POST(request: Request) {
   const body = await request.text();
@@ -118,34 +54,18 @@ export async function POST(request: Request) {
         // Fetch the subscription to get the price/plan
         const subscription =
           await stripe.subscriptions.retrieve(subscriptionId);
-        const subItem = subscription.items.data[0];
-        const priceId = subItem?.price?.id ?? "";
-        const plan = getPlanFromPriceId(priceId);
-        const periodEnd = subItem?.current_period_end
-          ? new Date(subItem.current_period_end * 1000).toISOString()
-          : null;
-        const previousCycleEnd = await getExistingCycleEnd(userId);
-
-        await supabaseAdmin
-          .from("users")
-          .update({
-            subscription_plan: plan,
-            stripe_subscription_id: subscriptionId,
-            stripe_customer_id:
-              typeof session.customer === "string"
-                ? session.customer
-                : (session.customer?.id ?? null),
-            subscription_status: mapSubscriptionStatus(subscription.status),
-            subscription_period_end: periodEnd,
-            monthly_post_reset_at: periodEnd,
-            ...(hasBillingCycleRenewed(previousCycleEnd, periodEnd)
-              ? { monthly_post_count: 0 }
-              : {}),
-          })
-          .eq("id", userId);
+        const synced = await syncUserSubscriptionRecord({
+          supabase: supabaseAdmin,
+          userId,
+          subscription,
+          customerId:
+            typeof session.customer === "string"
+              ? session.customer
+              : (session.customer?.id ?? null),
+        });
 
         console.log(
-          `Checkout completed: user=${userId} plan=${plan} subscription=${subscriptionId}`,
+          `Checkout completed: user=${userId} plan=${synced.plan} subscription=${subscriptionId}`,
         );
         break;
       }
@@ -170,58 +90,26 @@ export async function POST(request: Request) {
             break;
           }
 
-          const priceId = subscription.items.data[0]?.price?.id ?? "";
-          const plan = getPlanFromPriceId(priceId);
-
-          const subItemInner = subscription.items.data[0];
-          const periodEndInner = subItemInner?.current_period_end
-            ? new Date(subItemInner.current_period_end * 1000).toISOString()
-            : null;
-          const previousCycleEnd = await getExistingCycleEnd(user.id);
-
-          await supabaseAdmin
-            .from("users")
-            .update({
-              subscription_plan: plan,
-              subscription_status: mapSubscriptionStatus(subscription.status),
-              subscription_period_end: periodEndInner,
-              monthly_post_reset_at: periodEndInner,
-              ...(hasBillingCycleRenewed(previousCycleEnd, periodEndInner)
-                ? { monthly_post_count: 0 }
-                : {}),
-            })
-            .eq("id", user.id);
+          const synced = await syncUserSubscriptionRecord({
+            supabase: supabaseAdmin,
+            userId: user.id,
+            subscription,
+          });
 
           console.log(
-            `Subscription updated: user=${user.id} plan=${plan} status=${subscription.status}`,
+            `Subscription updated: user=${user.id} plan=${synced.plan} status=${subscription.status}`,
           );
           break;
         }
 
-        const priceId = subscription.items.data[0]?.price?.id ?? "";
-        const plan = getPlanFromPriceId(priceId);
-
-        const subItemOuter = subscription.items.data[0];
-        const periodEndOuter = subItemOuter?.current_period_end
-          ? new Date(subItemOuter.current_period_end * 1000).toISOString()
-          : null;
-        const previousCycleEnd = await getExistingCycleEnd(userId);
-
-        await supabaseAdmin
-          .from("users")
-          .update({
-            subscription_plan: plan,
-            subscription_status: mapSubscriptionStatus(subscription.status),
-            subscription_period_end: periodEndOuter,
-            monthly_post_reset_at: periodEndOuter,
-            ...(hasBillingCycleRenewed(previousCycleEnd, periodEndOuter)
-              ? { monthly_post_count: 0 }
-              : {}),
-          })
-          .eq("id", userId);
+        const synced = await syncUserSubscriptionRecord({
+          supabase: supabaseAdmin,
+          userId,
+          subscription,
+        });
 
         console.log(
-          `Subscription updated: user=${userId} plan=${plan} status=${subscription.status}`,
+          `Subscription updated: user=${userId} plan=${synced.plan} status=${subscription.status}`,
         );
         break;
       }
@@ -242,16 +130,10 @@ export async function POST(request: Request) {
         }
 
         if (targetUserId) {
-          await supabaseAdmin
-            .from("users")
-            .update({
-              subscription_plan: "basic",
-              subscription_status: "canceled",
-              stripe_subscription_id: null,
-              subscription_period_end: null,
-              monthly_post_reset_at: null,
-            })
-            .eq("id", targetUserId);
+          await clearUserSubscriptionRecord({
+            supabase: supabaseAdmin,
+            userId: targetUserId,
+          });
 
           console.log(`Subscription deleted: user=${targetUserId} → basic`);
         }

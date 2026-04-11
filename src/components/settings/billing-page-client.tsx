@@ -26,7 +26,7 @@ import {
   hasActiveSubscription,
   normalizeSubscriptionStatus,
   type PlanName,
-  PLAN_LIMITS,
+  type PlanLimits,
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
 
@@ -36,6 +36,7 @@ interface BillingPageClientProps {
   subscriptionPeriodEnd: string | null;
   usageResetAt: string | null;
   isAdmin: boolean;
+  limits: PlanLimits;
   usage: {
     authors: number;
     authorGroups: number;
@@ -132,6 +133,7 @@ export function BillingPageClient({
   subscriptionPeriodEnd,
   usageResetAt,
   isAdmin,
+  limits,
   usage,
 }: BillingPageClientProps) {
   const router = useRouter();
@@ -154,11 +156,11 @@ export function BillingPageClient({
 
   const effectivePlan = plan;
   const normalizedStatus = normalizeSubscriptionStatus(subscriptionStatus);
-  const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.basic;
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
   const currentFeatures = PLAN_FEATURES[effectivePlan] ?? PLAN_FEATURES.basic;
   const billingIsManageable = canManageBilling(normalizedStatus);
   const hasPaidAccess = hasActiveSubscription(normalizedStatus);
+  const isTrialing = normalizedStatus === "trialing";
   const statusLabelMap: Record<SubscriptionStatus, string> = {
     active: "Active",
     trialing: "Trialing",
@@ -352,7 +354,11 @@ export function BillingPageClient({
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
-                      {hasPaidAccess ? "Next billing date" : "Billing period end"}
+                      {isTrialing
+                        ? "Trial ends"
+                        : hasPaidAccess
+                          ? "Next billing date"
+                          : "Billing period end"}
                     </span>
                     <span className="font-medium">
                       {new Date(subscriptionPeriodEnd).toLocaleDateString(
@@ -365,6 +371,12 @@ export function BillingPageClient({
                       )}
                     </span>
                   </div>
+                  {isTrialing && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Cancel anytime from the billing portal before the trial
+                      ends.
+                    </p>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -472,7 +484,7 @@ export function BillingPageClient({
                 ) : (
                   <XCircle className="h-4 w-4" />
                 )}
-                Cancel Subscription
+                {isTrialing ? "Cancel Trial" : "Cancel Subscription"}
               </button>
             </div>
           )}

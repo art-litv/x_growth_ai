@@ -1,15 +1,18 @@
-import type { PlanName } from "@/lib/plans/limits";
+import type { PlanName, SubscriptionStatus } from "@/lib/plans/limits";
 import { createServiceClient } from "@/lib/supabase/server";
 import {
   getOrganizationCapabilities,
   type OrganizationCapabilities,
   type OrganizationRole,
 } from "@/lib/organization/access";
+import { normalizeSubscriptionStatus } from "@/lib/plans/limits";
 
 export interface OrganizationContext {
   authUserId: string;
   accountUserId: string;
   workspacePlan: PlanName;
+  workspaceSubscriptionStatus: SubscriptionStatus;
+  workspaceSubscriptionPeriodEnd: string | null;
   role: OrganizationRole;
   capabilities: OrganizationCapabilities;
 }
@@ -36,9 +39,13 @@ export async function getOrganizationContextForUser(
 
   const { data: ownerUser } = await serviceSupabase
     .from("users")
-    .select("subscription_plan")
+    .select("subscription_plan, subscription_status, subscription_period_end")
     .eq("id", accountUserId)
-    .maybeSingle<{ subscription_plan: string | null }>();
+    .maybeSingle<{
+      subscription_plan: string | null;
+      subscription_status: string | null;
+      subscription_period_end: string | null;
+    }>();
 
   const workspacePlan = normalizePlan(ownerUser?.subscription_plan);
 
@@ -46,6 +53,10 @@ export async function getOrganizationContextForUser(
     authUserId,
     accountUserId,
     workspacePlan,
+    workspaceSubscriptionStatus: normalizeSubscriptionStatus(
+      ownerUser?.subscription_status,
+    ),
+    workspaceSubscriptionPeriodEnd: ownerUser?.subscription_period_end ?? null,
     role,
     capabilities: getOrganizationCapabilities({ role, workspacePlan }),
   };

@@ -95,6 +95,7 @@ describe("BillingPage", () => {
         subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
         usageResetAt: "2026-05-01T00:00:00.000Z",
         monthlyPostCount: 120,
+        planLimitsOverride: null,
       })
       .mockResolvedValueOnce({
         plan: "max",
@@ -103,6 +104,7 @@ describe("BillingPage", () => {
         subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
         usageResetAt: "2026-06-01T00:00:00.000Z",
         monthlyPostCount: 450,
+        planLimitsOverride: null,
       });
 
     const { default: BillingPage } = await import(

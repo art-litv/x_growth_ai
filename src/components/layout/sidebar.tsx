@@ -24,7 +24,6 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { ThemeLogo } from "@/components/ui/theme-logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Tooltip,
@@ -81,6 +80,17 @@ interface UserInfo {
   avatarUrl: string | null;
   isAdmin: boolean;
   subscriptionPlan: string;
+  subscriptionStatus:
+    | "inactive"
+    | "active"
+    | "trialing"
+    | "past_due"
+    | "canceled"
+    | "unpaid"
+    | "incomplete"
+    | "incomplete_expired"
+    | "paused";
+  subscriptionPeriodEnd: string | null;
   organizationRole: OrganizationRole;
   isBlueVerified: boolean;
   capabilities: OrganizationCapabilities | null;
@@ -94,7 +104,12 @@ export function Sidebar() {
   const supabase = createClient();
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") {
+      return false;
+    }
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+  });
   const [forceCollapsed, setForceCollapsed] = useState(false);
 
   // lg breakpoint = 1024px — force collapse when viewport is md..lg
@@ -105,11 +120,6 @@ export function Sidebar() {
     handler(mq);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
-  }, []);
-
-  useEffect(() => {
-    const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
-    if (stored === "true") setCollapsed(true);
   }, []);
 
   const isCollapsed = forceCollapsed || collapsed;
@@ -147,6 +157,10 @@ export function Sidebar() {
           avatarUrl,
           isAdmin: userData?.is_admin || false,
           subscriptionPlan: organizationContext?.workspacePlan || "basic",
+          subscriptionStatus:
+            organizationContext?.workspaceSubscriptionStatus || "inactive",
+          subscriptionPeriodEnd:
+            organizationContext?.workspaceSubscriptionPeriodEnd || null,
           organizationRole: organizationContext?.role || "owner",
           isBlueVerified: userData?.is_blue_verified || false,
           capabilities: organizationContext?.capabilities ?? null,
@@ -311,6 +325,17 @@ export function Sidebar() {
     });
   }
 
+  const isTrialing = userInfo?.subscriptionStatus === "trialing";
+  const trialEndsLabel =
+    isTrialing && userInfo?.subscriptionPeriodEnd
+      ? `Free trial ends ${new Date(
+          userInfo.subscriptionPeriodEnd,
+        ).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+        })}`
+      : "Free trial";
+
   return (
     <>
       {/* Desktop sidebar */}
@@ -343,6 +368,9 @@ export function Sidebar() {
                     userInfo?.subscriptionPlan ?? "basic",
                   )}
                 </p>
+                {isTrialing && (
+                  <p className="text-xs opacity-75">{trialEndsLabel}</p>
+                )}
               </TooltipContent>
             </Tooltip>
           </div>
@@ -372,6 +400,11 @@ export function Sidebar() {
                       userInfo?.subscriptionPlan ?? "basic",
                     )}
                   </span>
+                  {isTrialing && (
+                    <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                      {trialEndsLabel}
+                    </span>
+                  )}
                 </div>
               </div>
               <StreakStatus />

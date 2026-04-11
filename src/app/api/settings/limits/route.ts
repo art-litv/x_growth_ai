@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getUserPlan,
   getEffectiveLimits,
+  getDailyGoalLimits,
+  isLimitedFreeTrial,
 } from "@/lib/plans/limits";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
@@ -28,23 +30,21 @@ export async function PUT(request: Request) {
       userPlan.plan,
       userPlan.planLimitsOverride,
     );
-
-    const maxDailyPosts = Math.max(1, Math.floor(limits.maxPostsPerMonth / 30));
+    const dailyGoalLimits = getDailyGoalLimits(limits, {
+      limitedFreeTrial: isLimitedFreeTrial(
+        userPlan.subscriptionStatus,
+        userPlan.planLimitsOverride,
+      ),
+    });
     const LIMITS = {
-      likes: { min: 1, max: limits.maxDailyReplyGuyPosts },
-      comments: { min: 1, max: limits.maxDailyReplyGuyPosts },
-      posts: { min: 1, max: maxDailyPosts },
+      comments: { min: 1, max: dailyGoalLimits.comments },
+      posts: { min: 1, max: dailyGoalLimits.posts },
     };
 
     const body = await request.json();
-    const { likesGoal, commentsGoal, postsGoal } = body;
+    const { commentsGoal, postsGoal } = body;
 
     // Validate and clamp values
-    const validatedLikesGoal = clamp(
-      Number(likesGoal) || 1,
-      LIMITS.likes.min,
-      LIMITS.likes.max,
-    );
     const validatedCommentsGoal = clamp(
       Number(commentsGoal) || 1,
       LIMITS.comments.min,
@@ -58,7 +58,7 @@ export async function PUT(request: Request) {
     const { error } = await supabase
       .from("user_settings")
       .update({
-        daily_likes_goal: validatedLikesGoal,
+        daily_likes_goal: 0,
         daily_comments_goal: validatedCommentsGoal,
         daily_posts_goal: validatedPostsGoal,
         updated_at: new Date().toISOString(),
@@ -76,7 +76,6 @@ export async function PUT(request: Request) {
     return NextResponse.json({
       success: true,
       limits: {
-        likesGoal: validatedLikesGoal,
         commentsGoal: validatedCommentsGoal,
         postsGoal: validatedPostsGoal,
       },

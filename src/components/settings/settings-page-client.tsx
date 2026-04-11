@@ -42,7 +42,6 @@ interface Keyword {
 }
 
 interface UserSettings {
-  daily_likes_goal: number | null;
   daily_comments_goal: number | null;
   daily_posts_goal: number | null;
   default_tone_of_voice: string | null;
@@ -66,11 +65,16 @@ interface User {
 interface SettingsPageClientProps {
   initialUser: User;
   initialKeywords: Keyword[];
+  dailyGoalLimits: {
+    comments: number;
+    posts: number;
+  };
   hasActiveSubscription?: boolean;
 }
 
 export function SettingsPageClient({
   initialUser,
+  dailyGoalLimits,
   hasActiveSubscription = false,
 }: SettingsPageClientProps) {
   const [user] = useState(initialUser);
@@ -78,9 +82,6 @@ export function SettingsPageClient({
 
   // Settings state
   const [timezone, setTimezone] = useState(user.timezone || "Europe/Kyiv");
-  const [likesGoal, setLikesGoal] = useState(
-    String(user.user_settings?.daily_likes_goal || 10),
-  );
   const [commentsGoal, setCommentsGoal] = useState(
     String(user.user_settings?.daily_comments_goal || 5),
   );
@@ -159,7 +160,7 @@ export function SettingsPageClient({
     }
   };
 
-  const hasInvalidLimits = !likesGoal || !commentsGoal || !postsGoal;
+  const hasInvalidLimits = !commentsGoal || !postsGoal;
 
   const hasInvalidGeneralNumbers = !schedulingTimeGap;
 
@@ -174,7 +175,6 @@ export function SettingsPageClient({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          likesGoal: Number(likesGoal),
           commentsGoal: Number(commentsGoal),
           postsGoal: Number(postsGoal),
         }),
@@ -188,7 +188,6 @@ export function SettingsPageClient({
 
       // Update local state with validated values from server
       if (data.limits) {
-        setLikesGoal(String(data.limits.likesGoal));
         setCommentsGoal(String(data.limits.commentsGoal));
         setPostsGoal(String(data.limits.postsGoal));
       }
@@ -214,7 +213,7 @@ export function SettingsPageClient({
         .eq("user_id", user.id);
 
       toast.success("Prompts saved");
-    } catch (error) {
+    } catch {
       toast.error("Failed to save prompts");
     } finally {
       setIsSaving(false);
@@ -524,39 +523,32 @@ export function SettingsPageClient({
           <Card>
             <CardHeader>
               <CardTitle>Daily Goals</CardTitle>
-              <CardDescription>Set your daily activity targets</CardDescription>
+            <CardDescription>Set your daily activity targets</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="likesGoal">Likes Goal (max 50)</Label>
-                  <Input
-                    id="likesGoal"
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={likesGoal}
-                    onChange={(e) => setLikesGoal(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="commentsGoal">Comments Goal (max 10)</Label>
+                  <Label htmlFor="commentsGoal">
+                    Comments Goal (max {dailyGoalLimits.comments})
+                  </Label>
                   <Input
                     id="commentsGoal"
                     type="number"
                     min={1}
-                    max={10}
+                    max={dailyGoalLimits.comments}
                     value={commentsGoal}
                     onChange={(e) => setCommentsGoal(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="postsGoal">Posts Goal (max 4)</Label>
+                  <Label htmlFor="postsGoal">
+                    Posts Goal (max {dailyGoalLimits.posts})
+                  </Label>
                   <Input
                     id="postsGoal"
                     type="number"
                     min={1}
-                    max={4}
+                    max={dailyGoalLimits.posts}
                     value={postsGoal}
                     onChange={(e) => setPostsGoal(e.target.value)}
                   />
