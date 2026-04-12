@@ -276,8 +276,6 @@ export function canAccessApiPath(
   if (pathname.startsWith("/api/twitter")) {
     if (
       pathname.startsWith("/api/twitter/reply") ||
-      pathname.startsWith("/api/twitter/like") ||
-      pathname.startsWith("/api/twitter/unlike") ||
       pathname.startsWith("/api/twitter/following") ||
       pathname.startsWith("/api/twitter/profile") ||
       pathname.startsWith("/api/twitter/user")

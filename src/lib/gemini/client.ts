@@ -226,8 +226,8 @@ export async function generateDashboardInsight(
     }),
     hour: new Date(p.publishedAt).getHours(),
     views: p.viewsCount,
-    likes: p.likesCount,
     replies: p.repliesCount,
+    interactions: p.likesCount + p.repliesCount,
     engagement:
       p.viewsCount > 0
         ? ((p.likesCount + p.repliesCount) / p.viewsCount) * 100

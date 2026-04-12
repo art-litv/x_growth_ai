@@ -52,8 +52,6 @@ export async function GET() {
           "users.read",
           "list.read",
           "list.write",
-          "like.read",
-          "like.write",
           "offline.access",
           "media.write",
         ],

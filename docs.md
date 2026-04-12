@@ -10,13 +10,13 @@ Onboarding:
 - User selects from pregenerated or creates his own keywords (use openai to generate X keyword suggestion based on X profile description)
 - User creates >= 1 categories, and assigns >=1 of their followers to this category.
 - User assigns >=1 keywords selected from previous step to their category (e.g. caterogry "startup", tags "saas", "startup", "founders")
-- User is asked for their daily activity preference: amount of likes/dislikes (1 pref for both), amount of comments, amount of posts to be recommended to add per day to keep up with their profile activity needs
+- User is asked for their daily activity preference: amount of comments and amount of posts to be recommended per day to keep up with their profile activity needs
 - User is asked for their Twitter API key (https://docs.twitterapi.io)
 
 Available pages:
 
-- Main page. Shows general statistics: total posts liked (via dashboard interactions like button only, no general acc activity), total posts disliked (via dashboard interactions dislike button only, no general acc activity), total comments left (via dashboard interactions comment button only, no general acc activity), most liked tags (posts that i like most with according tags), total posts published (via dashboard interactions content posting page, no general acc activity). You can position them however you want, BUT:
-  at the top right, there must be a checklist with: likes/dislikes to leave for today, comments to leave for today, posts to leave for today. Finishing ALL of your daily tasks every day shows you "streak" from day one, if you don't finish them, the streak disappears and will be 0 again. The things done for today get filled based on user actions via the dashboard (if they post an article they generated, if they like a post suggested in the dashgboard, etc). User can not mark it manually. User can only tweak limits in settings
+- Main page. Shows general statistics: total posts disliked (via dashboard interactions dislike button only, no general acc activity), total comments left (via dashboard interactions comment button only, no general acc activity), total posts published (via dashboard interactions content posting page, no general acc activity). You can position them however you want, BUT:
+  at the top right, there must be a checklist with: comments to leave for today, posts to leave for today. Finishing ALL of your daily tasks every day shows you "streak" from day one, if you don't finish them, the streak disappears and will be 0 again. The things done for today get filled based on user actions via the dashboard (if they post an article they generated or comment via the dashboard, etc). User can not mark it manually. User can only tweak limits in settings
 
 - Content posting. The page will have a button to generate X (twitter) posts. Before generating, it will show a popup and ask for
 

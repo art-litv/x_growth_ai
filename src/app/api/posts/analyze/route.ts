@@ -199,7 +199,6 @@ export async function POST(request: Request) {
       },
       content: tweetData.text,
       metrics: {
-        likes: tweetData.likeCount,
         retweets: tweetData.retweetCount,
         views: tweetData.viewCount,
       },

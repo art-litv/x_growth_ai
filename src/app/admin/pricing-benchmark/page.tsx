@@ -96,12 +96,6 @@ const STATIC_X_V2_WRITES: {
     priceKey: "xV2PostWrite",
     mapping: { limitKey: "maxDailyReplyGuyPosts", multiplier: 30 },
   },
-  {
-    id: "x_v2_like_tweet",
-    label: "Like Tweet (v2 write)",
-    priceKey: "xV2PostWrite",
-    mapping: { limitKey: "maxDailyReplyGuyPosts", multiplier: 30 },
-  },
 ];
 
 const PLANS: PlanName[] = ["basic", "pro", "max"];
@@ -405,7 +399,7 @@ export default function PricingBenchmarkPage() {
           <div>
             <p className="text-xs font-semibold mb-0.5">Official X API v2 (pay-per-use)</p>
             <p className="text-[11px] text-muted-foreground mb-2">
-              Credit-based billing. Reads: v2/search, listTweets, userByUsername. Writes: tweet, reply, like, follow.
+              Credit-based billing. Reads: v2/search, listTweets, userByUsername. Writes: tweet, reply, follow.
               Writes are not benchmarked (side effects) but included in projections.
               Rates from Feb 2026 &mdash; check developer.x.com for current prices.
             </p>
@@ -428,7 +422,7 @@ export default function PricingBenchmarkPage() {
                   value={prices.xV2PostWrite}
                   onChange={(e) => updatePrice("xV2PostWrite", parseFloat(e.target.value) || 0)}
                 />
-                <p className="text-[10px] text-muted-foreground mt-1">tweet, reply, like</p>
+                <p className="text-[10px] text-muted-foreground mt-1">tweet, reply</p>
               </div>
               <div>
                 <Label className="text-xs">User lookup ($/call)</Label>

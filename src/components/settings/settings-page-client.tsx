@@ -662,7 +662,7 @@ export function SettingsPageClient({
             </DialogDescription>
           </DialogHeader>
           <ul className="list-disc pl-6 text-sm text-muted-foreground space-y-1">
-            <li>All your activity history (likes, comments, posts)</li>
+            <li>All your activity history (comments and posts)</li>
             <li>All your categories and keywords</li>
             <li>All your generated content</li>
             <li>All your settings and preferences</li>

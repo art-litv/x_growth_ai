@@ -55,15 +55,17 @@ export async function PUT(request: Request) {
       LIMITS.posts.min,
       LIMITS.posts.max,
     );
-    const { error } = await supabase
-      .from("user_settings")
-      .update({
-        daily_likes_goal: 0,
+    const { error } = await supabase.from("user_settings").upsert(
+      {
+        user_id: accountUserId,
         daily_comments_goal: validatedCommentsGoal,
         daily_posts_goal: validatedPostsGoal,
         updated_at: new Date().toISOString(),
-      })
-      .eq("user_id", accountUserId);
+      },
+      {
+        onConflict: "user_id",
+      },
+    );
 
     if (error) {
       console.error("Failed to update settings:", error);

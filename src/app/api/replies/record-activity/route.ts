@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (activityType !== "like" && activityType !== "comment") {
+    if (activityType !== "comment") {
       return NextResponse.json(
         { error: "Invalid activity type" },
         { status: 400 },

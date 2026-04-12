@@ -4,7 +4,6 @@ import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 type Client = SupabaseClient;
 
 export type ActivityType =
-  | "like"
   | "dislike"
   | "comment"
   | "post_published"
@@ -55,7 +54,6 @@ export async function getTodayActivityCounts(supabase: Client, userId: string) {
   const activities = await getTodayActivities(supabase, userId);
 
   return {
-    likes: activities.filter((a) => a.activity_type === "like").length,
     comments: activities.filter((a) => a.activity_type === "comment").length,
     posts: activities.filter((a) => a.activity_type === "post_published")
       .length,
@@ -72,7 +70,6 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
   if (error) throw error;
 
   const stats = {
-    totalLikes: 0,
     totalSkipped: 0,
     totalComments: 0,
     totalPosts: 0,
@@ -80,9 +77,6 @@ export async function getTotalActivityStats(supabase: Client, userId: string) {
 
   data.forEach((activity) => {
     switch (activity.activity_type) {
-      case "like":
-        stats.totalLikes++;
-        break;
       case "skip":
         stats.totalSkipped++;
         break;

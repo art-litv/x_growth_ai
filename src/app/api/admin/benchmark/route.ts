@@ -148,12 +148,12 @@ async function runPostAnalysis(): Promise<Partial<BenchmarkResult>> {
 
 async function runDashboardInsight(): Promise<Partial<BenchmarkResult>> {
   const samplePosts = [
-    { day: "Monday", hour: 9, views: 1200, likes: 45, replies: 8, engagement: 4.4 },
-    { day: "Tuesday", hour: 14, views: 3400, likes: 120, replies: 23, engagement: 4.2 },
-    { day: "Wednesday", hour: 11, views: 800, likes: 30, replies: 5, engagement: 4.4 },
-    { day: "Thursday", hour: 16, views: 5600, likes: 230, replies: 45, engagement: 4.9 },
-    { day: "Friday", hour: 10, views: 2100, likes: 78, replies: 12, engagement: 4.3 },
-    { day: "Monday", hour: 8, views: 1500, likes: 55, replies: 10, engagement: 4.3 },
+    { day: "Monday", hour: 9, views: 1200, replies: 8, engagement: 4.4 },
+    { day: "Tuesday", hour: 14, views: 3400, replies: 23, engagement: 4.2 },
+    { day: "Wednesday", hour: 11, views: 800, replies: 5, engagement: 4.4 },
+    { day: "Thursday", hour: 16, views: 5600, replies: 45, engagement: 4.9 },
+    { day: "Friday", hour: 10, views: 2100, replies: 12, engagement: 4.3 },
+    { day: "Monday", hour: 8, views: 1500, replies: 10, engagement: 4.3 },
   ];
 
   const { usage } = await generateText({

@@ -13,8 +13,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Heart,
-  HeartOff,
   MessageCircle,
   Check,
   Sparkles,
@@ -37,8 +35,6 @@ interface PostReply {
   reply_content: string;
   reply_created_at: string | null;
   is_answered: boolean | null;
-  is_liked?: boolean | null;
-  liked_at?: string | null;
   generated_posts: {
     id: string;
     content: string;
@@ -71,13 +67,6 @@ export function MyRepliesClient({
   const [aiReplies, setAiReplies] = useState<string[]>([]);
   const [loadingAiReplies, setLoadingAiReplies] = useState(false);
   const [replyText, setReplyText] = useState("");
-
-  // Like flow state
-  const [pendingLikeReply, setPendingLikeReply] = useState<PostReply | null>(
-    null,
-  );
-  const [likeConfirmDialogOpen, setLikeConfirmDialogOpen] = useState(false);
-  const [unlikeConfirmDialogOpen, setUnlikeConfirmDialogOpen] = useState(false);
 
   // Reply flow state
   const [replyConfirmDialogOpen, setReplyConfirmDialogOpen] = useState(false);
@@ -208,140 +197,6 @@ export function MyRepliesClient({
     setSelectedReply(null);
   };
 
-  // Like flow - directly likes via Twitter API
-  const handleLikeReply = async (reply: PostReply) => {
-    try {
-      // Like via Twitter API
-      const twitterResponse = await fetch("/api/twitter/like", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tweetId: reply.twitter_reply_id }),
-      });
-
-      if (!twitterResponse.ok) {
-        const error = await twitterResponse.json();
-        throw new Error(error.error || "Failed to like tweet");
-      }
-
-      // Record like in our database
-      const response = await fetch("/api/replies/toggle-like", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ replyId: reply.id, isLiked: true }),
-      });
-
-      if (response.ok) {
-        setReplies((prev) =>
-          prev.map((r) =>
-            r.id === reply.id
-              ? { ...r, is_liked: true, liked_at: new Date().toISOString() }
-              : r,
-          ),
-        );
-        toast.success("Liked!");
-      }
-    } catch (error) {
-      console.error("Error liking tweet:", error);
-      toast.error(error instanceof Error ? error.message : "Failed to like");
-    }
-  };
-
-  const confirmLike = async (confirmed: boolean) => {
-    setLikeConfirmDialogOpen(false);
-    if (confirmed && pendingLikeReply) {
-      try {
-        const response = await fetch("/api/replies/toggle-like", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            replyId: pendingLikeReply.id,
-            isLiked: true,
-          }),
-        });
-
-        if (response.ok) {
-          setReplies((prev) =>
-            prev.map((r) =>
-              r.id === pendingLikeReply.id
-                ? { ...r, is_liked: true, liked_at: new Date().toISOString() }
-                : r,
-            ),
-          );
-          toast.success("Like recorded!");
-        }
-      } catch (error) {
-        console.error("Error recording like:", error);
-      }
-    }
-    setPendingLikeReply(null);
-  };
-
-  // Unlike flow - directly unlikes via Twitter API
-  const handleUnlikeReply = async (reply: PostReply) => {
-    try {
-      // Unlike via Twitter API
-      const twitterResponse = await fetch("/api/twitter/unlike", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tweetId: reply.twitter_reply_id }),
-      });
-
-      if (!twitterResponse.ok) {
-        const error = await twitterResponse.json();
-        throw new Error(error.error || "Failed to unlike tweet");
-      }
-
-      // Record unlike in our database
-      const response = await fetch("/api/replies/toggle-like", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ replyId: reply.id, isLiked: false }),
-      });
-
-      if (response.ok) {
-        setReplies((prev) =>
-          prev.map((r) =>
-            r.id === reply.id ? { ...r, is_liked: false, liked_at: null } : r,
-          ),
-        );
-        toast.success("Unliked!");
-      }
-    } catch (error) {
-      console.error("Error unliking tweet:", error);
-      toast.error(error instanceof Error ? error.message : "Failed to unlike");
-    }
-  };
-
-  const confirmUnlike = async (confirmed: boolean) => {
-    setUnlikeConfirmDialogOpen(false);
-    if (confirmed && pendingLikeReply) {
-      try {
-        const response = await fetch("/api/replies/toggle-like", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            replyId: pendingLikeReply.id,
-            isLiked: false,
-          }),
-        });
-
-        if (response.ok) {
-          setReplies((prev) =>
-            prev.map((r) =>
-              r.id === pendingLikeReply.id
-                ? { ...r, is_liked: false, liked_at: null }
-                : r,
-            ),
-          );
-          toast.success("Unlike recorded!");
-        }
-      } catch (error) {
-        console.error("Error recording unlike:", error);
-      }
-    }
-    setPendingLikeReply(null);
-  };
-
   const unansweredReplies = replies.filter((r) => !r.is_answered);
   const answeredReplies = replies.filter((r) => r.is_answered);
 
@@ -432,33 +287,6 @@ export function MyRepliesClient({
 
               {options.showActions && (
                 <div className="flex items-center gap-2 mt-2">
-                  {reply.is_liked ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs rounded-lg text-rose-500 hover:bg-rose-500/10 hover:text-rose-600"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleUnlikeReply(reply);
-                      }}
-                    >
-                      <HeartOff className="h-3.5 w-3.5 mr-1.5" />
-                      Unlike
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs rounded-lg hover:bg-rose-500/10 hover:text-rose-500"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleLikeReply(reply);
-                      }}
-                    >
-                      <Heart className="h-3.5 w-3.5 mr-1.5" />
-                      Like
-                    </Button>
-                  )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -643,50 +471,6 @@ export function MyRepliesClient({
               </div>
             </div>
           )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Like Confirm Dialog */}
-      <Dialog
-        open={likeConfirmDialogOpen}
-        onOpenChange={setLikeConfirmDialogOpen}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Did you like the post?</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Please confirm if you liked the post on Twitter/X.
-          </p>
-          <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => confirmLike(false)}>
-              No
-            </Button>
-            <Button onClick={() => confirmLike(true)}>Yes, I liked it</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Unlike Confirm Dialog */}
-      <Dialog
-        open={unlikeConfirmDialogOpen}
-        onOpenChange={setUnlikeConfirmDialogOpen}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Did you unlike the post?</DialogTitle>
-          </DialogHeader>
-          <p className="text-muted-foreground">
-            Please confirm if you unliked the post on Twitter/X.
-          </p>
-          <div className="flex justify-end gap-2 pt-4">
-            <Button variant="outline" onClick={() => confirmUnlike(false)}>
-              No
-            </Button>
-            <Button onClick={() => confirmUnlike(true)}>
-              Yes, I unliked it
-            </Button>
-          </div>
         </DialogContent>
       </Dialog>
 

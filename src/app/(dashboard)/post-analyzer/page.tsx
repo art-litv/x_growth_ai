@@ -11,7 +11,6 @@ import {
   Lightbulb,
   MousePointerClick,
   Loader2,
-  Heart,
   Repeat2,
   BarChart3,
   Quote,
@@ -29,7 +28,6 @@ interface PostAnalysis {
   };
   content: string;
   metrics: {
-    likes: number;
     retweets: number;
     views: number;
   };
@@ -206,10 +204,6 @@ export default function PostAnalyzerPage() {
 
                 {/* Metrics */}
                 <div className="flex items-center gap-6 text-sm text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                    <Heart className="h-4 w-4" />
-                    {formatNumber(analysis.metrics.likes)}
-                  </span>
                   <span className="flex items-center gap-1">
                     <Repeat2 className="h-4 w-4" />
                     {formatNumber(analysis.metrics.retweets)}
