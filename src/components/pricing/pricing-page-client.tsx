@@ -519,36 +519,31 @@ export function PricingPageClient({
                       `Choose ${display.label}`
                     )}
                   </Button>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="mt-2 block w-full">
-                        <Button
-                          variant="ghost"
-                          className="w-full text-sm text-muted-foreground hover:text-foreground"
-                          disabled={
-                            isCurrent ||
-                            hasCurrentSubscription ||
-                            loadingPlan !== null ||
-                            loadingTrialPlan !== null ||
-                            loadingPortal
-                          }
-                          onClick={() => handleStartTrial(p)}
-                        >
-                          {loadingTrialPlan === p ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            "Try for free"
-                          )}
-                        </Button>
-                      </span>
-                    </TooltipTrigger>
-                    {hasCurrentSubscription && (
-                      <TooltipContent side="bottom">
-                        Free trial is only available before starting a paid
-                        subscription.
-                      </TooltipContent>
-                    )}
-                  </Tooltip>
+                  {!hasCurrentSubscription && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="mt-2 block w-full">
+                          <Button
+                            variant="ghost"
+                            className="w-full text-sm text-muted-foreground hover:text-foreground"
+                            disabled={
+                              isCurrent ||
+                              loadingPlan !== null ||
+                              loadingTrialPlan !== null ||
+                              loadingPortal
+                            }
+                            onClick={() => handleStartTrial(p)}
+                          >
+                            {loadingTrialPlan === p ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              "Try for free"
+                            )}
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                    </Tooltip>
+                  )}
                   {!hasCurrentSubscription && (
                     <p className="mt-1 text-center text-xs text-muted-foreground">
                       Starts an exact 3-day Stripe trial for {display.label}.
