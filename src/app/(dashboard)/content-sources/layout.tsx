@@ -1,14 +1,12 @@
 import { Suspense } from "react";
 import { ContentSourcesTabs } from "@/components/content-sources/content-sources-tabs";
-import { ThemeLogo } from "@/components/ui/theme-logo";
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 function TabLoading() {
   return (
     <div className="flex items-center justify-center py-20">
       <div className="flex flex-col items-center gap-4">
-        <div className="animate-spin">
-          <ThemeLogo iconOnly width={512} height={128} />
-        </div>
+        <OrbitLoader className="h-16 w-16 text-primary" />
       </div>
     </div>
   );
