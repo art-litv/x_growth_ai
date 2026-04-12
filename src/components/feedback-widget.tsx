@@ -10,16 +10,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  MessageSquarePlus,
-  Bug,
-  Lightbulb,
-  HelpCircle,
-  Loader2,
-  CheckCircle2,
-} from "lucide-react";
+import { MessageSquarePlus, Bug, Lightbulb, HelpCircle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 const FEEDBACK_TYPES = [
   { value: "bug", label: "Bug", icon: Bug, color: "text-red-500" },
@@ -205,7 +200,7 @@ export function FeedbackWidget() {
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <OrbitLoader className="h-4 w-4 mr-2" />
                       Submitting...
                     </>
                   ) : (

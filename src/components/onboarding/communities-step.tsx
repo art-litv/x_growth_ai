@@ -3,11 +3,13 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Input } from "@/components/ui/input";
-import { Loader2, Search, Check, Users } from "lucide-react";
+import { Search, Check, Users } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { type Topic } from "./topics-step";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface CommunitiesStepProps {
   onNext: () => void;
@@ -388,7 +390,7 @@ export function CommunitiesStep({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -402,8 +404,7 @@ export function CommunitiesStep({
           placeholder="Filter communities..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-10"
-        />
+          className="pl-10" />
       </div>
 
       {/* Section label */}

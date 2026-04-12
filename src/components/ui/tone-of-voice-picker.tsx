@@ -15,25 +15,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Sparkles,
-  Briefcase,
-  Coffee,
-  Lightbulb,
-  Rocket,
-  GraduationCap,
-  Flame,
-  BookOpen,
-  Minus,
-  User,
-  UserPen,
-  Loader2,
-  UserPlus,
-} from "lucide-react";
+import { Sparkles, Briefcase, Coffee, Lightbulb, Rocket, GraduationCap, Flame, BookOpen, Minus, User, UserPen, UserPlus } from "lucide-react";
 import { VOICE_STYLES } from "@/lib/constants/voice-styles";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { AuthorCard } from "@/components/ui/author-card";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   UserPen,
@@ -292,7 +280,7 @@ export function ToneOfVoicePicker({
             <div className="flex-1 overflow-y-auto max-h-[400px]">
               {loadingAuthors ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  <OrbitLoader className="h-6 w-6 text-muted-foreground" />
                 </div>
               ) : savedAuthors.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-8 flex flex-col gap-6">

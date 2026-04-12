@@ -4,21 +4,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Link as LinkIcon,
-  Sparkles,
-  Zap,
-  Lightbulb,
-  MousePointerClick,
-  Loader2,
-  Repeat2,
-  BarChart3,
-  Quote,
-  Search,
-} from "lucide-react";
+import { Link as LinkIcon, Sparkles, Zap, Lightbulb, MousePointerClick, Repeat2, BarChart3, Quote, Search } from "lucide-react";
 import { PageTitle } from "@/components/ui/page-title";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface PostAnalysis {
   author: {
@@ -119,8 +110,7 @@ export default function PostAnalyzerPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleAnalyze()}
-              className="pr-10"
-            />
+              className="pr-10" />
             <LinkIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           </div>
           <Button
@@ -129,7 +119,7 @@ export default function PostAnalyzerPage() {
             className="gap-2"
           >
             {isAnalyzing ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <OrbitLoader className="h-4 w-4" />
             ) : (
               <Sparkles className="h-4 w-4" />
             )}

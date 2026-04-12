@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { acceptOrganizationInviteWithPassword } from "@/app/organization/accept/actions";
 import { Button } from "@/components/ui/button";
@@ -15,6 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeLogo } from "@/components/ui/theme-logo";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface OrganizationInviteAcceptClientProps {
   inviteId: string;
@@ -162,7 +163,7 @@ export function OrganizationInviteAcceptClient({
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <OrbitLoader className="mr-2 h-4 w-4" />
                       Continuing...
                     </>
                   ) : (
@@ -192,7 +193,7 @@ export function OrganizationInviteAcceptClient({
               >
                 {isGoogleLoading ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <OrbitLoader className="mr-2 h-4 w-4" />
                     Redirecting...
                   </>
                 ) : (

@@ -1,26 +1,15 @@
 "use client";
 
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import {
-  Loader2,
-  CheckCircle2,
-  XCircle,
-  Upload,
-  Search,
-  FileText,
-  Link,
-  Sparkles,
-  Footprints,
-  ChevronDown,
-  Brain,
-  ExternalLink,
-} from "lucide-react";
+import { CheckCircle2, XCircle, Upload, Search, FileText, Link, Sparkles, Footprints, ChevronDown, Brain, ExternalLink } from "lucide-react";
 import type {
   SSEEvent,
   AgentRun,
   ThinkingStepSource,
 } from "@/lib/x-agent/use-agent-stream";
 import { cn } from "@/lib/utils";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface AgentProgressProps {
   events: SSEEvent[];
@@ -127,7 +116,7 @@ function ThinkingStepItem({
       >
         <div className="mt-0.5 shrink-0">
           {isLatest && activelyRunning ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+            <OrbitLoader className="h-3.5 w-3.5 text-primary" />
           ) : (
             <Footprints className="h-3.5 w-3.5" />
           )}
@@ -367,7 +356,7 @@ export function AgentProgress({
               >
                 <div className="mt-0.5 shrink-0">
                   {isLatest && activelyRunning ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    <OrbitLoader className="h-3.5 w-3.5 text-primary" />
                   ) : (
                     <Icon className="h-3.5 w-3.5" />
                   )}

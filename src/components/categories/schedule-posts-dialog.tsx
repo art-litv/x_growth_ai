@@ -16,7 +16,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { X, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { X, ChevronDown, ChevronUp } from "lucide-react";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import {
   VOICE_STYLES,
@@ -30,6 +30,8 @@ import {
   COLORS,
   type CategoryDistribution,
 } from "./multi-range-slider";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Category {
   id: string;
@@ -545,7 +547,7 @@ export function SchedulePostsDialog({
                     }
                   >
                     {isScheduling && (
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      <OrbitLoader className="h-4 w-4 mr-2" />
                     )}
                     Schedule {totalPosts} posts
                   </Button>

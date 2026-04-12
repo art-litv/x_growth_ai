@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Loader2, Check, List, Users, Eye, Import } from "lucide-react";
+import { Check, List, Users, Eye, Import } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getClientOrganizationContext } from "@/lib/organization/client";
 import { type Topic } from "./topics-step";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface ListMember {
   id: string;
@@ -362,7 +364,7 @@ export function TwitterListsStep({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -416,7 +418,7 @@ export function TwitterListsStep({
 
       {isSaving && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <OrbitLoader className="h-4 w-4" />
           Adding public lists...
         </div>
       )}
@@ -533,7 +535,7 @@ export function TwitterListsStep({
           </DialogHeader>
           {membersLoading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : members.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">
@@ -584,7 +586,7 @@ export function TwitterListsStep({
 
           {loadingUserLists ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : userTwitterLists.filter((l) => !l.name.endsWith("(Commeta Group)") && !l.name.endsWith("(CG)")).length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
@@ -653,7 +655,7 @@ export function TwitterListsStep({
               disabled={isImporting || selectedImportLists.size === 0}
             >
               {isImporting && (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <OrbitLoader className="h-4 w-4 mr-2" />
               )}
               Import
             </Button>

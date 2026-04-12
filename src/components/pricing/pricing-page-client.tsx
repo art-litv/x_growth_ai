@@ -6,15 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import {
-  Check,
-  ArrowLeft,
-  Loader2,
-  ArrowUp,
-  Zap,
-  Crown,
-  Rocket,
-} from "lucide-react";
+import { Check, ArrowLeft, ArrowUp, Zap, Crown, Rocket } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -26,6 +18,8 @@ import {
   type PlanName,
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface PricingPageClientProps {
   currentPlan?: PlanName;
@@ -329,7 +323,7 @@ export function PricingPageClient({
               disabled={loadingTestSub || loadingPlan !== null || loadingPortal}
             >
               {loadingTestSub ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <OrbitLoader className="h-4 w-4" />
               ) : null}
               Test Sub
             </Button>
@@ -510,7 +504,7 @@ export function PricingPageClient({
                     }}
                   >
                     {loadingPlan === p || (isDowngrade && loadingPortal) ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <OrbitLoader className="h-4 w-4" />
                     ) : isCurrent ? (
                       "Current Plan"
                     ) : isDowngrade ? (
@@ -535,7 +529,7 @@ export function PricingPageClient({
                             onClick={() => handleStartTrial(p)}
                           >
                             {loadingTrialPlan === p ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <OrbitLoader className="h-4 w-4" />
                             ) : (
                               "Try for free"
                             )}

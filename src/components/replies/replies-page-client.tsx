@@ -12,19 +12,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import {
-  ThumbsDown,
-  MessageSquare,
-  Loader2,
-  Flame,
-  ExternalLink,
-  ChevronLeft,
-  Users,
-  Trash2,
-  Undo2,
-  ArrowRight,
-  RefreshCw,
-} from "lucide-react";
+import { ThumbsDown, MessageSquare, Flame, ExternalLink, ChevronLeft, Users, Trash2, Undo2, ArrowRight, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { AlertTriangle } from "lucide-react";
@@ -33,6 +21,8 @@ import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { EngageNewPosts } from "./engage-new-posts";
 import { ReplyGuyPostBody } from "./reply-guy-post-body";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface QueuedPost {
   id: string;
@@ -369,7 +359,7 @@ export function RepliesPageClient({
               disabled={isSkippingAll}
             >
               {isSkippingAll ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <OrbitLoader className="h-4 w-4" />
               ) : (
                 <Trash2 className="h-4 w-4" />
               )}
@@ -393,7 +383,7 @@ export function RepliesPageClient({
                 className="mt-4"
               >
                 {isProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <OrbitLoader className="h-4 w-4 mr-2" />
                 ) : null}
                 Skip Post
               </Button>
@@ -596,7 +586,7 @@ export function RepliesPageClient({
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <OrbitLoader className="h-4 w-4" />
                 Generating AI suggestions...
               </div>
             ) : suggestions.length > 0 ? (

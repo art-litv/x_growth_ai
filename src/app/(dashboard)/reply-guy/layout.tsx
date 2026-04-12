@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { ReplyGuyTabs } from "@/components/reply-guy/reply-guy-tabs";
 import { ReplyGuyProvider } from "@/components/reply-guy/reply-guy-context";
-import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { RequiredSourcesOverlay } from "@/components/reply-guy/required-sources-overlay";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 export default async function ReplyGuyLayout({
   children,
@@ -55,7 +56,7 @@ export default async function ReplyGuyLayout({
         <Suspense
           fallback={
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              <OrbitLoader className="h-8 w-8 text-muted-foreground" />
             </div>
           }
         >

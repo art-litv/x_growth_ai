@@ -22,6 +22,7 @@ import {
   Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 export interface Topic {
   id: string;
@@ -451,7 +452,7 @@ export function TopicsStep({
       {/* Topic cards grid */}
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+          <OrbitLoader className="h-8 w-8 text-primary" />
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">

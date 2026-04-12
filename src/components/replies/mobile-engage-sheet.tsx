@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Suggestion {
   style: string;
@@ -86,7 +88,7 @@ export function MobileEngageSheet({
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm py-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <OrbitLoader className="h-4 w-4" />
                 Generating suggestions...
               </div>
             ) : suggestions.length > 0 ? (
@@ -154,8 +156,7 @@ export function MobileEngageSheet({
               placeholder="Write your reply... (optional)"
               rows={3}
               maxLength={twitterCharacterLimit}
-              className="resize-none"
-            />
+              className="resize-none" />
             <p className="text-xs text-muted-foreground text-right">
               {replyText.length}/{twitterCharacterLimit}
             </p>
@@ -177,7 +178,7 @@ export function MobileEngageSheet({
               disabled={isProcessing || replyText.length > twitterCharacterLimit}
             >
               {isProcessing ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <OrbitLoader className="h-4 w-4 mr-2" />
               ) : null}
               {submitLabel}
             </Button>

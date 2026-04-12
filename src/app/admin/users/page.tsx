@@ -33,12 +33,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Loader2, Trash2, RotateCcw, Ban, ShieldCheck } from "lucide-react";
+import { Pencil, Trash2, RotateCcw, Ban, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { PLAN_LIMITS } from "@/lib/plans/limits";
 import type { PlanLimits } from "@/lib/plans/limits";
 import { formatReminderSetting } from "@/lib/notifications/reminder-settings";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface User {
   id: string;
@@ -777,8 +779,7 @@ function EditLimitsDialog({
                           [f.key]: parseInt(e.target.value) || 0,
                         }))
                       }
-                      className="h-8 text-sm"
-                    />
+                      className="h-8 text-sm" />
                   </div>
                 );
               })}
@@ -835,7 +836,7 @@ function EditLimitsDialog({
             </Button>
             <Button size="sm" onClick={handleSave} disabled={isSaving}>
               {isSaving && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <OrbitLoader className="h-3.5 w-3.5 mr-1.5" />
               )}
               Save
             </Button>

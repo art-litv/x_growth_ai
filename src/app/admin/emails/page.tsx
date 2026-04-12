@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Mail, Send, Loader2 } from "lucide-react";
+import { Mail, Send } from "lucide-react";
 import { toast } from "sonner";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 const templates = [
   {
@@ -87,7 +89,7 @@ export default function AdminEmailsPage() {
                 disabled={sendingId !== null}
               >
                 {sendingId === t.id ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <OrbitLoader className="h-4 w-4 mr-2" />
                 ) : (
                   <Send className="h-4 w-4 mr-2" />
                 )}

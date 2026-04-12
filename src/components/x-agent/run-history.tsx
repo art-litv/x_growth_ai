@@ -16,9 +16,11 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { ChevronsUpDown, Check, Loader2, X } from "lucide-react";
+import { ChevronsUpDown, Check, X } from "lucide-react";
 import type { AgentRun } from "@/lib/x-agent/use-agent-stream";
 import { cn } from "@/lib/utils";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface RunHistoryProps {
   runs: AgentRun[];
@@ -70,7 +72,7 @@ export function RunHistory({
       {activelyRunning && (isRunning || runningRun) ? (
         // Running state — show as disabled with loader
         <div className="inline-flex items-center gap-2 h-8 px-3 rounded-md border bg-muted/50 text-sm">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />
+          <OrbitLoader className="h-3.5 w-3.5 text-primary shrink-0" />
           <span className="truncate max-w-[260px] text-muted-foreground">
             {displayRun
               ? truncatePrompt(displayRun.prompt, 45)

@@ -16,7 +16,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { COLORS } from "./multi-range-slider";
@@ -26,6 +26,8 @@ import {
   DEFAULT_VOICE_STYLE,
   type VoiceStyle,
 } from "@/lib/constants/voice-styles";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Author {
   id: string;
@@ -224,8 +226,7 @@ export function ScheduleSinglePostDialog({
                 value={postDescription}
                 onChange={(e) => setPostDescription(e.target.value)}
                 placeholder="Describe what this specific post should include..."
-                className="min-h-[80px] max-h-[120px] resize-none"
-              />
+                className="min-h-[80px] max-h-[120px] resize-none" />
               <p className="text-xs text-muted-foreground">
                 Add specific details or topics to include in this post.
               </p>
@@ -249,7 +250,7 @@ export function ScheduleSinglePostDialog({
                     }
                   >
                     {isScheduling && (
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      <OrbitLoader className="h-4 w-4 mr-2" />
                     )}
                     Schedule post
                   </Button>

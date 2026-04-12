@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { Loader2 } from "lucide-react";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 export default function AdminLayout({
   children,
@@ -48,7 +49,7 @@ export default function AdminLayout({
   if (isLoading) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }

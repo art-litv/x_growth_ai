@@ -12,18 +12,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  MessageCircle,
-  Check,
-  Sparkles,
-  Loader2,
-  ArrowRight,
-  Send,
-} from "lucide-react";
+import { MessageCircle, Check, Sparkles, ArrowRight, Send } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useReplyGuy } from "./reply-guy-context";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface PostReply {
   id: string;
@@ -421,7 +416,7 @@ export function MyRepliesClient({
 
                 {loadingAiReplies ? (
                   <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                    <OrbitLoader className="h-6 w-6 text-muted-foreground" />
                   </div>
                 ) : aiReplies.length > 0 ? (
                   <div className="space-y-2">

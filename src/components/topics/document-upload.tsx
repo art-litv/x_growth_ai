@@ -2,9 +2,11 @@
 
 import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { FileText, X, Upload, Loader2, File } from "lucide-react";
+import { FileText, X, Upload, File } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Document {
   id: string;
@@ -188,7 +190,7 @@ export function DocumentUpload({
 
           {isUploading ? (
             <div className="flex items-center justify-center gap-2 text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <OrbitLoader className="h-4 w-4" />
               <span className="text-sm">Uploading...</span>
             </div>
           ) : (

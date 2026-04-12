@@ -3,9 +3,11 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface TwitterSetupStepProps {
   onNext: (profileDescription: string, interests?: string[]) => void;
@@ -167,7 +169,7 @@ export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -200,7 +202,7 @@ export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
           >
             {isConnecting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <OrbitLoader className="h-4 w-4" />
                 Connecting...
               </>
             ) : (
@@ -232,8 +234,7 @@ export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
                   alt={profileData.name}
                   width={64}
                   height={64}
-                  className="w-16 h-16 rounded-full"
-                />
+                  className="w-16 h-16 rounded-full" />
               )}
               <div className="flex-1">
                 <p className="font-semibold text-lg">{profileData.name}</p>

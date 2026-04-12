@@ -23,20 +23,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  GripVertical,
-  Plus,
-  Trash2,
-  Loader2,
-  Users,
-  UserCircle,
-  Hash,
-  FolderOpen,
-  ChevronDown,
-} from "lucide-react";
+import { GripVertical, Plus, Trash2, Users, UserCircle, Hash, FolderOpen, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 type ContentSourceType = "communities" | "authors" | "topics" | "keywords";
 
@@ -282,7 +274,7 @@ export function RequiredSourcesOverlay() {
 
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : (
             <div className="space-y-4">
@@ -667,7 +659,7 @@ export function RequiredSourcesOverlay() {
               onClick={handleSave}
               disabled={isSaving || isLoading || !hasEnabledSources}
             >
-              {isSaving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
               Save & Continue
             </Button>
           </div>

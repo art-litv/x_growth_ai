@@ -12,9 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface AgentSettings {
   id: string;
@@ -141,7 +142,7 @@ export function SettingsDrawer({
 
           {/* Save */}
           <Button onClick={handleSave} disabled={saving} className="w-full">
-            {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+            {saving && <OrbitLoader className="h-4 w-4 mr-2" />}
             Save Settings
           </Button>
         </div>

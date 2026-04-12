@@ -10,9 +10,11 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Crown, Loader2 } from "lucide-react";
+import { Crown } from "lucide-react";
 import { toast } from "sonner";
 import type { PlanName } from "@/lib/plans/limits";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface UpgradeDialogProps {
   open: boolean;
@@ -76,7 +78,7 @@ export function UpgradeDialog({
           </Button>
           <Button className="flex-1" onClick={handleUpgrade} disabled={loading}>
             {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              <OrbitLoader className="h-4 w-4 mr-2" />
             ) : (
               <Crown className="h-4 w-4 mr-2" />
             )}

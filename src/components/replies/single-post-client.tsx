@@ -13,23 +13,15 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import {
-  ThumbsDown,
-  MessageSquare,
-  Loader2,
-  Flame,
-  ExternalLink,
-  ArrowLeft,
-  Clock,
-  Users,
-  RefreshCw,
-} from "lucide-react";
+import { ThumbsDown, MessageSquare, Flame, ExternalLink, ArrowLeft, Clock, Users, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter } from "next/navigation";
 import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { ReplyGuyPostBody } from "./reply-guy-post-body";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Post {
   id: string;
@@ -374,7 +366,7 @@ export function SinglePostClient({
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <OrbitLoader className="h-4 w-4" />
                 Generating AI suggestions...
               </div>
             ) : suggestions.length > 0 ? (

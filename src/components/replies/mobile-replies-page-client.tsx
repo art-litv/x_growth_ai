@@ -6,7 +6,8 @@ import { MobileSwipeCard } from "./mobile-swipe-card";
 import { MobileEngageSheet } from "./mobile-engage-sheet";
 import { useReplyQueue } from "@/hooks/use-reply-queue";
 import { EngageNewPosts } from "./engage-new-posts";
-import { Loader2 } from "lucide-react";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface QueuedPost {
   id: string;
@@ -130,7 +131,7 @@ export function MobileRepliesPageClient({
         {nextPostLoadingVisible ? (
           <div className="px-4">
             <div className="flex items-center gap-2 rounded-xl border bg-card/70 px-3 py-2.5 text-sm text-muted-foreground shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <OrbitLoader className="h-4 w-4" />
               <span>Loading next post...</span>
             </div>
           </div>

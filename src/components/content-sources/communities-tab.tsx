@@ -11,13 +11,15 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, Plus, Search, Check, Users, Minus } from "lucide-react";
+import { Plus, Search, Check, Users, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
 import { TOPIC_DATA } from "@/lib/topics";
 import { getClientOrganizationContext } from "@/lib/organization/client";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Community {
   id: string;
@@ -226,8 +228,7 @@ export function CommunitiesTab({
                   placeholder="Search followed communities..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9"
-                />
+                  className="pl-9" />
               </div>
             )}
             <Button onClick={openDialog}>
@@ -271,8 +272,7 @@ export function CommunitiesTab({
               placeholder="Search communities..."
               value={dialogSearchQuery}
               onChange={(e) => setDialogSearchQuery(e.target.value)}
-              className="pl-9"
-            />
+              className="pl-9" />
           </div>
 
           {/* Topic chips */}
@@ -355,7 +355,7 @@ export function CommunitiesTab({
                     ))
                 }
               >
-                {isSaving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
                 Follow {pendingSelections.size} Communities
               </Button>
             </div>

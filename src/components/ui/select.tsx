@@ -2,14 +2,11 @@
 
 import * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  Loader2,
-} from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 function Select({
   ...props
@@ -52,7 +49,7 @@ function SelectTrigger({
     >
       {loading ? (
         <span className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
+          <OrbitLoader className="size-4" />
           <span>Loading...</span>
         </span>
       ) : (

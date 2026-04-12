@@ -18,19 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Loader2,
-  Plus,
-  Search,
-  UserPlus,
-  Users,
-  Check,
-  Import,
-  Trash2,
-  Globe,
-  ChevronDown,
-  ChevronRight,
-} from "lucide-react";
+import { Plus, Search, UserPlus, Users, Check, Import, Trash2, Globe, ChevronDown, ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -51,6 +39,8 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 /* eslint-disable @next/next/no-img-element */
 
 interface AuthorGroup {
@@ -929,8 +919,7 @@ export function AuthorsTab({
               placeholder="Search authors..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
+              className="pl-9" />
           </div>
         )}
         <div className="flex gap-2 flex-wrap">
@@ -998,7 +987,7 @@ export function AuthorsTab({
               className="h-7"
             >
               {isBulkDeleting && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                <OrbitLoader className="h-3.5 w-3.5 mr-1.5" />
               )}
               Delete Selected
             </Button>
@@ -1069,8 +1058,7 @@ export function AuthorsTab({
                 placeholder="Search authors..."
                 value={dialogSearchQuery}
                 onChange={(e) => setDialogSearchQuery(e.target.value)}
-                className="pl-9"
-              />
+                className="pl-9" />
             </div>
 
             <TabsContent
@@ -1079,7 +1067,7 @@ export function AuthorsTab({
             >
               {loadingFollowing ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  <OrbitLoader className="h-6 w-6 text-muted-foreground" />
                 </div>
               ) : filteredFollowing.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -1121,7 +1109,7 @@ export function AuthorsTab({
             >
               {loadingRecommended ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                  <OrbitLoader className="h-6 w-6 text-muted-foreground" />
                 </div>
               ) : filteredRecommended.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -1179,7 +1167,7 @@ export function AuthorsTab({
                   }
                 >
                   {isSaving && (
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    <OrbitLoader className="h-4 w-4 mr-2" />
                   )}
                   Add {pendingAuthors.size} Authors
                 </Button>
@@ -1215,7 +1203,7 @@ export function AuthorsTab({
 
           {loadingLists ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : twitterLists.filter(
               (l) =>
@@ -1315,7 +1303,7 @@ export function AuthorsTab({
                 disabled={isImporting || selectedLists.size === 0}
               >
                 {isImporting && (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <OrbitLoader className="h-4 w-4 mr-2" />
                 )}
                 Import Members
               </Button>
@@ -1358,7 +1346,7 @@ export function AuthorsTab({
               disabled={isDeletingGroup}
             >
               {isDeletingGroup && (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <OrbitLoader className="h-4 w-4 mr-2" />
               )}
               Delete
             </Button>
@@ -1425,14 +1413,13 @@ export function AuthorsTab({
               placeholder="Search lists..."
               value={publicListSearch}
               onChange={(e) => setPublicListSearch(e.target.value)}
-              className="pl-9"
-            />
+              className="pl-9" />
           </div>
 
           {/* List of recommended lists */}
           {loadingRecommendedLists ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : filteredRecommendedLists.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground text-sm">
@@ -1495,7 +1482,7 @@ export function AuthorsTab({
                           className="ml-2 shrink-0"
                         >
                           {isAdding ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <OrbitLoader className="h-3.5 w-3.5" />
                           ) : (
                             <Plus className="h-3.5 w-3.5" />
                           )}

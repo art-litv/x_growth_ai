@@ -13,14 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Loader2,
-  Save,
-  Trash2,
-  AlertTriangle,
-  RefreshCw,
-  BadgeCheck,
-} from "lucide-react";
+import { Save, Trash2, AlertTriangle, RefreshCw, BadgeCheck } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +27,8 @@ import { createClient } from "@/lib/supabase/client";
 import { TimezoneSelect } from "@/components/timezone-select";
 import { PageTitle } from "@/components/ui/page-title";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 /* eslint-disable @next/next/no-img-element */
 
 interface Keyword {
@@ -342,7 +337,7 @@ export function SettingsPageClient({
                   disabled={isReconnecting}
                 >
                   {isReconnecting ? (
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    <OrbitLoader className="h-4 w-4 mr-2" />
                   ) : (
                     <RefreshCw className="h-4 w-4 mr-2" />
                   )}
@@ -378,7 +373,7 @@ export function SettingsPageClient({
                 disabled={isSavingEmail || notificationEmail === user.email}
               >
                 {isSavingEmail ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <OrbitLoader className="h-4 w-4 mr-2" />
                 ) : (
                   <Save className="h-4 w-4 mr-2" />
                 )}
@@ -471,8 +466,7 @@ export function SettingsPageClient({
                           onChange={(e) =>
                             setTimeGapWarningConfirmed(e.target.checked)
                           }
-                          className="h-4 w-4 rounded border-amber-500 text-amber-600 focus:ring-amber-500"
-                        />
+                          className="h-4 w-4 rounded border-amber-500 text-amber-600 focus:ring-amber-500" />
                         <span className="text-sm text-muted-foreground">
                           I understand and want to use this time gap anyway
                         </span>
@@ -511,7 +505,7 @@ export function SettingsPageClient({
             disabled={isSaving || hasInvalidGeneralNumbers}
           >
             {isSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              <OrbitLoader className="h-4 w-4 mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
@@ -562,7 +556,7 @@ export function SettingsPageClient({
             disabled={isSaving || hasInvalidLimits}
           >
             {isSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              <OrbitLoader className="h-4 w-4 mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
@@ -607,7 +601,7 @@ export function SettingsPageClient({
 
           <Button onClick={savePromptsSettings} disabled={isSaving}>
             {isSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              <OrbitLoader className="h-4 w-4 mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
@@ -719,7 +713,7 @@ export function SettingsPageClient({
               }
             >
               {isDeleting ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <OrbitLoader className="h-4 w-4 mr-2" />
               ) : (
                 <Trash2 className="h-4 w-4 mr-2" />
               )}

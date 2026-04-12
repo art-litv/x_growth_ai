@@ -12,7 +12,7 @@ import { TwitterListsStep } from "@/components/onboarding/twitter-lists-step";
 import { TopicsStep, Topic } from "@/components/onboarding/topics-step";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 import {
   type PlanName,
@@ -23,6 +23,8 @@ import {
   normalizeSubscriptionStatus,
 } from "@/lib/plans/limits";
 import { TimezoneAutoSync } from "@/components/timezone-auto-sync";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 const STEPS = [
   {
@@ -283,7 +285,7 @@ export default function OnboardingPage() {
   if (!isHydrated) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -379,7 +381,7 @@ export default function OnboardingPage() {
               }
               size="lg"
             >
-              {isLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              {isLoading && <OrbitLoader className="h-4 w-4 mr-2" />}
               {currentStep === STEPS.length - 1 ? "Finish" : "Next"}
             </Button>
           </div>

@@ -17,17 +17,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Loader2,
-  X,
-  Search,
-  ChevronsUpDown,
-  Check,
-  FileText,
-} from "lucide-react";
+import { X, Search, ChevronsUpDown, Check, FileText } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { DocumentUpload } from "@/components/topics/document-upload";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 export interface Keyword {
   id: string;
@@ -146,8 +141,7 @@ function TagsMultiSelect({
               placeholder="Search tags..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-            />
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
           </div>
         </div>
         <div className="max-h-48 overflow-y-auto p-1">
@@ -296,8 +290,7 @@ export function TopicDialog({
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Add unique prompt for better content generation relevant to topic..."
                 rows={4}
-                className="resize-none max-h-24 overflow-y-auto"
-              />
+                className="resize-none max-h-24 overflow-y-auto" />
             </div>
 
             <div className="space-y-2">
@@ -387,7 +380,7 @@ export function TopicDialog({
                 Cancel
               </Button>
               <Button onClick={handleSubmit} disabled={loading || !name.trim()}>
-                {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                {loading && <OrbitLoader className="h-4 w-4 mr-2" />}
                 {mode === "edit" ? "Save" : "Create topic"}
               </Button>
             </div>

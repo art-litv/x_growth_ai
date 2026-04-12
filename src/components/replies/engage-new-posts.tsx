@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface EngageNewPostsProps {
   dailyFetchesRemaining: number;
@@ -136,7 +138,7 @@ export function EngageNewPosts({
             className="gap-2"
           >
             {isFetching ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <OrbitLoader className="h-4 w-4" />
             ) : (
               <Zap className="h-4 w-4" />
             )}

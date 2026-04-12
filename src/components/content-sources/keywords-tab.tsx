@@ -4,10 +4,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Plus, X, Loader2, Search } from "lucide-react";
+import { Plus, X, Search } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { getClientOrganizationContext } from "@/lib/organization/client";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface Keyword {
   id: string;
@@ -90,8 +92,7 @@ export function KeywordsTab({ keywords, onKeywordsChange }: KeywordsTabProps) {
             placeholder="Search keywords..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-          />
+            className="pl-9" />
         </div>
       )}
       <div className="flex flex-col gap-3">
@@ -102,14 +103,13 @@ export function KeywordsTab({ keywords, onKeywordsChange }: KeywordsTabProps) {
             onChange={(e) => setNewKeyword(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isAdding}
-            className="max-w-xs"
-          />
+            className="max-w-xs" />
           <Button
             onClick={addKeyword}
             disabled={isAdding || !newKeyword.trim()}
           >
             {isAdding ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <OrbitLoader className="h-4 w-4" />
             ) : (
               <Plus className="h-4 w-4" />
             )}

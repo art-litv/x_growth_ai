@@ -13,8 +13,9 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { signIn } from "./actions";
-import { Loader2 } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +84,7 @@ export default function LoginPage() {
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  <OrbitLoader className="w-4 h-4 mr-2" />
                   Signing in...
                 </>
               ) : (

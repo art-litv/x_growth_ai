@@ -9,7 +9,7 @@ export function OrbitLoader({ className }: OrbitLoaderProps) {
     <svg
       viewBox="0 0 50 50"
       aria-hidden="true"
-      className={cn("size-14 text-primary", className)}
+      className={cn("size-14 shrink-0 text-primary", className)}
     >
       <circle
         cx="25"

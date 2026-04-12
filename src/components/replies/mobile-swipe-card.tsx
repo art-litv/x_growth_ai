@@ -12,15 +12,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
-import {
-  Flame,
-  ExternalLink,
-  Users,
-  AlertTriangle,
-  Loader2,
-} from "lucide-react";
+import { Flame, ExternalLink, Users, AlertTriangle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ReplyGuyPostBody } from "./reply-guy-post-body";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface QueuedPost {
   id: string;
@@ -125,14 +121,12 @@ export function MobileSwipeCard({
           {/* Left-side skip highlight */}
           <motion.div
             style={{ opacity: skipOpacity }}
-            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[78%] rounded-l-2xl bg-gradient-to-r from-red-500/80 via-red-500/45 to-transparent"
-          />
+            className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[78%] rounded-l-2xl bg-gradient-to-r from-red-500/80 via-red-500/45 to-transparent" />
 
           {/* Right-side engage highlight */}
           <motion.div
             style={{ opacity: engageOpacity }}
-            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-[78%] rounded-r-2xl bg-gradient-to-l from-green-500/80 via-green-500/45 to-transparent"
-          />
+            className="pointer-events-none absolute inset-y-0 right-0 z-10 w-[78%] rounded-r-2xl bg-gradient-to-l from-green-500/80 via-green-500/45 to-transparent" />
 
           {isUnavailable ? (
             <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
@@ -149,7 +143,7 @@ export function MobileSwipeCard({
                 className="mt-2"
               >
                 {isProcessing ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <OrbitLoader className="h-4 w-4 mr-2" />
                 ) : null}
                 Skip Post
               </Button>

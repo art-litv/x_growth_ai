@@ -2,7 +2,7 @@
 
 import { useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Paperclip, Play, Loader2, Square } from "lucide-react";
+import { Paperclip, Play, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -14,6 +14,8 @@ import {
 import { SourceChip } from "./source-chip";
 import { detectPlatform } from "@/lib/x-agent/platform-detect";
 import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface PastedLink {
   url: string;
@@ -260,7 +262,7 @@ export function PromptInput({
                 className="shrink-0"
               >
                 {isRunning || isPolling ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <OrbitLoader className="h-4 w-4" />
                 ) : (
                   <Play className="h-4 w-4" />
                 )}

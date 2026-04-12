@@ -14,20 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import {
-  Loader2,
-  RefreshCw,
-  ImagePlus,
-  Calendar,
-  Trash2,
-  Sparkles,
-  Download,
-  Image,
-  Check,
-  Pencil,
-  Upload,
-  X,
-} from "lucide-react";
+import { RefreshCw, ImagePlus, Calendar, Trash2, Sparkles, Download, Image, Check, Pencil, Upload, X } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,6 +38,8 @@ import {
   POST_AI_IMAGE_LIMIT_MESSAGE,
   POST_CONTENT_REGEN_LIMIT_MESSAGE,
 } from "@/lib/posts/ai-generation-limits";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface ScheduledPost {
   id: string;
@@ -513,8 +502,7 @@ export function PostEditDialog({
                   <Input
                     value={voiceStyle.name}
                     disabled
-                    className="text-muted-foreground"
-                  />
+                    className="text-muted-foreground" />
                 </div>
                 {post.voiceStyleId === "author" && post.authorUsername && (
                   <div className="space-y-2">
@@ -522,8 +510,7 @@ export function PostEditDialog({
                     <Input
                       value={`@${post.authorUsername}`}
                       disabled
-                      className="text-muted-foreground"
-                    />
+                      className="text-muted-foreground" />
                   </div>
                 )}
               </div>
@@ -595,8 +582,7 @@ export function PostEditDialog({
                     type="checkbox"
                     checked={warningConfirmed}
                     onChange={(e) => setWarningConfirmed(e.target.checked)}
-                    className="h-4 w-4 rounded border-amber-500 text-amber-600 focus:ring-amber-500"
-                  />
+                    className="h-4 w-4 rounded border-amber-500 text-amber-600 focus:ring-amber-500" />
                   <span className="text-sm text-muted-foreground">
                     I understand and want to schedule at this time anyway
                   </span>
@@ -614,8 +600,7 @@ export function PostEditDialog({
                 <img
                   src={post.imageUrl}
                   alt="Post image"
-                  className="w-full h-32 object-cover"
-                />
+                  className="w-full h-32 object-cover" />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
                   <span className="text-white text-sm font-medium opacity-0 group-hover:opacity-100 transition-opacity">
                     Click to preview
@@ -681,7 +666,7 @@ export function PostEditDialog({
                     }
                   >
                     {isGeneratingImage || isUploadingImage ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <OrbitLoader className="h-4 w-4" />
                     ) : (
                       <Image className="h-4 w-4" />
                     )}
@@ -705,7 +690,7 @@ export function PostEditDialog({
                     }
                   >
                     {isRegenerating ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <OrbitLoader className="h-4 w-4" />
                     ) : (
                       <Sparkles className="h-4 w-4" />
                     )}
@@ -783,7 +768,7 @@ export function PostEditDialog({
                   >
                     {isPublishing ? (
                       <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        <OrbitLoader className="h-4 w-4 mr-2" />
                         Publishing...
                       </>
                     ) : (
@@ -857,7 +842,7 @@ export function PostEditDialog({
               disabled={isGeneratingImage || hasReachedAiImageLimit}
             >
               {isGeneratingImage ? (
-                <Loader2 className="h-8 w-8 text-muted-foreground animate-spin" />
+                <OrbitLoader className="h-8 w-8 text-muted-foreground" />
               ) : (
                 <Sparkles className="h-8 w-8 text-muted-foreground" />
               )}
@@ -902,7 +887,7 @@ export function PostEditDialog({
               >
                 {isGeneratingImage ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <OrbitLoader className="h-4 w-4 mr-2" />
                     Generating...
                   </>
                 ) : (
@@ -938,7 +923,7 @@ export function PostEditDialog({
                   disabled={isGeneratingImage}
                 >
                   {isGeneratingImage ? (
-                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    <OrbitLoader className="h-4 w-4 mr-1" />
                   ) : (
                     <RefreshCw className="h-4 w-4 mr-1" />
                   )}
@@ -981,8 +966,7 @@ export function PostEditDialog({
               <img
                 src={post.imageUrl}
                 alt="Post image"
-                className="w-full h-auto"
-              />
+                className="w-full h-auto" />
             )}
           </div>
         </DialogContent>
@@ -1171,7 +1155,7 @@ export function PostEditDialog({
               >
                 {isAiEditing ? (
                   <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    <OrbitLoader className="h-4 w-4 mr-2" />
                     Editing...
                   </>
                 ) : (

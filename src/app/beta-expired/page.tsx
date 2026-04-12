@@ -5,10 +5,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { FlaskConical, Heart, Loader2, CheckCircle2, Star } from "lucide-react";
+import { FlaskConical, Heart, CheckCircle2, Star } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ThemeLogo } from "@/components/ui/theme-logo";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 const RATINGS = [1, 2, 3, 4, 5] as const;
 const BETA_FEEDBACK_KEY = "beta_feedback_submitted";
@@ -66,7 +68,7 @@ export default function BetaExpiredPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -178,7 +180,7 @@ export default function BetaExpiredPage() {
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      <OrbitLoader className="h-4 w-4 mr-2" />
                       Submitting...
                     </>
                   ) : (

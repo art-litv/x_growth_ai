@@ -20,8 +20,10 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { format } from "date-fns";
-import { Loader2, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { toast } from "sonner";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface CronJobRun {
   id: string;
@@ -327,8 +329,7 @@ export default function AdminCronJobsPage() {
             value={selectedContent || ""}
             readOnly
             rows={15}
-            className="font-mono text-sm"
-          />
+            className="font-mono text-sm" />
         </DialogContent>
       </Dialog>
 
@@ -357,7 +358,7 @@ export default function AdminCronJobsPage() {
             >
               {isRunning ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <OrbitLoader className="h-4 w-4 mr-2" />
                   Running...
                 </>
               ) : (

@@ -9,24 +9,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import {
-  Copy,
-  Check,
-  Plus,
-  Loader2,
-  Search,
-  FileText,
-  AlertCircle,
-  ExternalLink,
-  Brain,
-  ChevronDown,
-} from "lucide-react";
+import { Copy, Check, Plus, Search, FileText, AlertCircle, ExternalLink, Brain, ChevronDown } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AgentRun } from "@/lib/x-agent/use-agent-stream";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface AgentResultsProps {
   currentRun: AgentRun;
@@ -270,7 +261,7 @@ export function AgentResults({
                       onClick={() => handleAddToContentMachine(post.id, i)}
                     >
                       {addingIndex === i ? (
-                        <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                        <OrbitLoader className="h-3 w-3 mr-1" />
                       ) : post.added_to_content_machine ? (
                         <Check className="h-3 w-3 mr-1" />
                       ) : (
@@ -293,7 +284,7 @@ export function AgentResults({
         currentRun.research_result &&
         currentRun.agent_run_posts.length === 0 && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <OrbitLoader className="h-4 w-4" />
             Generating posts from research...
           </div>
         )}

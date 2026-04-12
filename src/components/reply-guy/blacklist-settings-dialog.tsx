@@ -18,17 +18,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Loader2,
-  Ban,
-  X,
-  ChevronDown,
-  Search,
-  Plus,
-  Languages,
-  MessageSquareOff,
-} from "lucide-react";
+import { Ban, X, ChevronDown, Search, Plus, Languages, MessageSquareOff } from "lucide-react";
 import { toast } from "sonner";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface BlacklistSettingsDialogProps {
   open: boolean;
@@ -206,7 +199,7 @@ export function BlacklistSettingsDialog({
 
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <OrbitLoader className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : (
           <div className="space-y-6">
@@ -258,8 +251,7 @@ export function BlacklistSettingsDialog({
                         placeholder="Search languages..."
                         value={languageSearch}
                         onChange={(e) => setLanguageSearch(e.target.value)}
-                        className="pl-8 h-8"
-                      />
+                        className="pl-8 h-8" />
                     </div>
                   </div>
                   <ScrollArea className="h-[200px] p-2">
@@ -303,8 +295,7 @@ export function BlacklistSettingsDialog({
                   value={newBanWord}
                   onChange={(e) => setNewBanWord(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  className="flex-1"
-                />
+                  className="flex-1" />
                 <Button
                   variant="outline"
                   size="icon"
@@ -346,7 +337,7 @@ export function BlacklistSettingsDialog({
                 Cancel
               </Button>
               <Button onClick={handleSave} disabled={isSaving}>
-                {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
                 Save
               </Button>
             </div>

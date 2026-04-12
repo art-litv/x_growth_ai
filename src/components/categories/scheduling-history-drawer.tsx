@@ -2,14 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { format, startOfMonth, endOfMonth } from "date-fns";
-import {
-  Calendar,
-  Clock,
-  ChevronRight,
-  Loader2,
-  ListOrdered,
-  Copy,
-} from "lucide-react";
+import { Calendar, Clock, ChevronRight, ListOrdered, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import {
@@ -30,6 +23,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface ScheduleRun {
   id: string;
@@ -91,8 +86,7 @@ function CopyableInput({
           <Textarea
             value={value}
             disabled
-            className="resize-none min-h-[120px] pr-10 disabled:opacity-70 disabled:cursor-default"
-          />
+            className="resize-none min-h-[120px] pr-10 disabled:opacity-70 disabled:cursor-default" />
         ) : (
           <div className="relative">
             {categoryColor && (
@@ -264,7 +258,7 @@ export function SchedulingHistoryDrawer({
 
             {loading ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                <OrbitLoader className="h-8 w-8 text-muted-foreground" />
               </div>
             ) : runs.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
@@ -335,7 +329,7 @@ export function SchedulingHistoryDrawer({
 
             {loadingPosts ? (
               <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                <OrbitLoader className="h-8 w-8 text-muted-foreground" />
               </div>
             ) : runPosts.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">

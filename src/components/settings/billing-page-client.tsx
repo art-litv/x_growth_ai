@@ -6,20 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import {
-  Check,
-  ExternalLink,
-  Loader2,
-  CreditCard,
-  HelpCircle,
-  Info,
-  XCircle,
-  ArrowRight,
-  BarChart3,
-  Zap,
-  Crown,
-  Rocket,
-} from "lucide-react";
+import { Check, ExternalLink, CreditCard, HelpCircle, Info, XCircle, ArrowRight, BarChart3, Zap, Crown, Rocket } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   canManageBilling,
@@ -29,6 +16,8 @@ import {
   type PlanLimits,
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
+
+import { OrbitLoader } from "@/components/ui/orbit-loader";
 
 interface BillingPageClientProps {
   plan: PlanName;
@@ -333,7 +322,7 @@ export function BillingPageClient({
                       disabled={loadingTestSub || loadingPortal}
                     >
                       {loadingTestSub ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <OrbitLoader className="h-4 w-4" />
                       ) : null}
                       Test Sub
                     </Button>
@@ -480,7 +469,7 @@ export function BillingPageClient({
                 disabled={loadingPortal}
               >
                 {loadingPortal ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <OrbitLoader className="h-4 w-4" />
                 ) : (
                   <XCircle className="h-4 w-4" />
                 )}
@@ -592,7 +581,7 @@ export function BillingPageClient({
                   disabled={billingIsManageable ? loadingPortal : false}
                 >
                   {billingIsManageable && loadingPortal ? (
-                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    <OrbitLoader className="h-4 w-4 mr-1.5" />
                   ) : (
                     <ExternalLink className="h-4 w-4 mr-1.5" />
                   )}
