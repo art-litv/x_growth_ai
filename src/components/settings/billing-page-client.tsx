@@ -131,6 +131,8 @@ export function BillingPageClient({
     hasScheduledCancellation ||
     scheduledCancellationEnd !== null;
   const isTrialing = normalizedStatus === "trialing";
+  const needsPaymentAttention =
+    normalizedStatus === "past_due" || normalizedStatus === "unpaid";
   const displaySubscriptionPeriodEnd =
     scheduledCancellationEnd ?? subscriptionPeriodEnd;
   const statusLabelMap: Record<SubscriptionStatus, string> = {
@@ -307,6 +309,35 @@ export function BillingPageClient({
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
         {/* ===== LEFT COLUMN ===== */}
         <div className="space-y-6">
+          {needsPaymentAttention && (
+            <Card className="border-amber-500/30 bg-amber-500/10">
+              <CardContent className="px-6 py-5 flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="font-medium text-amber-700 dark:text-amber-300">
+                    Payment issue detected
+                  </p>
+                  <p className="text-sm text-amber-700/90 dark:text-amber-200/90">
+                    Your subscription is {statusLabel.toLowerCase()}. Update
+                    your payment method in Stripe to restore full access.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  className="cursor-pointer shrink-0 border-amber-500/40 bg-background/80"
+                  onClick={handleManageBilling}
+                  disabled={loadingPortal}
+                >
+                  {loadingPortal ? (
+                    <Loader className="h-4 w-4 mr-1.5" />
+                  ) : (
+                    <CreditCard className="h-4 w-4 mr-1.5" />
+                  )}
+                  Update payment
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Current Plan Card */}
           <Card>
             <CardContent className="px-6 space-y-5">

@@ -33,7 +33,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Trash2, RotateCcw, Ban, ShieldCheck } from "lucide-react";
+import {
+  Pencil,
+  Trash2,
+  RotateCcw,
+  Ban,
+  ShieldCheck,
+  ArrowLeftRight,
+} from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { PLAN_LIMITS } from "@/lib/plans/limits";
@@ -272,6 +279,13 @@ export default function AdminUsersPage() {
     {
       key: "id",
       header: "",
+      width: 44,
+      minWidth: 44,
+      render: (_, row) => <ImpersonateUserButton user={row} />,
+    },
+    {
+      key: "delete_user",
+      header: "",
       width: 50,
       minWidth: 50,
       render: (_, row) => (
@@ -317,6 +331,46 @@ export default function AdminUsersPage() {
         />
       )}
     </div>
+  );
+}
+
+function ImpersonateUserButton({ user }: { user: User }) {
+  const [loading, setLoading] = useState(false);
+
+  async function handleImpersonate() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/impersonation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.url) {
+        toast.error(data.error || "Failed to impersonate user");
+        setLoading(false);
+        return;
+      }
+
+      window.location.href = data.url;
+    } catch {
+      toast.error("Failed to impersonate user");
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+      disabled={loading}
+      title="Impersonate user"
+      onClick={handleImpersonate}
+    >
+      <ArrowLeftRight className="h-3.5 w-3.5" />
+    </Button>
   );
 }
 

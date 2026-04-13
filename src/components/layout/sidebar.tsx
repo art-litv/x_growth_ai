@@ -9,6 +9,8 @@ import {
   MessageSquare,
   Settings,
   LogOut,
+  HelpCircle,
+  ArrowLeftRight,
   PenTool,
   ChevronDown,
   BookSearch,
@@ -25,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { SidebarSkeleton } from "@/components/ui/sidebar-skeleton";
 import {
   Tooltip,
@@ -38,8 +41,15 @@ import type {
 } from "@/lib/organization/access";
 import {
   canShowSidebarItem,
+  canShowRestrictedSidebarItem,
   getSidebarAccountLabel,
 } from "@/lib/organization/sidebar";
+import { OPEN_FEEDBACK_WIDGET_EVENT } from "@/components/feedback-widget";
+import {
+  readAdminImpersonationMetaFromCookieString,
+  type AdminImpersonationMeta,
+} from "@/lib/admin/impersonation";
+import { toast } from "sonner";
 
 type NavChild = {
   name: string;
@@ -108,6 +118,9 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const [forceCollapsed, setForceCollapsed] = useState(false);
   const [isLoadingPermissions, setIsLoadingPermissions] = useState(true);
+  const [impersonation, setImpersonation] =
+    useState<AdminImpersonationMeta | null>(null);
+  const [isReturningToAdmin, setIsReturningToAdmin] = useState(false);
 
   // lg breakpoint = 1024px — force collapse when viewport is md..lg
   useEffect(() => {
@@ -121,6 +134,12 @@ export function Sidebar() {
     handler(mq);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  useEffect(() => {
+    setImpersonation(
+      readAdminImpersonationMetaFromCookieString(document.cookie),
+    );
   }, []);
 
   const isCollapsed = forceCollapsed || collapsed;
@@ -190,6 +209,35 @@ export function Sidebar() {
         ? prev.filter((g) => g !== groupName)
         : [...prev, groupName],
     );
+  };
+
+  const openHelp = () => {
+    window.dispatchEvent(new Event(OPEN_FEEDBACK_WIDGET_EVENT));
+  };
+
+  const handleReturnToAdmin = async () => {
+    if (isReturningToAdmin) {
+      return;
+    }
+
+    setIsReturningToAdmin(true);
+    try {
+      const response = await fetch("/api/impersonation/stop", {
+        method: "POST",
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast.error(data.error || "Failed to restore admin session");
+        setIsReturningToAdmin(false);
+        return;
+      }
+
+      window.location.href = data.next || "/admin/users";
+    } catch {
+      toast.error("Failed to restore admin session");
+      setIsReturningToAdmin(false);
+    }
   };
 
   const isGroupActive = (children: (typeof navigation)[2]["children"]) => {
@@ -316,9 +364,12 @@ export function Sidebar() {
     );
   };
 
+  const hasRestrictedFallback = Boolean(userInfo && !userInfo.capabilities);
   const visibleNavigation = userInfo
     ? navigation.filter((item) =>
-        canShowSidebarItem(item.href ?? "", userInfo.capabilities),
+        hasRestrictedFallback
+          ? canShowRestrictedSidebarItem(item.href ?? "")
+          : canShowSidebarItem(item.href ?? "", userInfo.capabilities),
       )
     : [];
 
@@ -377,6 +428,11 @@ export function Sidebar() {
                     userInfo?.subscriptionPlan ?? "basic",
                   )}
                 </p>
+                {impersonation && (
+                  <p className="text-xs opacity-75">
+                    Impersonating {impersonation.targetLabel}
+                  </p>
+                )}
                 {isTrialing && (
                   <p className="text-xs opacity-75">{trialEndsLabel}</p>
                 )}
@@ -409,6 +465,19 @@ export function Sidebar() {
                       userInfo?.subscriptionPlan ?? "basic",
                     )}
                   </span>
+                  {impersonation && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                      >
+                        Impersonating
+                      </Badge>
+                      <span className="text-[11px] text-muted-foreground truncate max-w-[120px]">
+                        {impersonation.targetLabel}
+                      </span>
+                    </div>
+                  )}
                   {isTrialing && (
                     <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">
                       {trialEndsLabel}
@@ -423,6 +492,13 @@ export function Sidebar() {
 
         {/* Navigation */}
         <nav className={cn("flex-1 space-y-1", isCollapsed ? "px-2" : "px-3")}>
+          {hasRestrictedFallback && !isCollapsed && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              Limited access. Billing remains available while workspace access
+              is restricted. You can still manage billing, review account
+              settings, or contact support.
+            </div>
+          )}
           {isCollapsed
             ? visibleNavigation.map((item) => renderCollapsedNavItem(item))
             : visibleNavigation.map((item) => renderNavItem(item))}
@@ -494,6 +570,41 @@ export function Sidebar() {
           <div className="border-t pt-1 mt-1 space-y-1">
             {isCollapsed ? (
               <>
+                {impersonation && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="w-full"
+                        onClick={handleReturnToAdmin}
+                        disabled={isReturningToAdmin}
+                      >
+                        <ArrowLeftRight className="h-5 w-5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">
+                      {isReturningToAdmin
+                        ? "Restoring admin session..."
+                        : "Back to Admin"}
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                {hasRestrictedFallback && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="w-full"
+                        onClick={openHelp}
+                      >
+                        <HelpCircle className="h-5 w-5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">Help &amp; Feedback</TooltipContent>
+                  </Tooltip>
+                )}
                 <div className="flex justify-center py-2">
                   <ThemeToggle />
                 </div>
@@ -513,6 +624,27 @@ export function Sidebar() {
               </>
             ) : (
               <>
+                {impersonation && (
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                    onClick={handleReturnToAdmin}
+                    disabled={isReturningToAdmin}
+                  >
+                    <ArrowLeftRight className="h-4 w-4 mr-3" />
+                    {isReturningToAdmin ? "Returning..." : "Back to Admin"}
+                  </Button>
+                )}
+                {hasRestrictedFallback && (
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
+                    onClick={openHelp}
+                  >
+                    <HelpCircle className="h-4 w-4 mr-3" />
+                    Help &amp; Feedback
+                  </Button>
+                )}
                 <div className="flex items-center justify-between px-3 py-2">
                   <span className="text-sm text-muted-foreground">Theme</span>
                   <ThemeToggle />

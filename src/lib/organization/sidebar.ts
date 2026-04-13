@@ -11,6 +11,11 @@ const PLAN_LABELS: Record<string, string> = {
   max: "Max Plan",
 };
 
+const RESTRICTED_SIDEBAR_HREFS = new Set([
+  "/settings/billing",
+  "/settings",
+]);
+
 export function canShowSidebarItem(
   href: string,
   capabilities: OrganizationCapabilities | null,
@@ -30,6 +35,10 @@ export function canShowSidebarItem(
   if (href === "/organization") return capabilities.canAccessOrganization;
 
   return false;
+}
+
+export function canShowRestrictedSidebarItem(href: string) {
+  return RESTRICTED_SIDEBAR_HREFS.has(href);
 }
 
 export function getSidebarAccountLabel(

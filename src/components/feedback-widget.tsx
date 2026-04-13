@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +29,8 @@ const FEEDBACK_TYPES = [
 
 type FeedbackType = (typeof FEEDBACK_TYPES)[number]["value"];
 
+export const OPEN_FEEDBACK_WIDGET_EVENT = "commeta:open-feedback-widget";
+
 export function FeedbackWidget() {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<FeedbackType>("feature");
@@ -49,6 +51,15 @@ export function FeedbackWidget() {
     // Reset after animation
     setTimeout(resetForm, 200);
   };
+
+  useEffect(() => {
+    const handleOpen = () => setOpen(true);
+
+    window.addEventListener(OPEN_FEEDBACK_WIDGET_EVENT, handleOpen);
+    return () => {
+      window.removeEventListener(OPEN_FEEDBACK_WIDGET_EVENT, handleOpen);
+    };
+  }, []);
 
   const handleSubmit = async () => {
     if (!title.trim()) {

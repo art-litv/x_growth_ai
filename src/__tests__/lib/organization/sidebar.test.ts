@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getOrganizationCapabilities } from "@/lib/organization/access";
 import {
   canShowSidebarItem,
+  canShowRestrictedSidebarItem,
   getSidebarAccountLabel,
 } from "@/lib/organization/sidebar";
 
@@ -9,6 +10,12 @@ describe("organization sidebar visibility", () => {
   it("fails closed before capabilities are loaded", () => {
     expect(canShowSidebarItem("/settings", null)).toBe(false);
     expect(canShowSidebarItem("/categories", null)).toBe(false);
+  });
+
+  it("exposes billing in the restricted fallback sidebar state", () => {
+    expect(canShowRestrictedSidebarItem("/settings/billing")).toBe(true);
+    expect(canShowRestrictedSidebarItem("/settings")).toBe(true);
+    expect(canShowRestrictedSidebarItem("/categories")).toBe(false);
   });
 
   it("shows only reply-guy navigation for reply-guy members", () => {

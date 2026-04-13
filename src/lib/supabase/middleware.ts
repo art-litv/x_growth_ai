@@ -77,6 +77,7 @@ export async function updateSession(request: NextRequest) {
       "/api/stripe/test-subscription",
       "/api/stripe/sync-subscription",
       "/api/stripe/webhook",
+      "/api/impersonation/stop",
       "/api/account/delete",
     ];
     const isSubscriptionExemptApiRoute = subscriptionExemptApiRoutes.some(
@@ -173,11 +174,13 @@ export async function updateSession(request: NextRequest) {
 
     const isPricingPage = pathname.startsWith("/pricing");
     const isBillingPage = pathname.startsWith("/settings/billing");
+    const isSettingsPage = pathname.startsWith("/settings");
     if (
       userData.onboarding_completed &&
       !hasActiveSubscription(userData.subscription_status) &&
       !isPricingPage &&
-      !isBillingPage
+      !isBillingPage &&
+      !isSettingsPage
     ) {
       const url = request.nextUrl.clone();
       url.pathname = "/pricing";
