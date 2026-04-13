@@ -24,7 +24,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface ScheduleRun {
   id: string;
@@ -258,7 +258,7 @@ export function SchedulingHistoryDrawer({
 
             {loading ? (
               <div className="flex items-center justify-center py-12">
-                <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+                <Loader className="h-8 w-8 text-muted-foreground" />
               </div>
             ) : runs.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
@@ -329,7 +329,7 @@ export function SchedulingHistoryDrawer({
 
             {loadingPosts ? (
               <div className="flex items-center justify-center py-12">
-                <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+                <Loader className="h-8 w-8 text-muted-foreground" />
               </div>
             ) : runPosts.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">

@@ -9,7 +9,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface PostAnalysis {
   author: {
@@ -119,7 +119,7 @@ export default function PostAnalyzerPage() {
             className="gap-2"
           >
             {isAnalyzing ? (
-              <OrbitLoader className="h-4 w-4" />
+              <Loader className="h-4 w-4" />
             ) : (
               <Sparkles className="h-4 w-4" />
             )}

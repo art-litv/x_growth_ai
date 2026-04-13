@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/card";
 import { TestTubeDiagonal, Trash2 } from "lucide-react";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface TestUser {
   id: string;
@@ -183,7 +183,7 @@ export default function AdminEndToEndTestingPage() {
           className="font-mono self-start"
         >
           {isCreating ? (
-            <OrbitLoader className="h-4 w-4" />
+            <Loader className="h-4 w-4" />
           ) : (
             <TestTubeDiagonal className="h-4 w-4" />
           )}

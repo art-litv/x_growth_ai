@@ -28,7 +28,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 type ContentSourceType = "communities" | "authors" | "topics" | "keywords";
 
@@ -274,7 +274,7 @@ export function RequiredSourcesOverlay() {
 
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
-              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+              <Loader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : (
             <div className="space-y-4">
@@ -659,7 +659,7 @@ export function RequiredSourcesOverlay() {
               onClick={handleSave}
               disabled={isSaving || isLoading || !hasEnabledSources}
             >
-              {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
+              {isSaving && <Loader className="h-4 w-4 mr-2" />}
               Save & Continue
             </Button>
           </div>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 export default function AdminLayout({
   children,
@@ -49,7 +49,7 @@ export default function AdminLayout({
   if (isLoading) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
-        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+        <Loader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }

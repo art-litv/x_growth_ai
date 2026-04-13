@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Zap } from "lucide-react";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface EngageNewPostsProps {
   dailyFetchesRemaining: number;
@@ -138,7 +138,7 @@ export function EngageNewPosts({
             className="gap-2"
           >
             {isFetching ? (
-              <OrbitLoader className="h-4 w-4" />
+              <Loader className="h-4 w-4" />
             ) : (
               <Zap className="h-4 w-4" />
             )}

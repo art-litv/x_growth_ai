@@ -27,7 +27,7 @@ import {
   type VoiceStyle,
 } from "@/lib/constants/voice-styles";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface Author {
   id: string;
@@ -250,7 +250,7 @@ export function ScheduleSinglePostDialog({
                     }
                   >
                     {isScheduling && (
-                      <OrbitLoader className="h-4 w-4 mr-2" />
+                      <Loader className="h-4 w-4 mr-2" />
                     )}
                     Schedule post
                   </Button>

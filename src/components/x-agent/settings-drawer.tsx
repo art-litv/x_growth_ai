@@ -15,7 +15,7 @@ import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface AgentSettings {
   id: string;
@@ -142,7 +142,7 @@ export function SettingsDrawer({
 
           {/* Save */}
           <Button onClick={handleSave} disabled={saving} className="w-full">
-            {saving && <OrbitLoader className="h-4 w-4 mr-2" />}
+            {saving && <Loader className="h-4 w-4 mr-2" />}
             Save Settings
           </Button>
         </div>

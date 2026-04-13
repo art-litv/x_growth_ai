@@ -40,7 +40,7 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 /* eslint-disable @next/next/no-img-element */
 
 interface AuthorGroup {
@@ -987,7 +987,7 @@ export function AuthorsTab({
               className="h-7"
             >
               {isBulkDeleting && (
-                <OrbitLoader className="h-3.5 w-3.5 mr-1.5" />
+                <Loader className="h-3.5 w-3.5 mr-1.5" />
               )}
               Delete Selected
             </Button>
@@ -1067,7 +1067,7 @@ export function AuthorsTab({
             >
               {loadingFollowing ? (
                 <div className="flex items-center justify-center py-8">
-                  <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+                  <Loader className="h-6 w-6 text-muted-foreground" />
                 </div>
               ) : filteredFollowing.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -1109,7 +1109,7 @@ export function AuthorsTab({
             >
               {loadingRecommended ? (
                 <div className="flex items-center justify-center py-8">
-                  <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+                  <Loader className="h-6 w-6 text-muted-foreground" />
                 </div>
               ) : filteredRecommended.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
@@ -1167,7 +1167,7 @@ export function AuthorsTab({
                   }
                 >
                   {isSaving && (
-                    <OrbitLoader className="h-4 w-4 mr-2" />
+                    <Loader className="h-4 w-4 mr-2" />
                   )}
                   Add {pendingAuthors.size} Authors
                 </Button>
@@ -1203,7 +1203,7 @@ export function AuthorsTab({
 
           {loadingLists ? (
             <div className="flex items-center justify-center py-8">
-              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+              <Loader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : twitterLists.filter(
               (l) =>
@@ -1303,7 +1303,7 @@ export function AuthorsTab({
                 disabled={isImporting || selectedLists.size === 0}
               >
                 {isImporting && (
-                  <OrbitLoader className="h-4 w-4 mr-2" />
+                  <Loader className="h-4 w-4 mr-2" />
                 )}
                 Import Members
               </Button>
@@ -1346,7 +1346,7 @@ export function AuthorsTab({
               disabled={isDeletingGroup}
             >
               {isDeletingGroup && (
-                <OrbitLoader className="h-4 w-4 mr-2" />
+                <Loader className="h-4 w-4 mr-2" />
               )}
               Delete
             </Button>
@@ -1419,7 +1419,7 @@ export function AuthorsTab({
           {/* List of recommended lists */}
           {loadingRecommendedLists ? (
             <div className="flex items-center justify-center py-8">
-              <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+              <Loader className="h-6 w-6 text-muted-foreground" />
             </div>
           ) : filteredRecommendedLists.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground text-sm">
@@ -1482,7 +1482,7 @@ export function AuthorsTab({
                           className="ml-2 shrink-0"
                         >
                           {isAdding ? (
-                            <OrbitLoader className="h-3.5 w-3.5" />
+                            <Loader className="h-3.5 w-3.5" />
                           ) : (
                             <Plus className="h-3.5 w-3.5" />
                           )}

@@ -16,7 +16,7 @@ import { signUp } from "../login/actions";
 import { CheckCircle } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +102,7 @@ export default function SignUpPage() {
                 >
                   {isLoading ? (
                     <>
-                      <OrbitLoader className="w-4 h-4 mr-2" />
+                      <Loader className="w-4 h-4 mr-2" />
                       Creating account...
                     </>
                   ) : (

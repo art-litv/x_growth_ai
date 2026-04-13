@@ -14,7 +14,7 @@ import { MessageSquarePlus, Bug, Lightbulb, HelpCircle, CheckCircle2 } from "luc
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 const FEEDBACK_TYPES = [
   { value: "bug", label: "Bug", icon: Bug, color: "text-red-500" },
@@ -200,7 +200,7 @@ export function FeedbackWidget() {
                 >
                   {isSubmitting ? (
                     <>
-                      <OrbitLoader className="h-4 w-4 mr-2" />
+                      <Loader className="h-4 w-4 mr-2" />
                       Submitting...
                     </>
                   ) : (

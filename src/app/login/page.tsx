@@ -15,7 +15,7 @@ import {
 import { signIn } from "./actions";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +84,7 @@ export default function LoginPage() {
             >
               {isLoading ? (
                 <>
-                  <OrbitLoader className="w-4 h-4 mr-2" />
+                  <Loader className="w-4 h-4 mr-2" />
                   Signing in...
                 </>
               ) : (

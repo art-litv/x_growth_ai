@@ -35,7 +35,7 @@ import { GripVertical, Plus, Trash2, Users, UserCircle, Hash, FolderOpen, Chevro
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 type ContentSourceType = "communities" | "authors" | "topics" | "keywords";
 
@@ -302,7 +302,7 @@ export function ContentSourcePriorityDialog({
 
         {isLoading ? (
           <div className="flex items-center justify-center py-8 flex-1">
-            <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+            <Loader className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : (
           <div className="space-y-4 overflow-y-auto flex-1 min-h-0">
@@ -678,7 +678,7 @@ export function ContentSourcePriorityDialog({
             onClick={handleSave}
             disabled={isSaving || isLoading || (required && !hasEnabledSources)}
           >
-            {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
+            {isSaving && <Loader className="h-4 w-4 mr-2" />}
             {required ? "Save & Continue" : "Save Priorities"}
           </Button>
         </DialogFooter>

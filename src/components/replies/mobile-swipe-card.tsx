@@ -16,7 +16,7 @@ import { Flame, ExternalLink, Users, AlertTriangle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { ReplyGuyPostBody } from "./reply-guy-post-body";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface QueuedPost {
   id: string;
@@ -143,7 +143,7 @@ export function MobileSwipeCard({
                 className="mt-2"
               >
                 {isProcessing ? (
-                  <OrbitLoader className="h-4 w-4 mr-2" />
+                  <Loader className="h-4 w-4 mr-2" />
                 ) : null}
                 Skip Post
               </Button>

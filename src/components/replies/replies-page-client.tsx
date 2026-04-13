@@ -22,7 +22,7 @@ import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { EngageNewPosts } from "./engage-new-posts";
 import { ReplyGuyPostBody } from "./reply-guy-post-body";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface QueuedPost {
   id: string;
@@ -359,7 +359,7 @@ export function RepliesPageClient({
               disabled={isSkippingAll}
             >
               {isSkippingAll ? (
-                <OrbitLoader className="h-4 w-4" />
+                <Loader className="h-4 w-4" />
               ) : (
                 <Trash2 className="h-4 w-4" />
               )}
@@ -383,7 +383,7 @@ export function RepliesPageClient({
                 className="mt-4"
               >
                 {isProcessing ? (
-                  <OrbitLoader className="h-4 w-4 mr-2" />
+                  <Loader className="h-4 w-4 mr-2" />
                 ) : null}
                 Skip Post
               </Button>
@@ -586,7 +586,7 @@ export function RepliesPageClient({
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <OrbitLoader className="h-4 w-4" />
+                <Loader className="h-4 w-4" />
                 Generating AI suggestions...
               </div>
             ) : suggestions.length > 0 ? (

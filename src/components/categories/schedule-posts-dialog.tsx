@@ -31,7 +31,7 @@ import {
   type CategoryDistribution,
 } from "./multi-range-slider";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface Category {
   id: string;
@@ -547,7 +547,7 @@ export function SchedulePostsDialog({
                     }
                   >
                     {isScheduling && (
-                      <OrbitLoader className="h-4 w-4 mr-2" />
+                      <Loader className="h-4 w-4 mr-2" />
                     )}
                     Schedule {totalPosts} posts
                   </Button>

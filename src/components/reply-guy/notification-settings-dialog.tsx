@@ -20,7 +20,7 @@ import {
   MIN_REMINDER_TIME,
 } from "@/lib/notifications/reminder-settings";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface NotificationSettingsDialogProps {
   open: boolean;
@@ -104,7 +104,7 @@ export function NotificationSettingsDialog({
 
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+            <Loader className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : (
           <div className="space-y-4">
@@ -158,7 +158,7 @@ export function NotificationSettingsDialog({
                 Cancel
               </Button>
               <Button onClick={handleSave} disabled={isSaving}>
-                {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
+                {isSaving && <Loader className="h-4 w-4 mr-2" />}
                 Save
               </Button>
             </div>

@@ -22,7 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { DocumentUpload } from "@/components/topics/document-upload";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 export interface Keyword {
   id: string;
@@ -380,7 +380,7 @@ export function TopicDialog({
                 Cancel
               </Button>
               <Button onClick={handleSubmit} disabled={loading || !name.trim()}>
-                {loading && <OrbitLoader className="h-4 w-4 mr-2" />}
+                {loading && <Loader className="h-4 w-4 mr-2" />}
                 {mode === "edit" ? "Save" : "Create topic"}
               </Button>
             </div>

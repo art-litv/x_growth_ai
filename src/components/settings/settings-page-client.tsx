@@ -28,7 +28,7 @@ import { TimezoneSelect } from "@/components/timezone-select";
 import { PageTitle } from "@/components/ui/page-title";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 /* eslint-disable @next/next/no-img-element */
 
 interface Keyword {
@@ -337,7 +337,7 @@ export function SettingsPageClient({
                   disabled={isReconnecting}
                 >
                   {isReconnecting ? (
-                    <OrbitLoader className="h-4 w-4 mr-2" />
+                    <Loader className="h-4 w-4 mr-2" />
                   ) : (
                     <RefreshCw className="h-4 w-4 mr-2" />
                   )}
@@ -373,7 +373,7 @@ export function SettingsPageClient({
                 disabled={isSavingEmail || notificationEmail === user.email}
               >
                 {isSavingEmail ? (
-                  <OrbitLoader className="h-4 w-4 mr-2" />
+                  <Loader className="h-4 w-4 mr-2" />
                 ) : (
                   <Save className="h-4 w-4 mr-2" />
                 )}
@@ -505,7 +505,7 @@ export function SettingsPageClient({
             disabled={isSaving || hasInvalidGeneralNumbers}
           >
             {isSaving ? (
-              <OrbitLoader className="h-4 w-4 mr-2" />
+              <Loader className="h-4 w-4 mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
@@ -556,7 +556,7 @@ export function SettingsPageClient({
             disabled={isSaving || hasInvalidLimits}
           >
             {isSaving ? (
-              <OrbitLoader className="h-4 w-4 mr-2" />
+              <Loader className="h-4 w-4 mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
@@ -601,7 +601,7 @@ export function SettingsPageClient({
 
           <Button onClick={savePromptsSettings} disabled={isSaving}>
             {isSaving ? (
-              <OrbitLoader className="h-4 w-4 mr-2" />
+              <Loader className="h-4 w-4 mr-2" />
             ) : (
               <Save className="h-4 w-4 mr-2" />
             )}
@@ -713,7 +713,7 @@ export function SettingsPageClient({
               }
             >
               {isDeleting ? (
-                <OrbitLoader className="h-4 w-4 mr-2" />
+                <Loader className="h-4 w-4 mr-2" />
               ) : (
                 <Trash2 className="h-4 w-4 mr-2" />
               )}

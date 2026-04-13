@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Mail } from "lucide-react";
 import { toast } from "sonner";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 export function TestEmailButton() {
   const [isSending, setIsSending] = useState(false);
@@ -36,7 +36,7 @@ export function TestEmailButton() {
   return (
     <Button variant="outline" onClick={sendTestEmail} disabled={isSending}>
       {isSending ? (
-        <OrbitLoader className="h-4 w-4 mr-2" />
+        <Loader className="h-4 w-4 mr-2" />
       ) : (
         <Mail className="h-4 w-4 mr-2" />
       )}

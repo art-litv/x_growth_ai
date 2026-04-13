@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface AgentResultsProps {
   currentRun: AgentRun;
@@ -261,7 +261,7 @@ export function AgentResults({
                       onClick={() => handleAddToContentMachine(post.id, i)}
                     >
                       {addingIndex === i ? (
-                        <OrbitLoader className="h-3 w-3 mr-1" />
+                        <Loader className="h-3 w-3 mr-1" />
                       ) : post.added_to_content_machine ? (
                         <Check className="h-3 w-3 mr-1" />
                       ) : (
@@ -284,7 +284,7 @@ export function AgentResults({
         currentRun.research_result &&
         currentRun.agent_run_posts.length === 0 && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <OrbitLoader className="h-4 w-4" />
+            <Loader className="h-4 w-4" />
             Generating posts from research...
           </div>
         )}

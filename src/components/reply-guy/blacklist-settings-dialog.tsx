@@ -21,7 +21,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Ban, X, ChevronDown, Search, Plus, Languages, MessageSquareOff } from "lucide-react";
 import { toast } from "sonner";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface BlacklistSettingsDialogProps {
   open: boolean;
@@ -199,7 +199,7 @@ export function BlacklistSettingsDialog({
 
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <OrbitLoader className="h-6 w-6 text-muted-foreground" />
+            <Loader className="h-6 w-6 text-muted-foreground" />
           </div>
         ) : (
           <div className="space-y-6">
@@ -337,7 +337,7 @@ export function BlacklistSettingsDialog({
                 Cancel
               </Button>
               <Button onClick={handleSave} disabled={isSaving}>
-                {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
+                {isSaving && <Loader className="h-4 w-4 mr-2" />}
                 Save
               </Button>
             </div>

@@ -40,7 +40,7 @@ import { PLAN_LIMITS } from "@/lib/plans/limits";
 import type { PlanLimits } from "@/lib/plans/limits";
 import { formatReminderSetting } from "@/lib/notifications/reminder-settings";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface User {
   id: string;
@@ -836,7 +836,7 @@ function EditLimitsDialog({
             </Button>
             <Button size="sm" onClick={handleSave} disabled={isSaving}>
               {isSaving && (
-                <OrbitLoader className="h-3.5 w-3.5 mr-1.5" />
+                <Loader className="h-3.5 w-3.5 mr-1.5" />
               )}
               Save
             </Button>

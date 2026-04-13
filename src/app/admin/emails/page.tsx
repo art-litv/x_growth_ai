@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Mail, Send } from "lucide-react";
 import { toast } from "sonner";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 const templates = [
   {
@@ -89,7 +89,7 @@ export default function AdminEmailsPage() {
                 disabled={sendingId !== null}
               >
                 {sendingId === t.id ? (
-                  <OrbitLoader className="h-4 w-4 mr-2" />
+                  <Loader className="h-4 w-4 mr-2" />
                 ) : (
                   <Send className="h-4 w-4 mr-2" />
                 )}

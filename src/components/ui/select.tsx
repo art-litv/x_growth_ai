@@ -6,7 +6,7 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 function Select({
   ...props
@@ -49,7 +49,7 @@ function SelectTrigger({
     >
       {loading ? (
         <span className="flex items-center gap-2 text-muted-foreground">
-          <OrbitLoader className="size-4" />
+          <Loader className="size-4" />
           <span>Loading...</span>
         </span>
       ) : (

@@ -19,7 +19,7 @@ import {
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface PricingPageClientProps {
   currentPlan?: PlanName;
@@ -323,7 +323,7 @@ export function PricingPageClient({
               disabled={loadingTestSub || loadingPlan !== null || loadingPortal}
             >
               {loadingTestSub ? (
-                <OrbitLoader className="h-4 w-4" />
+                <Loader className="h-4 w-4" />
               ) : null}
               Test Sub
             </Button>
@@ -504,7 +504,7 @@ export function PricingPageClient({
                     }}
                   >
                     {loadingPlan === p || (isDowngrade && loadingPortal) ? (
-                      <OrbitLoader className="h-4 w-4" />
+                      <Loader className="h-4 w-4" />
                     ) : isCurrent ? (
                       "Current Plan"
                     ) : isDowngrade ? (
@@ -529,7 +529,7 @@ export function PricingPageClient({
                             onClick={() => handleStartTrial(p)}
                           >
                             {loadingTrialPlan === p ? (
-                              <OrbitLoader className="h-4 w-4" />
+                              <Loader className="h-4 w-4" />
                             ) : (
                               "Try for free"
                             )}

@@ -17,7 +17,7 @@ import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { Trash2, Upload, Link as LinkIcon, File } from "lucide-react";
 import { toast } from "sonner";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface DataSource {
   id: string;
@@ -295,7 +295,7 @@ export function DataGroupsDrawer({
           {/* Source list */}
           {loadingSources ? (
             <div className="flex items-center justify-center py-8">
-              <OrbitLoader className="h-5 w-5 text-muted-foreground" />
+              <Loader className="h-5 w-5 text-muted-foreground" />
             </div>
           ) : sources.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-6">
@@ -344,7 +344,7 @@ export function DataGroupsDrawer({
                     disabled={deletingSourceId === source.id}
                   >
                     {deletingSourceId === source.id ? (
-                      <OrbitLoader className="h-3 w-3" />
+                      <Loader className="h-3 w-3" />
                     ) : (
                       <Trash2 className="h-3 w-3" />
                     )}
@@ -372,7 +372,7 @@ export function DataGroupsDrawer({
                 disabled={addingLink || !linkInput.trim()}
               >
                 {addingLink ? (
-                  <OrbitLoader className="h-4 w-4" />
+                  <Loader className="h-4 w-4" />
                 ) : (
                   <LinkIcon className="h-4 w-4" />
                 )}
@@ -402,7 +402,7 @@ export function DataGroupsDrawer({
               disabled={uploadingFile}
             >
               {uploadingFile ? (
-                <OrbitLoader className="h-4 w-4 mr-2" />
+                <Loader className="h-4 w-4 mr-2" />
               ) : (
                 <Upload className="h-4 w-4 mr-2" />
               )}
@@ -517,7 +517,7 @@ export function DataGroupsDrawer({
               className="w-full"
             >
               {savingSettings ? (
-                <OrbitLoader className="h-4 w-4 mr-2" />
+                <Loader className="h-4 w-4 mr-2" />
               ) : null}
               Save Settings
             </Button>

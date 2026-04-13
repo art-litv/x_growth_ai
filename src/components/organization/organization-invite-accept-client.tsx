@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface OrganizationInviteAcceptClientProps {
   inviteId: string;
@@ -163,7 +163,7 @@ export function OrganizationInviteAcceptClient({
                 >
                   {isSubmitting ? (
                     <>
-                      <OrbitLoader className="mr-2 h-4 w-4" />
+                      <Loader className="mr-2 h-4 w-4" />
                       Continuing...
                     </>
                   ) : (
@@ -193,7 +193,7 @@ export function OrganizationInviteAcceptClient({
               >
                 {isGoogleLoading ? (
                   <>
-                    <OrbitLoader className="mr-2 h-4 w-4" />
+                    <Loader className="mr-2 h-4 w-4" />
                     Redirecting...
                   </>
                 ) : (

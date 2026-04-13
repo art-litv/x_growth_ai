@@ -14,7 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { RefreshCw } from "lucide-react";
 import { REPLY_STYLE_COLORS } from "@/lib/constants/reply-styles";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface Suggestion {
   style: string;
@@ -88,7 +88,7 @@ export function MobileEngageSheet({
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm py-2">
-                <OrbitLoader className="h-4 w-4" />
+                <Loader className="h-4 w-4" />
                 Generating suggestions...
               </div>
             ) : suggestions.length > 0 ? (
@@ -178,7 +178,7 @@ export function MobileEngageSheet({
               disabled={isProcessing || replyText.length > twitterCharacterLimit}
             >
               {isProcessing ? (
-                <OrbitLoader className="h-4 w-4 mr-2" />
+                <Loader className="h-4 w-4 mr-2" />
               ) : null}
               {submitLabel}
             </Button>

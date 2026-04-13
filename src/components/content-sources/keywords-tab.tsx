@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { getClientOrganizationContext } from "@/lib/organization/client";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface Keyword {
   id: string;
@@ -109,7 +109,7 @@ export function KeywordsTab({ keywords, onKeywordsChange }: KeywordsTabProps) {
             disabled={isAdding || !newKeyword.trim()}
           >
             {isAdding ? (
-              <OrbitLoader className="h-4 w-4" />
+              <Loader className="h-4 w-4" />
             ) : (
               <Plus className="h-4 w-4" />
             )}

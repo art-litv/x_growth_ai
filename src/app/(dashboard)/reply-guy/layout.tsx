@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { RequiredSourcesOverlay } from "@/components/reply-guy/required-sources-overlay";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 export default async function ReplyGuyLayout({
   children,
@@ -56,7 +56,7 @@ export default async function ReplyGuyLayout({
         <Suspense
           fallback={
             <div className="flex items-center justify-center py-12">
-              <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+              <Loader className="h-8 w-8 text-muted-foreground" />
             </div>
           }
         >

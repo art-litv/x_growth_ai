@@ -19,7 +19,7 @@ import Image from "next/image";
 import { TOPIC_DATA } from "@/lib/topics";
 import { getClientOrganizationContext } from "@/lib/organization/client";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface Community {
   id: string;
@@ -355,7 +355,7 @@ export function CommunitiesTab({
                     ))
                 }
               >
-                {isSaving && <OrbitLoader className="h-4 w-4 mr-2" />}
+                {isSaving && <Loader className="h-4 w-4 mr-2" />}
                 Follow {pendingSelections.size} Communities
               </Button>
             </div>

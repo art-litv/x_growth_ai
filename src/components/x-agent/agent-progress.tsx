@@ -9,7 +9,7 @@ import type {
 } from "@/lib/x-agent/use-agent-stream";
 import { cn } from "@/lib/utils";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface AgentProgressProps {
   events: SSEEvent[];
@@ -116,7 +116,7 @@ function ThinkingStepItem({
       >
         <div className="mt-0.5 shrink-0">
           {isLatest && activelyRunning ? (
-            <OrbitLoader className="h-3.5 w-3.5 text-primary" />
+            <Loader className="h-3.5 w-3.5 text-primary" />
           ) : (
             <Footprints className="h-3.5 w-3.5" />
           )}
@@ -356,7 +356,7 @@ export function AgentProgress({
               >
                 <div className="mt-0.5 shrink-0">
                   {isLatest && activelyRunning ? (
-                    <OrbitLoader className="h-3.5 w-3.5 text-primary" />
+                    <Loader className="h-3.5 w-3.5 text-primary" />
                   ) : (
                     <Icon className="h-3.5 w-3.5" />
                   )}

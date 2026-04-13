@@ -14,7 +14,7 @@ import { Crown } from "lucide-react";
 import { toast } from "sonner";
 import type { PlanName } from "@/lib/plans/limits";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface UpgradeDialogProps {
   open: boolean;
@@ -78,7 +78,7 @@ export function UpgradeDialog({
           </Button>
           <Button className="flex-1" onClick={handleUpgrade} disabled={loading}>
             {loading ? (
-              <OrbitLoader className="h-4 w-4 mr-2" />
+              <Loader className="h-4 w-4 mr-2" />
             ) : (
               <Crown className="h-4 w-4 mr-2" />
             )}

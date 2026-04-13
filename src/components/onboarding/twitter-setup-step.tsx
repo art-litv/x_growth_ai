@@ -7,7 +7,7 @@ import { CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface TwitterSetupStepProps {
   onNext: (profileDescription: string, interests?: string[]) => void;
@@ -169,7 +169,7 @@ export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+        <Loader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -202,7 +202,7 @@ export function TwitterSetupStep({ onReady }: TwitterSetupStepProps) {
           >
             {isConnecting ? (
               <>
-                <OrbitLoader className="h-4 w-4" />
+                <Loader className="h-4 w-4" />
                 Connecting...
               </>
             ) : (

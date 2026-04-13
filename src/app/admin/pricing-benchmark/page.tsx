@@ -18,7 +18,7 @@ import {
 import { PLAN_LIMITS, type PlanName } from "@/lib/plans/limits";
 import { Play, Trash2, CheckCircle2, XCircle, ImageIcon } from "lucide-react";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 // --- Types ---
 
@@ -498,7 +498,7 @@ export default function PricingBenchmarkPage() {
         <div className="flex items-center gap-4">
           <Button onClick={runBenchmark} disabled={isRunning}>
             {isRunning ? (
-              <OrbitLoader className="h-4 w-4 mr-2" />
+              <Loader className="h-4 w-4 mr-2" />
             ) : (
               <Play className="h-4 w-4 mr-2" />
             )}

@@ -17,7 +17,7 @@ import {
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface BillingPageClientProps {
   plan: PlanName;
@@ -322,7 +322,7 @@ export function BillingPageClient({
                       disabled={loadingTestSub || loadingPortal}
                     >
                       {loadingTestSub ? (
-                        <OrbitLoader className="h-4 w-4" />
+                        <Loader className="h-4 w-4" />
                       ) : null}
                       Test Sub
                     </Button>
@@ -469,7 +469,7 @@ export function BillingPageClient({
                 disabled={loadingPortal}
               >
                 {loadingPortal ? (
-                  <OrbitLoader className="h-4 w-4" />
+                  <Loader className="h-4 w-4" />
                 ) : (
                   <XCircle className="h-4 w-4" />
                 )}
@@ -581,7 +581,7 @@ export function BillingPageClient({
                   disabled={billingIsManageable ? loadingPortal : false}
                 >
                   {billingIsManageable && loadingPortal ? (
-                    <OrbitLoader className="h-4 w-4 mr-1.5" />
+                    <Loader className="h-4 w-4 mr-1.5" />
                   ) : (
                     <ExternalLink className="h-4 w-4 mr-1.5" />
                   )}

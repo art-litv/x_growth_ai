@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 import type { ReplyGuyMediaItem } from "@/lib/twitter/post-media";
 import { ReplyGuyPostBody } from "./reply-guy-post-body";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface Post {
   id: string;
@@ -366,7 +366,7 @@ export function SinglePostClient({
             </p>
             {isLoadingSuggestions ? (
               <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <OrbitLoader className="h-4 w-4" />
+                <Loader className="h-4 w-4" />
                 Generating AI suggestions...
               </div>
             ) : suggestions.length > 0 ? (

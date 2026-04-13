@@ -39,7 +39,7 @@ import {
   POST_CONTENT_REGEN_LIMIT_MESSAGE,
 } from "@/lib/posts/ai-generation-limits";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface ScheduledPost {
   id: string;
@@ -666,7 +666,7 @@ export function PostEditDialog({
                     }
                   >
                     {isGeneratingImage || isUploadingImage ? (
-                      <OrbitLoader className="h-4 w-4" />
+                      <Loader className="h-4 w-4" />
                     ) : (
                       <Image className="h-4 w-4" />
                     )}
@@ -690,7 +690,7 @@ export function PostEditDialog({
                     }
                   >
                     {isRegenerating ? (
-                      <OrbitLoader className="h-4 w-4" />
+                      <Loader className="h-4 w-4" />
                     ) : (
                       <Sparkles className="h-4 w-4" />
                     )}
@@ -768,7 +768,7 @@ export function PostEditDialog({
                   >
                     {isPublishing ? (
                       <>
-                        <OrbitLoader className="h-4 w-4 mr-2" />
+                        <Loader className="h-4 w-4 mr-2" />
                         Publishing...
                       </>
                     ) : (
@@ -842,7 +842,7 @@ export function PostEditDialog({
               disabled={isGeneratingImage || hasReachedAiImageLimit}
             >
               {isGeneratingImage ? (
-                <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+                <Loader className="h-8 w-8 text-muted-foreground" />
               ) : (
                 <Sparkles className="h-8 w-8 text-muted-foreground" />
               )}
@@ -887,7 +887,7 @@ export function PostEditDialog({
               >
                 {isGeneratingImage ? (
                   <>
-                    <OrbitLoader className="h-4 w-4 mr-2" />
+                    <Loader className="h-4 w-4 mr-2" />
                     Generating...
                   </>
                 ) : (
@@ -923,7 +923,7 @@ export function PostEditDialog({
                   disabled={isGeneratingImage}
                 >
                   {isGeneratingImage ? (
-                    <OrbitLoader className="h-4 w-4 mr-1" />
+                    <Loader className="h-4 w-4 mr-1" />
                   ) : (
                     <RefreshCw className="h-4 w-4 mr-1" />
                   )}
@@ -1155,7 +1155,7 @@ export function PostEditDialog({
               >
                 {isAiEditing ? (
                   <>
-                    <OrbitLoader className="h-4 w-4 mr-2" />
+                    <Loader className="h-4 w-4 mr-2" />
                     Editing...
                   </>
                 ) : (

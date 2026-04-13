@@ -15,7 +15,7 @@ import { SourceChip } from "./source-chip";
 import { detectPlatform } from "@/lib/x-agent/platform-detect";
 import { FeatureLimitedTooltip } from "@/components/plans/feature-limited-tooltip";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 interface PastedLink {
   url: string;
@@ -262,7 +262,7 @@ export function PromptInput({
                 className="shrink-0"
               >
                 {isRunning || isPolling ? (
-                  <OrbitLoader className="h-4 w-4" />
+                  <Loader className="h-4 w-4" />
                 ) : (
                   <Play className="h-4 w-4" />
                 )}

@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 
-import { OrbitLoader } from "@/components/ui/orbit-loader";
+import { Loader } from "@/components/ui/loader";
 
 const RATINGS = [1, 2, 3, 4, 5] as const;
 const BETA_FEEDBACK_KEY = "beta_feedback_submitted";
@@ -68,7 +68,7 @@ export default function BetaExpiredPage() {
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
-        <OrbitLoader className="h-8 w-8 text-muted-foreground" />
+        <Loader className="h-8 w-8 text-muted-foreground" />
       </div>
     );
   }
@@ -180,7 +180,7 @@ export default function BetaExpiredPage() {
                 >
                   {isSubmitting ? (
                     <>
-                      <OrbitLoader className="h-4 w-4 mr-2" />
+                      <Loader className="h-4 w-4 mr-2" />
                       Submitting...
                     </>
                   ) : (
