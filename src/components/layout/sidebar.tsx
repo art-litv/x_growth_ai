@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { SidebarSkeleton } from "@/components/ui/sidebar-skeleton";
 import {
   Tooltip,
   TooltipTrigger,
@@ -104,15 +105,15 @@ export function Sidebar() {
   const supabase = createClient();
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
   const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === "undefined") {
-      return false;
-    }
-    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
-  });
+  const [collapsed, setCollapsed] = useState(false);
   const [forceCollapsed, setForceCollapsed] = useState(false);
+  const [isLoadingPermissions, setIsLoadingPermissions] = useState(true);
 
   // lg breakpoint = 1024px — force collapse when viewport is md..lg
+  useEffect(() => {
+    setCollapsed(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true");
+  }, []);
+
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px) and (max-width: 1279px)");
     const handler = (e: MediaQueryListEvent | MediaQueryList) =>
@@ -134,37 +135,41 @@ export function Sidebar() {
 
   useEffect(() => {
     const fetchUserInfo = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const fullName =
-          user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
-        const avatarUrl = user.user_metadata?.avatar_url || null;
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          const fullName =
+            user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+          const avatarUrl = user.user_metadata?.avatar_url || null;
 
-        const { data: userData } = await supabase
-          .from("users")
-          .select("is_admin, is_blue_verified")
-          .eq("id", user.id)
-          .single();
+          const { data: userData } = await supabase
+            .from("users")
+            .select("is_admin, is_blue_verified")
+            .eq("id", user.id)
+            .single();
 
-        const organizationContext = await getClientOrganizationContext().catch(
-          () => null,
-        );
+          const organizationContext = await getClientOrganizationContext().catch(
+            () => null,
+          );
 
-        setUserInfo({
-          fullName,
-          avatarUrl,
-          isAdmin: userData?.is_admin || false,
-          subscriptionPlan: organizationContext?.workspacePlan || "basic",
-          subscriptionStatus:
-            organizationContext?.workspaceSubscriptionStatus || "inactive",
-          subscriptionPeriodEnd:
-            organizationContext?.workspaceSubscriptionPeriodEnd || null,
-          organizationRole: organizationContext?.role || "owner",
-          isBlueVerified: userData?.is_blue_verified || false,
-          capabilities: organizationContext?.capabilities ?? null,
-        });
+          setUserInfo({
+            fullName,
+            avatarUrl,
+            isAdmin: userData?.is_admin || false,
+            subscriptionPlan: organizationContext?.workspacePlan || "basic",
+            subscriptionStatus:
+              organizationContext?.workspaceSubscriptionStatus || "inactive",
+            subscriptionPeriodEnd:
+              organizationContext?.workspaceSubscriptionPeriodEnd || null,
+            organizationRole: organizationContext?.role || "owner",
+            isBlueVerified: userData?.is_blue_verified || false,
+            capabilities: organizationContext?.capabilities ?? null,
+          });
+        }
+      } finally {
+        setIsLoadingPermissions(false);
       }
     };
     fetchUserInfo();
@@ -335,6 +340,10 @@ export function Sidebar() {
           day: "numeric",
         })}`
       : "Free trial";
+
+  if (isLoadingPermissions) {
+    return <SidebarSkeleton collapsed={isCollapsed} />;
+  }
 
   return (
     <>
