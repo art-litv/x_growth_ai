@@ -123,6 +123,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
     "Up to 20 topics",
     { section: "Other" },
     { includes: "Pro" },
+    "Multitenancy (role-based account sharing)",
     "Business documentation upload for enhanced AI",
     "Agentic research (1 run/day)",
   ],

@@ -130,6 +130,7 @@ const PLAN_FEATURES: Record<string, string[]> = {
     "Up to 20 communities",
     "Up to 180 posts / month",
     "Up to 20 topics",
+    "Multitenancy (role-based account sharing)",
     "Business documentation upload",
     "Agentic research (1 run/day)",
     "All Pro features",
