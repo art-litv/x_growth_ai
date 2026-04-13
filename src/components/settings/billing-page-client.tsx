@@ -603,7 +603,7 @@ export function BillingPageClient({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              Are you sure you would like to cancel subscription?
+              Are you sure you would like to cancel your subscription?
             </DialogTitle>
             <DialogDescription>
               Your subscription will stay active until the end of your current
@@ -650,7 +650,7 @@ export function BillingPageClient({
                 onClick={() => handleCancelDialogChange(false)}
                 disabled={cancelingSubscription}
               >
-                No, I want to kepp my subscription
+                No, I want to keep my subscription
               </Button>
             </div>
           </div>
