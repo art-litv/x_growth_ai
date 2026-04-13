@@ -70,15 +70,16 @@ type FeatureItem =
 const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
   basic: [
     { section: "Reply Guy" },
-    "Up to 5 twitter lists & 100 authors",
+    "Up to 3 Twitter lists",
+    "Up to 90 authors from private lists",
+    "Up to 900 authors from public lists / month",
     "1 AI re-generation per reply",
     "1 content source",
-    "Twitter list support",
+    "Up to 3 fetches / day",
     "Up to 5 communities",
     { section: "Content Machine" },
     "Up to 60 posts / month",
     "Up to 3 topics",
-    "1 AI re-gen per post",
   ],
   pro: [
     { section: "Reply Guy" },
@@ -86,20 +87,22 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
     {
       limits: "Increased limits",
       details: [
-        "10 twitter lists & 350 authors (from 5 / 100)",
+        "4 Twitter lists (from 3)",
+        "120 private-list authors (from 90)",
+        "1,200 public-list authors / month (from 900)",
         "3 AI re-gens per reply (from 1)",
         "10 communities (from 5)",
-        "Multiple content sources (from 1)",
+        "4 fetches / day (from 3)",
+        "4 content sources (from 1)",
       ],
     },
-    "Force refresh post queue",
     "Respond to all posts",
     "Post notifications",
     { section: "Content Machine" },
     { includes: "Basic" },
     {
       limits: "Increased limits",
-      details: ["300 posts / month (from 60)", "10 topics (from 3)"],
+      details: ["120 posts / month (from 60)", "10 topics (from 3)"],
     },
     "AI-generated images",
     "1 AI re-gen per post",
@@ -110,16 +113,19 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
   max: [
     { section: "Reply Guy" },
     { includes: "Pro" },
-    "Up to 30 twitter lists & 1,000 authors",
+    "Up to 5 Twitter lists",
+    "Up to 150 authors from private lists",
+    "Up to 1,500 authors from public lists / month",
+    "Up to 6 fetches / day",
     "Up to 20 communities",
     { section: "Content Machine" },
     { includes: "Pro" },
-    "Up to 1,000 posts / month",
+    "Up to 180 posts / month",
     "Up to 20 topics",
     { section: "Other" },
     { includes: "Pro" },
     "Business documentation upload for enhanced AI",
-    "Agentic research (4 runs/day)",
+    "Agentic research (1 run/day)",
   ],
 };
 
@@ -142,9 +148,10 @@ export function PricingPageClient({
   const canUseTestSub = isAdmin || isOnboarding;
   const effectivePlan = currentPlan;
   const hasCurrentSubscription = hasActiveSubscription(subscriptionStatus);
-  const currentPlanIndex = effectivePlan && hasCurrentSubscription
-    ? planOrder.indexOf(effectivePlan as "basic" | "pro" | "max")
-    : -1;
+  const currentPlanIndex =
+    effectivePlan && hasCurrentSubscription
+      ? planOrder.indexOf(effectivePlan as "basic" | "pro" | "max")
+      : -1;
 
   async function handleSubscribe(targetPlan: "basic" | "pro" | "max") {
     if (
@@ -322,9 +329,7 @@ export function PricingPageClient({
               onClick={handleTestSub}
               disabled={loadingTestSub || loadingPlan !== null || loadingPortal}
             >
-              {loadingTestSub ? (
-                <Loader className="h-4 w-4" />
-              ) : null}
+              {loadingTestSub ? <Loader className="h-4 w-4" /> : null}
               Test Sub
             </Button>
           )}
@@ -408,7 +413,10 @@ export function PricingPageClient({
                 <ul className="space-y-2 flex-1">
                   {features.map((feature, i) =>
                     typeof feature === "string" ? (
-                      <li key={i} className="flex items-start gap-3 text-[12px]">
+                      <li
+                        key={i}
+                        className="flex items-start gap-3 text-[12px]"
+                      >
                         <span className="flex items-center justify-center h-5 w-5 rounded-full bg-primary/15 shrink-0 mt-0.5">
                           <Check className="h-3 w-3 text-primary" />
                         </span>
@@ -432,7 +440,10 @@ export function PricingPageClient({
                         Everything in {feature.includes}, plus:
                       </li>
                     ) : (
-                      <li key={i} className="flex items-start gap-3 text-[12px]">
+                      <li
+                        key={i}
+                        className="flex items-start gap-3 text-[12px]"
+                      >
                         <span className="flex items-center justify-center h-5 w-5 rounded-full bg-primary/15 shrink-0 mt-0.5">
                           <ArrowUp className="h-3 w-3 text-primary" />
                         </span>
@@ -478,9 +489,9 @@ export function PricingPageClient({
                   )}
                 </ul>
 
-              {/* CTA Button */}
-              <div className="mt-8 pt-6 border-t border-border">
-                <Button
+                {/* CTA Button */}
+                <div className="mt-8 pt-6 border-t border-border">
+                  <Button
                     className={cn(
                       "w-full cursor-pointer h-11 text-sm font-medium rounded-lg",
                       isPopular && !isCurrent && !isDowngrade
@@ -540,7 +551,8 @@ export function PricingPageClient({
                   )}
                   {!hasCurrentSubscription && (
                     <p className="mt-1 text-center text-xs text-muted-foreground">
-                      Starts an exact 3-day Stripe trial for {display.label}.
+                      Starts an exact 3-day Stripe trial with capped trial
+                      limits for {display.label}.
                     </p>
                   )}
                 </div>

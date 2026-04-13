@@ -80,8 +80,8 @@ const THIRTY_DAYS_IN_MS = 30 * ONE_DAY_IN_MS;
 export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   basic: {
     plan: "basic",
-    maxAuthors: 100,
-    maxAuthorGroups: 5,
+    maxAuthors: 90,
+    maxAuthorGroups: 3,
     maxCommunities: 5,
     maxTopics: 3,
     maxPostsPerMonth: 60,
@@ -103,11 +103,11 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   },
   test: {
     plan: "test",
-    maxAuthors: 100,
-    maxAuthorGroups: 5,
+    maxAuthors: 90,
+    maxAuthorGroups: 3,
     maxCommunities: 5,
     maxTopics: 3,
-    maxPostsPerMonth: 2,
+    maxPostsPerMonth: 3,
     maxReplyRegensPerPost: 1,
     maxPostRegensPerPost: 0,
     maxDailyReplyGuyPosts: 2,
@@ -126,15 +126,15 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
   },
   pro: {
     plan: "pro",
-    maxAuthors: 350,
-    maxAuthorGroups: 10,
+    maxAuthors: 120,
+    maxAuthorGroups: 4,
     maxCommunities: 10,
     maxTopics: 10,
-    maxPostsPerMonth: 300,
+    maxPostsPerMonth: 120,
     maxReplyRegensPerPost: 3,
     maxPostRegensPerPost: 3,
     maxDailyReplyGuyPosts: 50,
-    maxDailyForceRefreshes: 6,
+    maxDailyForceRefreshes: 4,
     allowImages: true,
     allowAutoposting: true,
     allowForceRefresh: true,
@@ -145,19 +145,19 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowAgenticResearch: false,
     allowBusinessDocs: false,
     maxDailyAgentRuns: 0,
-    maxContentSources: 99,
+    maxContentSources: 4,
   },
   max: {
     plan: "max",
-    maxAuthors: 1000,
-    maxAuthorGroups: 30,
+    maxAuthors: 150,
+    maxAuthorGroups: 5,
     maxCommunities: 20,
     maxTopics: 20,
-    maxPostsPerMonth: 1000,
+    maxPostsPerMonth: 180,
     maxReplyRegensPerPost: 3,
     maxPostRegensPerPost: 3,
     maxDailyReplyGuyPosts: 100,
-    maxDailyForceRefreshes: 12,
+    maxDailyForceRefreshes: 6,
     allowImages: true,
     allowAutoposting: true,
     allowForceRefresh: true,
@@ -167,8 +167,8 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
     allowHeatmap: true,
     allowAgenticResearch: true,
     allowBusinessDocs: true,
-    maxDailyAgentRuns: 4,
-    maxContentSources: 99,
+    maxDailyAgentRuns: 1,
+    maxContentSources: 4,
   },
 };
 
@@ -179,10 +179,10 @@ export const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
 export const ADMIN_LIMITS: PlanLimits = { ...PLAN_LIMITS.max };
 
 export const FREE_TRIAL_LIMITS_OVERRIDE: Partial<PlanLimits> = Object.freeze({
+  maxAuthors: 0,
   maxAuthorGroups: 1,
-  maxCommunities: 2,
   maxPostsPerMonth: 3,
-  maxDailyReplyGuyPosts: 2,
+  maxDailyForceRefreshes: 2,
 });
 
 export const FREE_TRIAL_DAILY_GOAL_LIMITS = Object.freeze({
@@ -209,10 +209,7 @@ export function getEffectiveLimits(
 
 export function isPlanName(value: string): value is PlanName {
   return (
-    value === "basic" ||
-    value === "test" ||
-    value === "pro" ||
-    value === "max"
+    value === "basic" || value === "test" || value === "pro" || value === "max"
   );
 }
 
@@ -247,8 +244,7 @@ export function isFreeTrialOverride(
   }
 
   return Object.entries(FREE_TRIAL_LIMITS_OVERRIDE).every(
-    ([key, value]) =>
-      overrides[key as keyof PlanLimits] === value,
+    ([key, value]) => overrides[key as keyof PlanLimits] === value,
   );
 }
 
@@ -268,9 +264,7 @@ export function createFreeTrialOverride(
 ): Partial<PlanLimits> {
   const metadataSource = existingOverrides as StoredPlanLimitsOverride | null;
   const baseOverride = isFreeTrialOverride(existingOverrides)
-    ? sanitizePlanLimitsOverride(
-        metadataSource?.__trial_base_override ?? null,
-      )
+    ? sanitizePlanLimitsOverride(metadataSource?.__trial_base_override ?? null)
     : sanitizePlanLimitsOverride(existingOverrides);
 
   return {
@@ -284,8 +278,10 @@ export function isLimitedFreeTrial(
   status: string | null | undefined,
   overrides: Partial<PlanLimits> | null | undefined,
 ): boolean {
-  return normalizeSubscriptionStatus(status) === "trialing" &&
-    isFreeTrialOverride(overrides);
+  return (
+    normalizeSubscriptionStatus(status) === "trialing" &&
+    isFreeTrialOverride(overrides)
+  );
 }
 
 export function getDailyGoalLimits(
@@ -318,7 +314,10 @@ export function getUsageResetAt(
   storedResetAt?: string | null,
   referenceDate = new Date(),
 ) {
-  if (subscriptionPeriodEnd && new Date(subscriptionPeriodEnd) > referenceDate) {
+  if (
+    subscriptionPeriodEnd &&
+    new Date(subscriptionPeriodEnd) > referenceDate
+  ) {
     return subscriptionPeriodEnd;
   }
 
@@ -559,7 +558,9 @@ export async function checkDailyAuthorOps(
   // Skip daily limit during onboarding
   const { data: userData, error: userError } = await supabase
     .from("users")
-    .select("daily_author_ops_count, daily_author_ops_date, onboarding_completed")
+    .select(
+      "daily_author_ops_count, daily_author_ops_date, onboarding_completed",
+    )
     .eq("id", workspaceUserId)
     .single();
 
@@ -597,7 +598,9 @@ export async function incrementDailyAuthorOps(
   const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
   const { data, error: fetchError } = await supabase
     .from("users")
-    .select("daily_author_ops_count, daily_author_ops_date, onboarding_completed")
+    .select(
+      "daily_author_ops_count, daily_author_ops_date, onboarding_completed",
+    )
     .eq("id", workspaceUserId)
     .single();
 

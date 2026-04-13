@@ -1,16 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import {
-  deleteFileFromXAI,
-  uploadFileToXAI,
-} from "@/lib/ai/xai-tools";
+import { deleteFileFromXAI, uploadFileToXAI } from "@/lib/ai/xai-tools";
 import {
   generateSinglePostWithGemini,
   uploadFileToGemini,
 } from "@/lib/gemini/client";
-import {
-  incrementPostCount,
-} from "@/lib/plans/limits";
+import { incrementPostCount } from "@/lib/plans/limits";
 import {
   getPostGenerationCapacity,
   hasPostGenerationCapacity,
@@ -36,9 +31,10 @@ vi.mock("@/lib/twitter/client", () => ({
 }));
 
 vi.mock("@/lib/plans/limits", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/plans/limits")>(
-    "@/lib/plans/limits",
-  );
+  const actual =
+    await vi.importActual<typeof import("@/lib/plans/limits")>(
+      "@/lib/plans/limits",
+    );
   return {
     ...actual,
     incrementPostCount: vi.fn(),
@@ -118,11 +114,13 @@ function createBuilder(options: {
     return builder;
   });
 
-  builder.single = vi.fn().mockImplementation(() =>
-    Promise.resolve(
-      resolveValue(options.singleResult, { data: null, error: null }),
-    ),
-  );
+  builder.single = vi
+    .fn()
+    .mockImplementation(() =>
+      Promise.resolve(
+        resolveValue(options.singleResult, { data: null, error: null }),
+      ),
+    );
 
   builder.then = (resolve: (value: QueryResult) => unknown) =>
     Promise.resolve(
@@ -150,12 +148,12 @@ describe("generate-posts cron usage limits", () => {
       content: "Generated content",
     });
     vi.mocked(getPostGenerationCapacity).mockResolvedValue({
-      monthlyPostCount: 299,
+      monthlyPostCount: 119,
       pendingScheduledPostCount: 1,
-      maxPostsPerMonth: 300,
+      maxPostsPerMonth: 120,
     });
     vi.mocked(hasPostGenerationCapacity).mockReturnValue(true);
-    vi.mocked(incrementPostCount).mockResolvedValue(300);
+    vi.mocked(incrementPostCount).mockResolvedValue(120);
   });
 
   it("increments monthly usage after a generated post and blocks further generation at the plan cap", async () => {
@@ -164,14 +162,14 @@ describe("generate-posts cron usage limits", () => {
 
     vi.mocked(getPostGenerationCapacity)
       .mockResolvedValueOnce({
-        monthlyPostCount: 299,
+        monthlyPostCount: 119,
         pendingScheduledPostCount: 1,
-        maxPostsPerMonth: 300,
+        maxPostsPerMonth: 120,
       })
       .mockResolvedValueOnce({
-        monthlyPostCount: 300,
+        monthlyPostCount: 120,
         pendingScheduledPostCount: 1,
-        maxPostsPerMonth: 300,
+        maxPostsPerMonth: 120,
       });
     vi.mocked(hasPostGenerationCapacity)
       .mockReturnValueOnce(true)
@@ -347,9 +345,9 @@ describe("generate-posts cron usage limits", () => {
     let generatedPostsCall = 0;
 
     vi.mocked(getPostGenerationCapacity).mockResolvedValue({
-      monthlyPostCount: 300,
+      monthlyPostCount: 120,
       pendingScheduledPostCount: 1,
-      maxPostsPerMonth: 300,
+      maxPostsPerMonth: 120,
     });
     vi.mocked(hasPostGenerationCapacity).mockReturnValue(false);
 

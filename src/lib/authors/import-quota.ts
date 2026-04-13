@@ -6,6 +6,7 @@ import {
   countLimitedAuthors,
   getEffectiveLimits,
   getUserPlan,
+  isFreeTrialOverride,
 } from "@/lib/plans/limits";
 
 export interface AuthorImportQuota {
@@ -45,22 +46,56 @@ function readLimit(value: string | undefined, fallback: number) {
   return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
 }
 
-export const PUBLIC_MONTHLY_LIMIT = readLimit(
-  process.env.PUBLIC_AUTHOR_IMPORT_MONTHLY_LIMIT,
-  10_000,
-);
+const PLAN_PUBLIC_IMPORT_LIMITS: Record<Exclude<PlanName, "test">, number> = {
+  basic: 900,
+  pro: 1200,
+  max: 1500,
+};
+
+const TRIAL_PRIVATE_IMPORT_LIMIT = 0;
+const TRIAL_PUBLIC_IMPORT_LIMIT = 100;
 
 export function getPrivateMonthlyImportLimit(
   plan: PlanName,
   planLimitsOverride: Partial<PlanLimits> | null,
 ) {
-  const effectivePlanLimit = getEffectiveLimits(plan, planLimitsOverride).maxAuthors;
-  const envPlanKey =
-    plan === "test" ? "BASIC" : plan.toUpperCase();
+  if (isFreeTrialOverride(planLimitsOverride)) {
+    return readLimit(
+      process.env.PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_TRIAL,
+      TRIAL_PRIVATE_IMPORT_LIMIT,
+    );
+  }
+
+  const effectivePlanLimit = getEffectiveLimits(
+    plan,
+    planLimitsOverride,
+  ).maxAuthors;
+  const envPlanKey = plan === "test" ? "BASIC" : plan.toUpperCase();
 
   return readLimit(
     process.env[`PRIVATE_AUTHOR_IMPORT_MONTHLY_LIMIT_${envPlanKey}`],
     effectivePlanLimit,
+  );
+}
+
+export function getPublicMonthlyImportLimit(
+  plan: PlanName,
+  planLimitsOverride: Partial<PlanLimits> | null,
+) {
+  if (isFreeTrialOverride(planLimitsOverride)) {
+    return readLimit(
+      process.env.PUBLIC_AUTHOR_IMPORT_MONTHLY_LIMIT_TRIAL,
+      TRIAL_PUBLIC_IMPORT_LIMIT,
+    );
+  }
+
+  const normalizedPlan = plan === "test" ? "basic" : plan;
+  const fallback = PLAN_PUBLIC_IMPORT_LIMITS[normalizedPlan];
+  const envPlanKey = normalizedPlan.toUpperCase();
+
+  return readLimit(
+    process.env[`PUBLIC_AUTHOR_IMPORT_MONTHLY_LIMIT_${envPlanKey}`],
+    fallback,
   );
 }
 
@@ -120,10 +155,8 @@ async function resetQuotaPeriodIfNeeded(
     return {
       userId: workspaceUserId,
       periodStart: storedPeriodStart,
-      privateAuthorsImported:
-        quotaRow.private_authors_imported_this_month ?? 0,
-      publicAuthorsImported:
-        quotaRow.public_authors_imported_this_month ?? 0,
+      privateAuthorsImported: quotaRow.private_authors_imported_this_month ?? 0,
+      publicAuthorsImported: quotaRow.public_authors_imported_this_month ?? 0,
     } satisfies AuthorImportQuota;
   }
 
@@ -191,12 +224,13 @@ export async function checkImportAllowed(
 ): Promise<ImportCheckResult> {
   const authorCount = normalizeAuthorCount(list.authorCount);
   const quota = await getAuthorImportQuota(supabase, userId);
-  const { plan, planLimitsOverride } = await getUserPlan(
-    supabase,
-    userId,
-  );
+  const { plan, planLimitsOverride } = await getUserPlan(supabase, userId);
 
   const privateMonthlyLimit = getPrivateMonthlyImportLimit(
+    plan,
+    planLimitsOverride,
+  );
+  const publicMonthlyLimit = getPublicMonthlyImportLimit(
     plan,
     planLimitsOverride,
   );
@@ -233,7 +267,7 @@ export async function checkImportAllowed(
     };
   }
 
-  if (quota.publicAuthorsImported + authorCount > PUBLIC_MONTHLY_LIMIT) {
+  if (quota.publicAuthorsImported + authorCount > publicMonthlyLimit) {
     return {
       allowed: false,
       reason: "public_soft_limit",

@@ -5,7 +5,10 @@ import {
   getNextImportQuotaResetDate,
   incrementImportQuota,
 } from "@/lib/authors/import-quota";
-import { createDataBuilder, createMockSupabase } from "../../helpers/mock-supabase";
+import {
+  createDataBuilder,
+  createMockSupabase,
+} from "../../helpers/mock-supabase";
 import {
   countLimitedAuthors,
   getEffectiveLimits,
@@ -16,6 +19,7 @@ vi.mock("@/lib/plans/limits", () => ({
   countLimitedAuthors: vi.fn(),
   getEffectiveLimits: vi.fn(),
   getUserPlan: vi.fn(),
+  isFreeTrialOverride: vi.fn().mockReturnValue(false),
 }));
 
 describe("author import quotas", () => {
@@ -35,15 +39,15 @@ describe("author import quotas", () => {
     });
     vi.mocked(getEffectiveLimits).mockReturnValue({
       plan: "pro",
-      maxAuthors: 350,
-      maxAuthorGroups: 10,
+      maxAuthors: 120,
+      maxAuthorGroups: 4,
       maxCommunities: 10,
       maxTopics: 10,
-      maxPostsPerMonth: 300,
+      maxPostsPerMonth: 120,
       maxReplyRegensPerPost: 3,
       maxPostRegensPerPost: 3,
       maxDailyReplyGuyPosts: 50,
-      maxDailyForceRefreshes: 6,
+      maxDailyForceRefreshes: 4,
       allowImages: true,
       allowAutoposting: true,
       allowForceRefresh: true,
@@ -54,7 +58,7 @@ describe("author import quotas", () => {
       allowAgenticResearch: false,
       allowBusinessDocs: false,
       maxDailyAgentRuns: 0,
-      maxContentSources: 99,
+      maxContentSources: 4,
     });
     vi.mocked(countLimitedAuthors).mockResolvedValue(40);
   });
@@ -75,7 +79,9 @@ describe("author import quotas", () => {
       error: null,
     });
     supabase._mockTable("users", usersBuilder);
-    const client = supabase as unknown as Parameters<typeof getAuthorImportQuota>[0];
+    const client = supabase as unknown as Parameters<
+      typeof getAuthorImportQuota
+    >[0];
 
     const quota = await getAuthorImportQuota(client, "user-1");
 
@@ -98,13 +104,15 @@ describe("author import quotas", () => {
     usersBuilder.single = vi.fn().mockResolvedValue({
       data: {
         author_import_quota_period_start: "2026-04-01",
-        private_authors_imported_this_month: 350,
+        private_authors_imported_this_month: 120,
         public_authors_imported_this_month: 0,
       },
       error: null,
     });
     supabase._mockTable("users", usersBuilder);
-    const client = supabase as unknown as Parameters<typeof checkImportAllowed>[0];
+    const client = supabase as unknown as Parameters<
+      typeof checkImportAllowed
+    >[0];
 
     const result = await checkImportAllowed(client, "user-1", {
       authorCount: 1,
@@ -114,7 +122,7 @@ describe("author import quotas", () => {
     expect(result).toEqual({
       allowed: false,
       reason: "monthly_quota_exceeded",
-      privateMonthlyLimit: 350,
+      privateMonthlyLimit: 120,
       resetDate: new Date("2026-05-01T00:00:00.000Z"),
     });
   });
@@ -131,8 +139,10 @@ describe("author import quotas", () => {
       error: null,
     });
     supabase._mockTable("users", usersBuilder);
-    vi.mocked(countLimitedAuthors).mockResolvedValue(348);
-    const client = supabase as unknown as Parameters<typeof checkImportAllowed>[0];
+    vi.mocked(countLimitedAuthors).mockResolvedValue(118);
+    const client = supabase as unknown as Parameters<
+      typeof checkImportAllowed
+    >[0];
 
     const result = await checkImportAllowed(client, "user-1", {
       authorCount: 5,
@@ -158,7 +168,9 @@ describe("author import quotas", () => {
       error: null,
     });
     supabase._mockTable("users", usersBuilder);
-    const client = supabase as unknown as Parameters<typeof incrementImportQuota>[0];
+    const client = supabase as unknown as Parameters<
+      typeof incrementImportQuota
+    >[0];
 
     await incrementImportQuota(client, "user-1", {
       type: "private",

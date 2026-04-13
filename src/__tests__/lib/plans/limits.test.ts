@@ -15,12 +15,15 @@ import {
   checkNumericLimit,
   incrementPostCount,
 } from "@/lib/plans/limits";
-import { createMockSupabase, createDataBuilder } from "../../helpers/mock-supabase";
+import {
+  createMockSupabase,
+  createDataBuilder,
+} from "../../helpers/mock-supabase";
 
 describe("getPlanLimits", () => {
   it("returns correct limits for basic plan", () => {
     const limits = getPlanLimits("basic");
-    expect(limits.maxAuthors).toBe(100);
+    expect(limits.maxAuthors).toBe(90);
     expect(limits.maxTopics).toBe(3);
     expect(limits.allowAutoposting).toBe(false);
     expect(limits.maxPostsPerMonth).toBe(60);
@@ -28,23 +31,24 @@ describe("getPlanLimits", () => {
 
   it("returns correct limits for pro plan", () => {
     const limits = getPlanLimits("pro");
-    expect(limits.maxAuthors).toBe(350);
+    expect(limits.maxAuthors).toBe(120);
     expect(limits.allowAutoposting).toBe(true);
-    expect(limits.maxPostsPerMonth).toBe(300);
+    expect(limits.maxPostsPerMonth).toBe(120);
   });
 
   it("returns correct limits for max plan", () => {
     const limits = getPlanLimits("max");
-    expect(limits.maxAuthors).toBe(1000);
-    expect(limits.maxPostsPerMonth).toBe(1000);
+    expect(limits.maxAuthors).toBe(150);
+    expect(limits.maxPostsPerMonth).toBe(180);
     expect(limits.allowBusinessDocs).toBe(true);
   });
 
   it("returns basic-equivalent limits for test plan", () => {
     const limits = getPlanLimits("test");
-    expect(limits.maxAuthors).toBe(100);
+    expect(limits.maxAuthors).toBe(90);
     expect(limits.maxTopics).toBe(3);
     expect(limits.allowAutoposting).toBe(false);
+    expect(limits.maxPostsPerMonth).toBe(3);
     expect(limits.plan).toBe("test");
   });
 
@@ -363,7 +367,7 @@ describe("checkNumericLimit", () => {
       100,
     );
     expect(result.allowed).toBe(true);
-    expect(result.max).toBe(350);
+    expect(result.max).toBe(120);
   });
 
   it("denies when at limit", async () => {
@@ -390,7 +394,7 @@ describe("checkNumericLimit", () => {
       100,
     );
     expect(result.allowed).toBe(false);
-    expect(result.max).toBe(100);
+    expect(result.max).toBe(90);
   });
 
   it("does not bypass numeric caps for admin users", async () => {
@@ -417,7 +421,7 @@ describe("checkNumericLimit", () => {
       99999,
     );
     expect(result.allowed).toBe(false);
-    expect(result.max).toBe(100);
+    expect(result.max).toBe(90);
   });
 
   it("returns zero allowance for inactive subscriptions", async () => {

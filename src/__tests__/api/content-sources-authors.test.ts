@@ -21,15 +21,17 @@ vi.mock("@/lib/plans/limits", () => ({
     planLimitsOverride: null,
   }),
   getEffectiveLimits: vi.fn().mockReturnValue({
-    maxAuthors: 350,
-    maxAuthorGroups: 10,
+    maxAuthors: 120,
+    maxAuthorGroups: 4,
     plan: "pro",
   }),
   ADMIN_LIMITS: {
     maxAuthors: Infinity,
     maxAuthorGroups: Infinity,
   },
-  checkDailyAuthorOps: vi.fn().mockResolvedValue({ allowed: true, remaining: 100 }),
+  checkDailyAuthorOps: vi
+    .fn()
+    .mockResolvedValue({ allowed: true, remaining: 100 }),
   incrementDailyAuthorOps: vi.fn().mockResolvedValue(undefined),
   countLimitedAuthors: vi.fn().mockResolvedValue(10),
 }));
@@ -54,8 +56,19 @@ describe("POST /api/content-sources/authors", () => {
 
     const chainable: any = {};
     [
-      "select", "insert", "update", "delete", "eq", "neq", "not",
-      "gte", "gt", "lte", "lt", "order", "limit",
+      "select",
+      "insert",
+      "update",
+      "delete",
+      "eq",
+      "neq",
+      "not",
+      "gte",
+      "gt",
+      "lte",
+      "lt",
+      "order",
+      "limit",
     ].forEach((m) => {
       chainable[m] = vi.fn().mockReturnValue(chainable);
     });
@@ -76,10 +89,13 @@ describe("POST /api/content-sources/authors", () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
 
     const { POST } = await import("@/app/api/content-sources/authors/route");
-    const request = new Request("http://localhost/api/content-sources/authors", {
-      method: "POST",
-      body: JSON.stringify({ authors: [] }),
-    });
+    const request = new Request(
+      "http://localhost/api/content-sources/authors",
+      {
+        method: "POST",
+        body: JSON.stringify({ authors: [] }),
+      },
+    );
 
     const response = await POST(request);
     expect(response.status).toBe(401);
@@ -87,37 +103,43 @@ describe("POST /api/content-sources/authors", () => {
 
   it("returns 400 when authors array is empty", async () => {
     const { POST } = await import("@/app/api/content-sources/authors/route");
-    const request = new Request("http://localhost/api/content-sources/authors", {
-      method: "POST",
-      body: JSON.stringify({ authors: [] }),
-    });
+    const request = new Request(
+      "http://localhost/api/content-sources/authors",
+      {
+        method: "POST",
+        body: JSON.stringify({ authors: [] }),
+      },
+    );
 
     const response = await POST(request);
     expect(response.status).toBe(400);
   });
 
   it("enforces author count limit", async () => {
-    (countLimitedAuthors as any).mockResolvedValue(350); // at limit
+    (countLimitedAuthors as any).mockResolvedValue(120); // at limit
 
     const { POST } = await import("@/app/api/content-sources/authors/route");
-    const request = new Request("http://localhost/api/content-sources/authors", {
-      method: "POST",
-      body: JSON.stringify({
-        authors: [
-          {
-            twitter_user_id: "tw-1",
-            username: "author1",
-            name: "Author 1",
-            avatar_url: null,
-            description: null,
-            followers_count: 1000,
-            profile_url: null,
-            source: "search",
-            group_id: null,
-          },
-        ],
-      }),
-    });
+    const request = new Request(
+      "http://localhost/api/content-sources/authors",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          authors: [
+            {
+              twitter_user_id: "tw-1",
+              username: "author1",
+              name: "Author 1",
+              avatar_url: null,
+              description: null,
+              followers_count: 1000,
+              profile_url: null,
+              source: "search",
+              group_id: null,
+            },
+          ],
+        }),
+      },
+    );
 
     const response = await POST(request);
     expect(response.status).toBe(403);
@@ -133,47 +155,83 @@ describe("POST /api/content-sources/authors", () => {
     });
 
     const { POST } = await import("@/app/api/content-sources/authors/route");
-    const request = new Request("http://localhost/api/content-sources/authors", {
-      method: "POST",
-      body: JSON.stringify({
-        authors: [
-          {
-            twitter_user_id: "tw-1",
-            username: "author1",
-            name: "Author 1",
-            avatar_url: null,
-            description: null,
-            followers_count: 1000,
-            profile_url: null,
-            source: "search",
-            group_id: null,
-          },
-        ],
-      }),
-    });
+    const request = new Request(
+      "http://localhost/api/content-sources/authors",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          authors: [
+            {
+              twitter_user_id: "tw-1",
+              username: "author1",
+              name: "Author 1",
+              avatar_url: null,
+              description: null,
+              followers_count: 1000,
+              profile_url: null,
+              source: "search",
+              group_id: null,
+            },
+          ],
+        }),
+      },
+    );
 
     const response = await POST(request);
     expect(response.status).toBe(429);
   });
 
   it("trims authors to remaining capacity", async () => {
-    (countLimitedAuthors as any).mockResolvedValue(348); // 2 remaining
+    (countLimitedAuthors as any).mockResolvedValue(118); // 2 remaining
     (checkDailyAuthorOps as any).mockResolvedValue({
       allowed: true,
       remaining: 100,
     });
 
     const authors = [
-      { twitter_user_id: "1", username: "a", name: "A", avatar_url: null, description: null, followers_count: 100, profile_url: null, source: "search", group_id: null },
-      { twitter_user_id: "2", username: "b", name: "B", avatar_url: null, description: null, followers_count: 200, profile_url: null, source: "search", group_id: null },
-      { twitter_user_id: "3", username: "c", name: "C", avatar_url: null, description: null, followers_count: 300, profile_url: null, source: "search", group_id: null },
+      {
+        twitter_user_id: "1",
+        username: "a",
+        name: "A",
+        avatar_url: null,
+        description: null,
+        followers_count: 100,
+        profile_url: null,
+        source: "search",
+        group_id: null,
+      },
+      {
+        twitter_user_id: "2",
+        username: "b",
+        name: "B",
+        avatar_url: null,
+        description: null,
+        followers_count: 200,
+        profile_url: null,
+        source: "search",
+        group_id: null,
+      },
+      {
+        twitter_user_id: "3",
+        username: "c",
+        name: "C",
+        avatar_url: null,
+        description: null,
+        followers_count: 300,
+        profile_url: null,
+        source: "search",
+        group_id: null,
+      },
     ];
 
     const { POST } = await import("@/app/api/content-sources/authors/route");
-    const request = new Request("http://localhost/api/content-sources/authors", {
-      method: "POST",
-      body: JSON.stringify({ authors }),
-    });
+    const request = new Request(
+      "http://localhost/api/content-sources/authors",
+      {
+        method: "POST",
+        body: JSON.stringify({ authors }),
+      },
+    );
 
     const response = await POST(request);
     const data = await response.json();

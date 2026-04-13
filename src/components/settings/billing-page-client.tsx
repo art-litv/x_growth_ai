@@ -6,7 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Check, ExternalLink, CreditCard, HelpCircle, Info, XCircle, ArrowRight, BarChart3, Zap, Crown, Rocket } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  CreditCard,
+  HelpCircle,
+  Info,
+  XCircle,
+  ArrowRight,
+  BarChart3,
+  Zap,
+  Crown,
+  Rocket,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   canManageBilling,
@@ -72,46 +84,55 @@ const PLAN_DISPLAY: Record<
 
 const PLAN_FEATURES: Record<string, string[]> = {
   basic: [
-    "Up to 5 twitter lists & 100 authors",
+    "Up to 3 Twitter lists",
+    "Up to 90 authors from private lists",
+    "Up to 900 authors from public lists / month",
     "1 AI re-generation per reply",
     "1 content source",
-    "Twitter list support",
+    "Up to 3 fetches / day",
     "Up to 5 communities",
     "Up to 60 posts / month",
     "Up to 3 topics",
   ],
   test: [
     "Daily test billing cycle",
-    "Basic-equivalent access and limits",
-    "Up to 5 twitter lists & 100 authors",
+    "Basic-equivalent features with capped daily usage",
+    "Up to 3 Twitter lists",
+    "Public lists only during trial",
+    "Up to 100 authors from public lists / month",
     "1 AI re-generation per reply",
     "1 content source",
-    "Twitter list support",
-    "Up to 5 communities",
-    "Up to 60 posts per billing cycle",
+    "Up to 2 fetches / day",
+    "Up to 3 posts per billing cycle",
     "Up to 3 topics",
   ],
   pro: [
-    "Up to 10 twitter lists & 350 authors",
+    "Up to 4 Twitter lists",
+    "Up to 120 authors from private lists",
+    "Up to 1,200 authors from public lists / month",
     "Up to 3 AI re-gens per reply",
-    "Force refresh post queue",
+    "Up to 4 fetches / day",
     "Respond to all posts",
     "Post notifications",
-    "Multiple content sources",
+    "Up to 4 content sources",
     "Up to 10 communities",
-    "Up to 300 posts / month",
+    "Up to 120 posts / month",
     "AI-generated images",
-    "Up to 3 AI re-gens per post",
+    "Up to 1 AI re-gen per post",
     "Up to 10 topics",
     "Autoposting",
     "AI Dashboard Insights",
   ],
   max: [
-    "Up to 30 twitter lists & 1,000 authors",
+    "Up to 5 Twitter lists",
+    "Up to 150 authors from private lists",
+    "Up to 1,500 authors from public lists / month",
+    "Up to 6 fetches / day",
     "Up to 20 communities",
-    "Up to 1,000 posts / month",
+    "Up to 180 posts / month",
     "Up to 20 topics",
     "Business documentation upload",
+    "Agentic research (1 run/day)",
     "All Pro features",
   ],
 };
@@ -162,13 +183,12 @@ export function BillingPageClient({
     inactive: "Inactive",
   };
   const statusToneClassMap: Record<SubscriptionStatus, string> = {
-    active: "bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30",
-    trialing:
-      "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
+    active:
+      "bg-green-500/15 text-green-600 dark:text-green-400 border-green-500/30",
+    trialing: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
     past_due:
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-    canceled:
-      "text-destructive border-destructive/30 bg-destructive/10",
+    canceled: "text-destructive border-destructive/30 bg-destructive/10",
     unpaid: "text-destructive border-destructive/30 bg-destructive/10",
     incomplete:
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
@@ -240,25 +260,30 @@ export function BillingPageClient({
   const daysUntilReset = resetDate
     ? Math.max(
         0,
-        Math.ceil((resetDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)),
+        Math.ceil(
+          (resetDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24),
+        ),
       )
     : null;
-  const resetBadgeLabel = plan === "test"
-    ? hoursUntilReset === null
-      ? "Resets daily"
-      : hoursUntilReset <= 24
-        ? "Resets tomorrow"
-        : `Resets in ${hoursUntilReset} hours`
-    : daysUntilReset === null
-      ? "Resets every 30 days"
-      : `Resets in ${daysUntilReset} days`;
+  const resetBadgeLabel =
+    plan === "test"
+      ? hoursUntilReset === null
+        ? "Resets daily"
+        : hoursUntilReset <= 24
+          ? "Resets tomorrow"
+          : `Resets in ${hoursUntilReset} hours`
+      : daysUntilReset === null
+        ? "Resets every 30 days"
+        : `Resets in ${daysUntilReset} days`;
   const postsUsageLabel = plan === "test" ? "Posts today" : "Posts this cycle";
-  const usageWarningLabel = plan === "test"
-    ? "You've reached your daily post limit."
-    : "You've reached your post limit for this billing cycle.";
-  const usageProgressLabel = plan === "test"
-    ? `${Math.round(postsPercentage)}% of today's posts used.`
-    : `${Math.round(postsPercentage)}% of this billing cycle's posts used.`;
+  const usageWarningLabel =
+    plan === "test"
+      ? "You've reached your daily post limit."
+      : "You've reached your post limit for this billing cycle.";
+  const usageProgressLabel =
+    plan === "test"
+      ? `${Math.round(postsPercentage)}% of today's posts used.`
+      : `${Math.round(postsPercentage)}% of this billing cycle's posts used.`;
 
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
@@ -321,9 +346,7 @@ export function BillingPageClient({
                       onClick={handleTestSub}
                       disabled={loadingTestSub || loadingPortal}
                     >
-                      {loadingTestSub ? (
-                        <Loader className="h-4 w-4" />
-                      ) : null}
+                      {loadingTestSub ? <Loader className="h-4 w-4" /> : null}
                       Test Sub
                     </Button>
                   )}

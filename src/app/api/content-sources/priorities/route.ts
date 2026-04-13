@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
+import { getEffectiveLimits, getUserPlan } from "@/lib/plans/limits";
 
 export type ContentSourceType =
   | "communities"
@@ -94,13 +95,18 @@ export async function PATCH(request: Request) {
   // Find existing priority for this source type
   const { data: existing } = await supabase
     .from("content_source_priorities")
-    .select("id, selected_topic_ids, selected_author_group_ids, selected_community_ids")
+    .select(
+      "id, selected_topic_ids, selected_author_group_ids, selected_community_ids",
+    )
     .eq("user_id", accountUserId)
     .eq("source_type", source_type)
     .single();
 
   if (!existing) {
-    return NextResponse.json({ updated: false, reason: "no_source_configured" });
+    return NextResponse.json({
+      updated: false,
+      reason: "no_source_configured",
+    });
   }
 
   const currentIds: string[] =
@@ -173,9 +179,14 @@ export async function POST(request: Request) {
     );
   }
 
-  if (priorities.length > 4) {
+  const userPlan = await getUserPlan(supabase, user.id);
+  const limits = getEffectiveLimits(userPlan.plan, userPlan.planLimitsOverride);
+
+  if (priorities.length > limits.maxContentSources) {
     return NextResponse.json(
-      { error: "Maximum 4 content sources allowed" },
+      {
+        error: `Maximum ${limits.maxContentSources} content sources allowed`,
+      },
       { status: 400 },
     );
   }

@@ -5,6 +5,8 @@ import {
   isMockTwitterToken,
 } from "@/lib/twitter/test-mode";
 
+const MAX_TWITTER_LIST_FETCH_POSTS = 7;
+
 /**
  * Create a private Twitter list.
  * Returns the created list's ID.
@@ -180,7 +182,9 @@ export async function fetchPrivateListMembers(
     }
 
     const members =
-      data && typeof data === "object" && Array.isArray((data as { data?: unknown[] }).data)
+      data &&
+      typeof data === "object" &&
+      Array.isArray((data as { data?: unknown[] }).data)
         ? ((data as { data: Array<Record<string, unknown>> }).data ?? [])
         : [];
 
@@ -292,9 +296,7 @@ export async function fetchListTweetsUnofficial(
     };
   }>
 > {
-  const url = new URL(
-    "https://api.twitterapi.io/twitter/list/tweets_timeline",
-  );
+  const url = new URL("https://api.twitterapi.io/twitter/list/tweets_timeline");
   url.searchParams.set("list_id", listId);
 
   const response = await fetch(url.toString(), {
@@ -313,7 +315,7 @@ export async function fetchListTweetsUnofficial(
 
   if (!Array.isArray(tweets)) return [];
 
-  return tweets.map(
+  return tweets.slice(0, MAX_TWITTER_LIST_FETCH_POSTS).map(
     (tweet: {
       id?: string;
       text?: string;
@@ -345,8 +347,7 @@ export async function fetchListTweetsUnofficial(
         name: tweet.author?.name || tweet.user?.name || "",
         profilePicture:
           tweet.author?.profilePicture || tweet.user?.profile_image_url || "",
-        followers:
-          tweet.author?.followers || tweet.user?.followers_count || 0,
+        followers: tweet.author?.followers || tweet.user?.followers_count || 0,
       },
     }),
   );
@@ -391,7 +392,7 @@ export async function fetchListTweets(
   const client = new TwitterApi(accessToken);
 
   const result = await client.v2.listTweets(listId, {
-    max_results: 10,
+    max_results: MAX_TWITTER_LIST_FETCH_POSTS,
     "tweet.fields": ["created_at", "public_metrics", "author_id"],
     "user.fields": [
       "profile_image_url",

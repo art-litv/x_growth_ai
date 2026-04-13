@@ -55,6 +55,27 @@ export async function POST(request: Request) {
       );
     }
 
+    const userPlan = await getUserPlan(supabase, user.id);
+    const limits = getEffectiveLimits(
+      userPlan.plan,
+      userPlan.planLimitsOverride,
+    );
+    const limitedFreeTrial = isLimitedFreeTrial(
+      userPlan.subscriptionStatus,
+      userPlan.planLimitsOverride,
+    );
+
+    if (limitedFreeTrial) {
+      return NextResponse.json(
+        {
+          error:
+            "During the free trial only one public list can be added. Importing private lists unlocks after the trial ends.",
+          code: "TRIAL_RESTRICTED",
+        },
+        { status: 403 },
+      );
+    }
+
     const importCheck = await checkImportAllowed(supabase, user.id, {
       authorCount,
       isPrivate: true,
@@ -82,33 +103,15 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json(
-        { error: "Unable to import this list right now.", code: "LIMIT_REACHED" },
+        {
+          error: "Unable to import this list right now.",
+          code: "LIMIT_REACHED",
+        },
         { status: 429 },
       );
     }
 
     // Enforce author group limit before any paid fetch/create work.
-    const userPlan = await getUserPlan(supabase, user.id);
-    const limits = getEffectiveLimits(
-      userPlan.plan,
-      userPlan.planLimitsOverride,
-    );
-    const limitedFreeTrial = isLimitedFreeTrial(
-      userPlan.subscriptionStatus,
-      userPlan.planLimitsOverride,
-    );
-
-    if (limitedFreeTrial) {
-      return NextResponse.json(
-        {
-          error:
-            "During the free trial only one public list can be added. Importing private lists unlocks after the trial ends.",
-          code: "TRIAL_RESTRICTED",
-        },
-        { status: 403 },
-      );
-    }
-
     // Check author group limit
     const currentGroupCount = await countAuthorGroups(supabase, user.id);
     if (currentGroupCount >= limits.maxAuthorGroups) {
