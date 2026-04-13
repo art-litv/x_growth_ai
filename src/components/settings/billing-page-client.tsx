@@ -29,6 +29,14 @@ import {
 } from "@/lib/plans/limits";
 
 import { Loader } from "@/components/ui/loader";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 
 interface BillingPageClientProps {
   plan: PlanName;
@@ -91,6 +99,14 @@ export function BillingPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loadingPortal, setLoadingPortal] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [cancelFeedback, setCancelFeedback] = useState("");
+  const [cancelingSubscription, setCancelingSubscription] = useState(false);
+  const [hasScheduledCancellation, setHasScheduledCancellation] =
+    useState(false);
+  const [scheduledCancellationEnd, setScheduledCancellationEnd] = useState<
+    string | null
+  >(null);
 
   const success = searchParams.get("success");
   const canceled = searchParams.get("canceled");
@@ -110,8 +126,13 @@ export function BillingPageClient({
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
   const billingIsManageable = canManageBilling(normalizedStatus);
   const hasPaidAccess = hasActiveSubscription(normalizedStatus);
-  const isCanceled = normalizedStatus === "canceled";
+  const isCancellationScheduled =
+    normalizedStatus === "canceled" ||
+    hasScheduledCancellation ||
+    scheduledCancellationEnd !== null;
   const isTrialing = normalizedStatus === "trialing";
+  const displaySubscriptionPeriodEnd =
+    scheduledCancellationEnd ?? subscriptionPeriodEnd;
   const statusLabelMap: Record<SubscriptionStatus, string> = {
     active: "Active",
     trialing: "Trialing",
@@ -139,6 +160,14 @@ export function BillingPageClient({
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
     inactive: "text-muted-foreground border-border bg-muted/40",
   };
+  const statusLabel =
+    scheduledCancellationEnd && normalizedStatus !== "canceled"
+      ? "Cancellation Scheduled"
+      : statusLabelMap[normalizedStatus];
+  const statusToneClass =
+    scheduledCancellationEnd && normalizedStatus !== "canceled"
+      ? statusToneClassMap.canceled
+      : statusToneClassMap[normalizedStatus];
 
   async function handleManageBilling() {
     setLoadingPortal(true);
@@ -154,6 +183,69 @@ export function BillingPageClient({
       toast.error("Failed to open billing portal");
     } finally {
       setLoadingPortal(false);
+    }
+  }
+
+  function handleCancelDialogChange(open: boolean) {
+    if (cancelingSubscription) {
+      return;
+    }
+
+    setCancelDialogOpen(open);
+
+    if (!open) {
+      setCancelFeedback("");
+    }
+  }
+
+  async function handleCancelSubscription() {
+    setCancelingSubscription(true);
+    try {
+      const res = await fetch("/api/stripe/cancel-subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feedback: cancelFeedback,
+          pageUrl: window.location.href,
+          userAgent: navigator.userAgent,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast.error(data.error || "Failed to cancel subscription");
+        return;
+      }
+
+      const currentPeriodEnd =
+        typeof data.currentPeriodEnd === "string" ? data.currentPeriodEnd : null;
+
+      setHasScheduledCancellation(true);
+      setScheduledCancellationEnd(currentPeriodEnd);
+      setCancelDialogOpen(false);
+      setCancelFeedback("");
+
+      if (currentPeriodEnd) {
+        toast.info(
+          `Your plan will remain active until ${new Date(
+            currentPeriodEnd,
+          ).toLocaleDateString("en-US", {
+            month: "long",
+            day: "numeric",
+            year: "numeric",
+          })}. You will not be billed anymore.`,
+        );
+      } else {
+        toast.info(
+          "Your subscription has been canceled. You will not be billed anymore.",
+        );
+      }
+
+      router.refresh();
+    } catch {
+      toast.error("Failed to cancel subscription");
+    } finally {
+      setCancelingSubscription(false);
     }
   }
 
@@ -225,10 +317,10 @@ export function BillingPageClient({
                     variant="outline"
                     className={cn(
                       "text-xs",
-                      statusToneClassMap[normalizedStatus],
+                      statusToneClass,
                     )}
                   >
-                    {statusLabelMap[normalizedStatus]}
+                    {statusLabel}
                   </Badge>
                   <div className="flex items-end gap-2">
                     <div className="flex items-center gap-2.5">
@@ -265,20 +357,20 @@ export function BillingPageClient({
               </div>
 
               {/* Info rows */}
-              {subscriptionPeriodEnd && billingIsManageable && (
+              {displaySubscriptionPeriodEnd && billingIsManageable && (
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
-                      {isTrialing
+                      {isTrialing && !isCancellationScheduled
                         ? "Trial ends"
-                        : isCanceled
+                        : isCancellationScheduled
                           ? "Access ends"
                         : hasPaidAccess
                           ? "Next billing date"
                           : "Billing period end"}
                     </span>
                     <span className="font-medium">
-                      {new Date(subscriptionPeriodEnd).toLocaleDateString(
+                      {new Date(displaySubscriptionPeriodEnd).toLocaleDateString(
                         "en-US",
                         {
                           month: "long",
@@ -294,7 +386,7 @@ export function BillingPageClient({
                       ends.
                     </p>
                   )}
-                  {isCanceled && (
+                  {isCancellationScheduled && (
                     <p className="mt-2 text-xs text-muted-foreground">
                       Your subscription will remain active until this date. You
                       will not be charged again unless you start a new
@@ -396,14 +488,14 @@ export function BillingPageClient({
           </Card>
 
           {/* Cancel subscription */}
-          {billingIsManageable && normalizedStatus !== "canceled" && (
+          {billingIsManageable && !isCancellationScheduled && (
             <div className="flex justify-center pt-2">
               <button
-                onClick={handleManageBilling}
+                onClick={() => setCancelDialogOpen(true)}
                 className="flex items-center gap-2 text-sm text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-                disabled={loadingPortal}
+                disabled={cancelingSubscription}
               >
-                {loadingPortal ? (
+                {cancelingSubscription ? (
                   <Loader className="h-4 w-4" />
                 ) : (
                   <XCircle className="h-4 w-4" />
@@ -506,6 +598,64 @@ export function BillingPageClient({
           Secure payments powered by Stripe. Your data is encrypted and secure.
         </p>
       </div>
+
+      <Dialog open={cancelDialogOpen} onOpenChange={handleCancelDialogChange}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              Are you sure you would like to cancel subscription?
+            </DialogTitle>
+            <DialogDescription>
+              Your subscription will stay active until the end of your current
+              billing period. After that, you will not be billed anymore unless
+              you subscribe again.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium">
+                What can we do better?{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </label>
+              <Textarea
+                value={cancelFeedback}
+                onChange={(event) => setCancelFeedback(event.target.value)}
+                placeholder="Tell us what made you want to cancel."
+                rows={4}
+                maxLength={1000}
+                disabled={cancelingSubscription}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <Button
+                variant="destructive"
+                onClick={handleCancelSubscription}
+                disabled={cancelingSubscription}
+              >
+                {cancelingSubscription ? (
+                  <>
+                    <Loader className="mr-2 h-4 w-4" />
+                    Canceling...
+                  </>
+                ) : (
+                  "Yes, I confirm"
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => handleCancelDialogChange(false)}
+                disabled={cancelingSubscription}
+              >
+                No, I want to kepp my subscription
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
