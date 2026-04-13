@@ -45,7 +45,6 @@ export default async function BillingPage() {
       subscriptionStatus={userPlan.subscriptionStatus}
       subscriptionPeriodEnd={userPlan.subscriptionPeriodEnd}
       usageResetAt={userPlan.usageResetAt}
-      isAdmin={userPlan.isAdmin}
       limits={effectiveLimits}
       usage={{
         authors: limitedAuthorsCount,

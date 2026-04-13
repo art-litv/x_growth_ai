@@ -66,24 +66,20 @@ describe("PricingPage", () => {
 
     const firstRender = (await PricingPage()) as ReactElement<{
       currentPlan: string;
-      isAdmin: boolean;
       subscriptionStatus: string;
     }>;
     const secondRender = (await PricingPage()) as ReactElement<{
       currentPlan: string;
-      isAdmin: boolean;
       subscriptionStatus: string;
     }>;
 
     expect(firstRender.props).toMatchObject({
       currentPlan: "pro",
-      isAdmin: false,
       subscriptionStatus: "active",
       mode: "default",
     });
     expect(secondRender.props).toMatchObject({
       currentPlan: "max",
-      isAdmin: false,
       subscriptionStatus: "trialing",
       mode: "default",
     });
@@ -105,14 +101,12 @@ describe("PricingPage", () => {
       searchParams: { onboarding: "1" },
     })) as ReactElement<{
       currentPlan: string;
-      isAdmin: boolean;
       subscriptionStatus: string;
       mode: string;
     }>;
 
     expect(render.props).toMatchObject({
       currentPlan: "basic",
-      isAdmin: true,
       subscriptionStatus: "active",
       mode: "onboarding",
     });

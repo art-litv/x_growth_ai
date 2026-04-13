@@ -23,7 +23,6 @@ import { Loader } from "@/components/ui/loader";
 
 interface PricingPageClientProps {
   currentPlan?: PlanName;
-  isAdmin: boolean;
   subscriptionStatus?: SubscriptionStatus;
   mode?: "default" | "onboarding";
 }
@@ -133,7 +132,6 @@ const planOrder: ("basic" | "pro" | "max")[] = ["basic", "pro", "max"];
 
 export function PricingPageClient({
   currentPlan,
-  isAdmin,
   subscriptionStatus,
   mode = "default",
 }: PricingPageClientProps) {
@@ -142,10 +140,8 @@ export function PricingPageClient({
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingTrialPlan, setLoadingTrialPlan] = useState<string | null>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
-  const [loadingTestSub, setLoadingTestSub] = useState(false);
 
   const isOnboarding = mode === "onboarding";
-  const canUseTestSub = isAdmin || isOnboarding;
   const effectivePlan = currentPlan;
   const hasCurrentSubscription = hasActiveSubscription(subscriptionStatus);
   const currentPlanIndex =
@@ -223,33 +219,6 @@ export function PricingPageClient({
     }
   }
 
-  async function handleTestSub() {
-    setLoadingTestSub(true);
-    try {
-      const res = await fetch("/api/stripe/test-subscription", {
-        method: "POST",
-      });
-      const data = await res.json();
-
-      if (data.url) {
-        window.location.href = data.url;
-        return;
-      }
-
-      if (!res.ok) {
-        toast.error(data.error || "Failed to switch to test subscription");
-        return;
-      }
-
-      toast.success("Switched to the daily test subscription.");
-      router.refresh();
-    } catch {
-      toast.error("Failed to switch to test subscription");
-    } finally {
-      setLoadingTestSub(false);
-    }
-  }
-
   return (
     <div className={cn(isOnboarding ? "" : "min-h-screen bg-background")}>
       {/* Nav — hidden in onboarding */}
@@ -322,17 +291,6 @@ export function PricingPageClient({
               </Badge>
             )}
           </div>
-          {canUseTestSub && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleTestSub}
-              disabled={loadingTestSub || loadingPlan !== null || loadingPortal}
-            >
-              {loadingTestSub ? <Loader className="h-4 w-4" /> : null}
-              Test Sub
-            </Button>
-          )}
         </div>
       </div>
 

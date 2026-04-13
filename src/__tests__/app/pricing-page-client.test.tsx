@@ -13,23 +13,23 @@ describe("PricingPageClient", () => {
     const html = renderToStaticMarkup(
       <PricingPageClient
         currentPlan="pro"
-        isAdmin={false}
         subscriptionStatus="active"
       />,
     );
 
     expect(html).not.toContain("Try for free");
+    expect(html).not.toContain("Test Sub");
   });
 
   it("renders the free trial CTA when there is no current subscription", () => {
     const html = renderToStaticMarkup(
       <PricingPageClient
         currentPlan="basic"
-        isAdmin={false}
         subscriptionStatus="inactive"
       />,
     );
 
     expect(html).toContain("Try for free");
+    expect(html).not.toContain("Test Sub");
   });
 });
