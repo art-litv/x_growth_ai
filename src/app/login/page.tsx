@@ -141,6 +141,28 @@ export default function LoginPage() {
               Sign up
             </Link>
           </p>
+
+          <p className="text-xs text-muted-foreground text-center">
+            By signing in, you agree to our{" "}
+            <a
+              href="https://www.commeta.app/privacy"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline"
+            >
+              Privacy Policy
+            </a>{" "}
+            and{" "}
+            <a
+              href="https://www.commeta.app/terms"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline"
+            >
+              Terms
+            </a>
+            .
+          </p>
         </CardContent>
       </Card>
     </div>
