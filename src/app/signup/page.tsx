@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -20,10 +21,20 @@ import { Loader } from "@/components/ui/loader";
 
 export default function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
 
   const handleGoogleLogin = async () => {
+    if (!hasAcceptedTerms) {
+      setConsentError(
+        "You must agree to the Privacy Policy and Terms before creating an account.",
+      );
+      return;
+    }
+
+    setConsentError(null);
     const supabase = createClient();
     await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -36,6 +47,14 @@ export default function SignUpPage() {
   const handleSubmit = async (formData: FormData) => {
     setError(null);
     setSuccess(null);
+    if (!hasAcceptedTerms) {
+      setConsentError(
+        "You must agree to the Privacy Policy and Terms before creating an account.",
+      );
+      return;
+    }
+
+    setConsentError(null);
     setIsLoading(true);
     const result = await signUp(formData);
     if (result?.error) {
@@ -93,12 +112,55 @@ export default function SignUpPage() {
                     Must be at least 6 characters
                   </p>
                 </div>
+                <div className="space-y-2">
+                  <div className="flex items-start space-x-3 rounded-lg border border-border/60 p-3">
+                    <Checkbox
+                      id="signup-legal-consent"
+                      checked={hasAcceptedTerms}
+                      onCheckedChange={(checked) => {
+                        const isChecked = checked === true;
+                        setHasAcceptedTerms(isChecked);
+                        if (isChecked) {
+                          setConsentError(null);
+                        }
+                      }}
+                      disabled={isLoading}
+                    />
+                    <label
+                      htmlFor="signup-legal-consent"
+                      className="text-sm text-muted-foreground cursor-pointer leading-5"
+                    >
+                      I agree to the{" "}
+                      <a
+                        href="https://www.commeta.app/privacy"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        Privacy Policy
+                      </a>{" "}
+                      and{" "}
+                      <a
+                        href="https://www.commeta.app/terms"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        Terms
+                      </a>{" "}
+                      for creating a Commeta account.
+                    </label>
+                  </div>
+                  {consentError && (
+                    <p className="text-sm text-red-500">{consentError}</p>
+                  )}
+                </div>
                 {error && <p className="text-sm text-red-500">{error}</p>}
                 <Button
                   type="submit"
                   className="w-full"
                   size="lg"
-                  disabled={isLoading}
+                  disabled={isLoading || !hasAcceptedTerms}
                 >
                   {isLoading ? (
                     <>
@@ -127,7 +189,7 @@ export default function SignUpPage() {
                 variant="outline"
                 className="w-full"
                 size="lg"
-                disabled={isLoading}
+                disabled={isLoading || !hasAcceptedTerms}
               >
                 <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
                   <path
@@ -158,28 +220,6 @@ export default function SignUpPage() {
                 >
                   Sign in
                 </Link>
-              </p>
-
-              <p className="text-xs text-muted-foreground text-center">
-                By creating an account, you agree to our{" "}
-                <a
-                  href="https://www.commeta.app/privacy"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-primary hover:underline"
-                >
-                  Privacy Policy
-                </a>{" "}
-                and{" "}
-                <a
-                  href="https://www.commeta.app/terms"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-primary hover:underline"
-                >
-                  Terms
-                </a>
-                .
               </p>
             </>
           )}
