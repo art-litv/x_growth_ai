@@ -36,4 +36,13 @@ describe("organization sidebar visibility", () => {
     );
     expect(getSidebarAccountLabel("owner", "max")).toBe("Max Plan");
   });
+
+  it("hides post analyzer in the sidebar for basic workspaces", () => {
+    const capabilities = getOrganizationCapabilities({
+      role: "owner",
+      workspacePlan: "basic",
+    });
+
+    expect(canShowSidebarItem("/post-analyzer", capabilities)).toBe(false);
+  });
 });

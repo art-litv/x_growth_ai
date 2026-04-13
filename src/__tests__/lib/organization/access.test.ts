@@ -93,7 +93,7 @@ describe("getOrganizationCapabilities", () => {
     expect(capabilities.canInviteMembers).toBe(false);
   });
 
-  it("keeps non-MAX workspaces on the legacy full-access structure without organization tools or agentic research", () => {
+  it("keeps Pro workspaces on the legacy full-access structure without organization tools or agentic research", () => {
     const capabilities = getOrganizationCapabilities({
       role: "owner",
       workspacePlan: "pro",
@@ -113,6 +113,20 @@ describe("getOrganizationCapabilities", () => {
       "topics",
       "keywords",
     ]);
+  });
+
+  it("hides post analyzer for non-Pro legacy workspaces", () => {
+    const basicCapabilities = getOrganizationCapabilities({
+      role: "owner",
+      workspacePlan: "basic",
+    });
+    const testCapabilities = getOrganizationCapabilities({
+      role: "owner",
+      workspacePlan: "test",
+    });
+
+    expect(basicCapabilities.canAccessPostAnalyzer).toBe(false);
+    expect(testCapabilities.canAccessPostAnalyzer).toBe(false);
   });
 });
 

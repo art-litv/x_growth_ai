@@ -1,4 +1,4 @@
-import type { PlanName } from "@/lib/plans/limits";
+import { getPlanLimits, type PlanName } from "@/lib/plans/limits";
 
 export const ORGANIZATION_ROLES = [
   "owner",
@@ -38,18 +38,24 @@ const ALL_CONTENT_SOURCE_TABS: ContentSourceTab[] = [
   "keywords",
 ];
 
-const LEGACY_CAPABILITIES: OrganizationCapabilities = {
-  canAccessDashboard: true,
-  canAccessSettings: true,
-  canAccessBilling: true,
-  canAccessOrganization: false,
-  canAccessReplyGuy: true,
-  canAccessContentMachine: true,
-  canAccessAgenticResearch: false,
-  canAccessPostAnalyzer: true,
-  canInviteMembers: false,
-  contentSourceTabs: ALL_CONTENT_SOURCE_TABS,
-};
+function getLegacyCapabilities(
+  workspacePlan: PlanName,
+): OrganizationCapabilities {
+  const limits = getPlanLimits(workspacePlan);
+
+  return {
+    canAccessDashboard: true,
+    canAccessSettings: true,
+    canAccessBilling: true,
+    canAccessOrganization: false,
+    canAccessReplyGuy: true,
+    canAccessContentMachine: true,
+    canAccessAgenticResearch: false,
+    canAccessPostAnalyzer: limits.allowAiInsights,
+    canInviteMembers: false,
+    contentSourceTabs: ALL_CONTENT_SOURCE_TABS,
+  };
+}
 
 export function isOrganizationRole(value: string): value is OrganizationRole {
   return ORGANIZATION_ROLES.includes(value as OrganizationRole);
@@ -66,7 +72,7 @@ export function getOrganizationCapabilities({
   workspacePlan,
 }: GetCapabilitiesParams): OrganizationCapabilities {
   if (workspacePlan !== "max") {
-    return LEGACY_CAPABILITIES;
+    return getLegacyCapabilities(workspacePlan);
   }
 
   switch (role) {

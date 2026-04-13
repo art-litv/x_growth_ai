@@ -151,7 +151,10 @@ export async function POST(request: Request) {
 
     if (!allowed) {
       return NextResponse.json(
-        { error: "AI insights are not available on your current plan" },
+        {
+          error:
+            "Post Analyzer is not available on your current plan. Upgrade to Pro to unlock this feature.",
+        },
         { status: 403 },
       );
     }
