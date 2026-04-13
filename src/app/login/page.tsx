@@ -141,10 +141,6 @@ export default function LoginPage() {
               Sign up
             </Link>
           </p>
-
-          <p className="text-xs text-muted-foreground text-center">
-            By signing in, you agree to our Terms of Service and Privacy Policy
-          </p>
         </CardContent>
       </Card>
     </div>

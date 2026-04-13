@@ -161,8 +161,25 @@ export default function SignUpPage() {
               </p>
 
               <p className="text-xs text-muted-foreground text-center">
-                By signing up, you agree to our Terms of Service and Privacy
-                Policy
+                By creating an account, you agree to our{" "}
+                <a
+                  href="https://www.commeta.app/privacy"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Privacy Policy
+                </a>{" "}
+                and{" "}
+                <a
+                  href="https://www.commeta.app/terms"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Terms
+                </a>
+                .
               </p>
             </>
           )}
