@@ -7,7 +7,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
-  Check,
   ExternalLink,
   CreditCard,
   HelpCircle,
@@ -81,62 +80,6 @@ const PLAN_DISPLAY: Record<
   },
 };
 
-const PLAN_FEATURES: Record<string, string[]> = {
-  basic: [
-    "Up to 3 Twitter lists",
-    "Up to 90 authors from private lists",
-    "Up to 900 authors from public lists / month",
-    "1 AI re-generation per reply",
-    "1 content source",
-    "Up to 3 fetches / day",
-    "Up to 5 communities",
-    "Up to 60 posts / month",
-    "Up to 3 topics",
-  ],
-  test: [
-    "Daily test billing cycle",
-    "Basic-equivalent features with capped daily usage",
-    "Up to 3 Twitter lists",
-    "Public lists only during trial",
-    "Up to 100 authors from public lists / month",
-    "1 AI re-generation per reply",
-    "1 content source",
-    "Up to 2 fetches / day",
-    "Up to 3 posts per billing cycle",
-    "Up to 3 topics",
-  ],
-  pro: [
-    "Up to 4 Twitter lists",
-    "Up to 120 authors from private lists",
-    "Up to 1,200 authors from public lists / month",
-    "Up to 3 AI re-gens per reply",
-    "Up to 4 fetches / day",
-    "Respond to all posts",
-    "Post notifications",
-    "Up to 4 content sources",
-    "Up to 10 communities",
-    "Up to 120 posts / month",
-    "AI-generated images",
-    "Up to 1 AI re-gen per post",
-    "Up to 10 topics",
-    "Autoposting",
-    "AI Dashboard Insights",
-  ],
-  max: [
-    "Up to 5 Twitter lists",
-    "Up to 150 authors from private lists",
-    "Up to 1,500 authors from public lists / month",
-    "Up to 6 fetches / day",
-    "Up to 20 communities",
-    "Up to 180 posts / month",
-    "Up to 20 topics",
-    "Multitenancy (role-based account sharing)",
-    "Business documentation upload",
-    "Agentic research (1 run/day)",
-    "All Pro features",
-  ],
-};
-
 export function BillingPageClient({
   plan,
   subscriptionStatus,
@@ -165,9 +108,9 @@ export function BillingPageClient({
   const effectivePlan = plan;
   const normalizedStatus = normalizeSubscriptionStatus(subscriptionStatus);
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
-  const currentFeatures = PLAN_FEATURES[effectivePlan] ?? PLAN_FEATURES.basic;
   const billingIsManageable = canManageBilling(normalizedStatus);
   const hasPaidAccess = hasActiveSubscription(normalizedStatus);
+  const isCanceled = normalizedStatus === "canceled";
   const isTrialing = normalizedStatus === "trialing";
   const statusLabelMap: Record<SubscriptionStatus, string> = {
     active: "Active",
@@ -186,7 +129,7 @@ export function BillingPageClient({
     trialing: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
     past_due:
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-    canceled: "text-destructive border-destructive/30 bg-destructive/10",
+    canceled: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
     unpaid: "text-destructive border-destructive/30 bg-destructive/10",
     incomplete:
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
@@ -328,6 +271,8 @@ export function BillingPageClient({
                     <span className="text-muted-foreground">
                       {isTrialing
                         ? "Trial ends"
+                        : isCanceled
+                          ? "Access ends"
                         : hasPaidAccess
                           ? "Next billing date"
                           : "Billing period end"}
@@ -347,6 +292,13 @@ export function BillingPageClient({
                     <p className="mt-2 text-xs text-muted-foreground">
                       Cancel anytime from the billing portal before the trial
                       ends.
+                    </p>
+                  )}
+                  {isCanceled && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Your subscription will remain active until this date. You
+                      will not be charged again unless you start a new
+                      subscription.
                     </p>
                   )}
                 </div>
@@ -464,34 +416,6 @@ export function BillingPageClient({
 
         {/* ===== RIGHT COLUMN ===== */}
         <div className="space-y-6">
-          {/* Your Plan Features */}
-          <Card>
-            <CardContent className="px-5 pt-1 space-y-3">
-              <h3 className="font-semibold">Plan Features</h3>
-              <ul className="space-y-2.5">
-                {currentFeatures.map((feature) => (
-                  <li
-                    key={feature}
-                    className="flex items-start gap-2.5 text-sm"
-                  >
-                    <span className="flex items-center justify-center h-5 w-5 rounded-full bg-primary/15 shrink-0 mt-0.5">
-                      <Check className="h-3 w-3 text-primary" />
-                    </span>
-                    <span className="text-muted-foreground">{feature}</span>
-                  </li>
-                ))}
-              </ul>
-              <Button
-                variant="outline"
-                className="w-full cursor-pointer mt-1"
-                onClick={() => router.push("/pricing")}
-              >
-                Compare All Plans
-                <ArrowRight className="h-4 w-4 ml-1.5" />
-              </Button>
-            </CardContent>
-          </Card>
-
           {/* Payment Method */}
           <Card>
             <CardContent className="px-5 space-y-3">
