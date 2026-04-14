@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 import { createClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe/client";
 
@@ -13,10 +14,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
     const { data: userData } = await supabase
       .from("users")
       .select("stripe_customer_id")
-      .eq("id", user.id)
+      .eq("id", accountUserId)
       .single();
 
     if (!userData?.stripe_customer_id) {

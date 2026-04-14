@@ -34,9 +34,7 @@ export const EMPTY_STATE: StoredOnboardingState = {
   activeStepIndex: 0,
 };
 
-function getStorageKey(userId: string) {
-  return `advanced-onboarding:${userId}`;
-}
+const LOCAL_STORAGE_KEY_PREFIX = "advanced-onboarding-state:";
 
 export function parseState(
   raw: Partial<StoredOnboardingState> | null | undefined,
@@ -65,21 +63,77 @@ export function parseState(
   };
 }
 
-export function readStoredState(userId: string): StoredOnboardingState {
+export function getAdvancedOnboardingStorageKey(userId: string) {
+  return `${LOCAL_STORAGE_KEY_PREFIX}${userId}`;
+}
+
+export function loadLocalState(userId: string): StoredOnboardingState | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
   try {
-    const raw = window.localStorage.getItem(getStorageKey(userId));
+    const raw = window.localStorage.getItem(
+      getAdvancedOnboardingStorageKey(userId),
+    );
+
     if (!raw) {
-      return EMPTY_STATE;
+      return null;
     }
 
     return parseState(JSON.parse(raw) as Partial<StoredOnboardingState>);
   } catch {
-    return EMPTY_STATE;
+    return null;
   }
 }
 
-export function writeStoredState(userId: string, state: StoredOnboardingState) {
-  window.localStorage.setItem(getStorageKey(userId), JSON.stringify(state));
+export function saveLocalState(
+  userId: string,
+  state: StoredOnboardingState,
+) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(
+      getAdvancedOnboardingStorageKey(userId),
+      JSON.stringify(state),
+    );
+  } catch {
+    // Ignore storage quota or serialization failures and keep DB persistence.
+  }
+}
+
+function getProgressScore(state: StoredOnboardingState) {
+  return (
+    (state.skipped ? 10_000 : 0) +
+    (state.celebrationSeen ? 5_000 : 0) +
+    state.completedSequenceIds.length * 100 +
+    (state.activeSequenceId ? 10 + state.activeStepIndex : 0) +
+    (state.introSeen ? 1 : 0)
+  );
+}
+
+export function resolveStoredState(
+  dbState: StoredOnboardingState | null,
+  localState: StoredOnboardingState | null,
+) {
+  if (!dbState && !localState) {
+    return EMPTY_STATE;
+  }
+
+  if (!dbState) {
+    return localState ?? EMPTY_STATE;
+  }
+
+  if (!localState) {
+    return dbState;
+  }
+
+  return getProgressScore(localState) > getProgressScore(dbState)
+    ? localState
+    : dbState;
 }
 
 export function hasConfiguredAuthorsPriority(

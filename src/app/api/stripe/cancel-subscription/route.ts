@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sendFeedbackNotification } from "@/lib/resend/client";
+import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 import { getStripeSubscriptionPeriodEnd } from "@/lib/stripe/subscription-sync";
 import { stripe } from "@/lib/stripe/client";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
@@ -107,10 +108,11 @@ export async function POST(request: Request) {
     const userAgent =
       typeof body.userAgent === "string" ? body.userAgent : null;
 
+    const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
     const { data: userData } = await supabase
       .from("users")
       .select("stripe_subscription_id")
-      .eq("id", user.id)
+      .eq("id", accountUserId)
       .single();
 
     if (!userData?.stripe_subscription_id) {
@@ -128,6 +130,11 @@ export async function POST(request: Request) {
       currentSubscription.status === "canceled" ||
       currentSubscription.status === "incomplete_expired"
     ) {
+      await supabase
+        .from("users")
+        .update({ subscription_cancel_at_period_end: true })
+        .eq("id", accountUserId);
+
       return NextResponse.json({
         success: true,
         scheduledForCancellation: true,
@@ -143,6 +150,14 @@ export async function POST(request: Request) {
 
     const currentPeriodEnd =
       getStripeSubscriptionPeriodEnd(updatedSubscription);
+
+    await supabase
+      .from("users")
+      .update({
+        subscription_cancel_at_period_end: true,
+        subscription_period_end: currentPeriodEnd,
+      })
+      .eq("id", accountUserId);
 
     if (feedback) {
       await persistCancellationFeedback({

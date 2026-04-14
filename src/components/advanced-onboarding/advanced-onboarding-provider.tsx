@@ -55,7 +55,8 @@ export function AdvancedOnboardingProvider({
   );
 
   const userId = useAdvancedOnboardingUser(mounted);
-  const { state, setState } = useAdvancedOnboardingPersistence(userId, mounted);
+  const { state, setState, hasLoadedInitialState } =
+    useAdvancedOnboardingPersistence(userId, mounted);
   const prioritiesConfigured = useAdvancedOnboardingSnapshot(
     mounted,
     userId,
@@ -71,7 +72,8 @@ export function AdvancedOnboardingProvider({
     targetElements,
   );
 
-  const shouldShowSidebarButton = !state.skipped;
+  const shouldShowSidebarButton =
+    hasLoadedInitialState && !state.skipped && !allCompleted;
   const isMobileBlocked = isMobile && prioritiesConfigured === false;
   const hasStartedOnboarding =
     state.introSeen ||

@@ -1,6 +1,9 @@
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createClient } from "@/lib/supabase/server";
+import {
+  createClient,
+  createServiceClient,
+} from "@/lib/supabase/server";
 import {
   countAuthorGroups,
   countLimitedAuthors,
@@ -9,6 +12,21 @@ import {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
+  createServiceClient: vi.fn(),
+}));
+
+vi.mock("@/lib/stripe/client", () => ({
+  stripe: {
+    subscriptions: {
+      retrieve: vi.fn().mockResolvedValue({
+        cancel_at_period_end: false,
+      }),
+    },
+  },
+}));
+
+vi.mock("@/lib/organization/workspace", () => ({
+  resolveWorkspaceAccountUserId: vi.fn().mockResolvedValue("user-1"),
 }));
 
 vi.mock("@/lib/plans/limits", async () => {
@@ -60,6 +78,22 @@ function createCountBuilder(count: number) {
   return builder;
 }
 
+function createSingleBuilder<T>(data: T) {
+  const builder = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    single: vi.fn().mockResolvedValue({
+      data,
+      error: null,
+    }),
+  };
+
+  builder.select.mockReturnValue(builder);
+  builder.eq.mockReturnValue(builder);
+
+  return builder;
+}
+
 describe("BillingPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -74,12 +108,20 @@ describe("BillingPage", () => {
           error: null,
         }),
       },
+    });
+
+    vi.mocked(createServiceClient).mockResolvedValue({
       from: vi.fn((table: string) => {
         if (table === "user_communities") {
           return createCountBuilder(7);
         }
         if (table === "categories") {
           return createCountBuilder(9);
+        }
+        if (table === "users") {
+          return createSingleBuilder({
+            subscription_cancel_at_period_end: false,
+          });
         }
         throw new Error(`Unexpected table ${table}`);
       }),
@@ -142,6 +184,8 @@ describe("BillingPage", () => {
       plan: "pro",
       subscriptionStatus: "active",
       subscriptionPeriodEnd: "2026-05-01T00:00:00.000Z",
+      scheduledForCancellation: false,
+      hasStripeBillingAccount: false,
       usageResetAt: "2026-05-01T00:00:00.000Z",
       usage: {
         authors: 42,
@@ -155,6 +199,8 @@ describe("BillingPage", () => {
       plan: "max",
       subscriptionStatus: "trialing",
       subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+      scheduledForCancellation: false,
+      hasStripeBillingAccount: false,
       usageResetAt: "2026-06-01T00:00:00.000Z",
       usage: {
         authors: 42,

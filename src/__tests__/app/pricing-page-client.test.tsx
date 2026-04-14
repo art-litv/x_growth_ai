@@ -17,11 +17,11 @@ describe("PricingPageClient", () => {
       />,
     );
 
-    expect(html).not.toContain("Try for free");
+    expect(html).not.toContain("Try for Free");
     expect(html).not.toContain("Test Sub");
   });
 
-  it("renders the free trial CTA when there is no current subscription", () => {
+  it("renders the free trial CTA only for the Pro plan when there is no current subscription", () => {
     const html = renderToStaticMarkup(
       <PricingPageClient
         currentPlan="basic"
@@ -29,7 +29,7 @@ describe("PricingPageClient", () => {
       />,
     );
 
-    expect(html).toContain("Try for free");
+    expect(html.match(/Try for Free/g)).toHaveLength(1);
     expect(html).not.toContain("Test Sub");
   });
 });

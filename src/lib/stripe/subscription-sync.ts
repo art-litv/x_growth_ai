@@ -128,6 +128,8 @@ export async function syncUserSubscriptionRecord({
     subscription_status: subscriptionStatus,
     stripe_subscription_id: subscription.id,
     subscription_period_end: subscriptionPeriodEnd,
+    subscription_cancel_at_period_end:
+      subscription.cancel_at_period_end === true,
     monthly_post_reset_at: subscriptionPeriodEnd,
     plan_limits_override: nextOverride,
   };
@@ -174,8 +176,10 @@ export async function clearUserSubscriptionRecord({
     .update({
       subscription_plan: "basic",
       subscription_status: "canceled",
+      stripe_customer_id: null,
       stripe_subscription_id: null,
       subscription_period_end: null,
+      subscription_cancel_at_period_end: false,
       monthly_post_count: 0,
       monthly_post_reset_at: null,
       plan_limits_override: getStoredOverrideAfterTrial(existingOverride),

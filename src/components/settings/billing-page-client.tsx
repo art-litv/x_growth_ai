@@ -42,6 +42,8 @@ interface BillingPageClientProps {
   plan: PlanName;
   subscriptionStatus: SubscriptionStatus;
   subscriptionPeriodEnd: string | null;
+  scheduledForCancellation?: boolean;
+  hasStripeBillingAccount?: boolean;
   usageResetAt: string | null;
   limits: PlanLimits;
   usage: {
@@ -92,6 +94,8 @@ export function BillingPageClient({
   plan,
   subscriptionStatus,
   subscriptionPeriodEnd,
+  scheduledForCancellation = false,
+  hasStripeBillingAccount = false,
   usageResetAt,
   limits,
   usage,
@@ -124,10 +128,12 @@ export function BillingPageClient({
   const effectivePlan = plan;
   const normalizedStatus = normalizeSubscriptionStatus(subscriptionStatus);
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
-  const billingIsManageable = canManageBilling(normalizedStatus);
+  const billingIsManageable =
+    canManageBilling(normalizedStatus) && hasStripeBillingAccount;
   const hasPaidAccess = hasActiveSubscription(normalizedStatus);
   const isCancellationScheduled =
     normalizedStatus === "canceled" ||
+    scheduledForCancellation ||
     hasScheduledCancellation ||
     scheduledCancellationEnd !== null;
   const isTrialing = normalizedStatus === "trialing";
@@ -163,11 +169,11 @@ export function BillingPageClient({
     inactive: "text-muted-foreground border-border bg-muted/40",
   };
   const statusLabel =
-    scheduledCancellationEnd && normalizedStatus !== "canceled"
+    isCancellationScheduled && normalizedStatus !== "canceled"
       ? "Cancellation Scheduled"
       : statusLabelMap[normalizedStatus];
   const statusToneClass =
-    scheduledCancellationEnd && normalizedStatus !== "canceled"
+    isCancellationScheduled && normalizedStatus !== "canceled"
       ? statusToneClassMap.canceled
       : statusToneClassMap[normalizedStatus];
 
@@ -388,7 +394,8 @@ export function BillingPageClient({
               </div>
 
               {/* Info rows */}
-              {displaySubscriptionPeriodEnd && billingIsManageable && (
+              {displaySubscriptionPeriodEnd &&
+                normalizedStatus !== "inactive" && (
                 <div className="border-t border-border pt-4">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">

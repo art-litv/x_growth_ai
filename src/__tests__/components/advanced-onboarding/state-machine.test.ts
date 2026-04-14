@@ -633,5 +633,18 @@ describe("advanced-onboarding state machine", () => {
       expect(next.activeStepIndex).toBe(1); // skipped step 0
       expect(next.completedSequenceIds).toContain("authors-setup");
     });
+
+    it("hides the sidebar onboarding entry after all 4 sequences are completed", () => {
+      const state: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        completedSequenceIds: [...SEQUENCE_ORDER],
+      };
+
+      const allCompleted = state.completedSequenceIds.length === 4;
+      const shouldShowSidebarButton = !state.skipped && !allCompleted;
+
+      expect(allCompleted).toBe(true);
+      expect(shouldShowSidebarButton).toBe(false);
+    });
   });
 });

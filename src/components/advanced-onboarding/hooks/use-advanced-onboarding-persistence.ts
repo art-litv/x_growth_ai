@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   EMPTY_STATE,
+  loadLocalState,
   parseState,
-  readStoredState,
-  writeStoredState,
+  resolveStoredState,
+  saveLocalState,
   type StoredOnboardingState,
 } from "@/components/advanced-onboarding/advanced-onboarding-storage";
 
@@ -27,7 +28,7 @@ function persistToDb(state: StoredOnboardingState) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ state }),
   }).catch(() => {
-    // Silently fail — localStorage still has the state.
+    // Silently fail and retry on the next state transition.
   });
 }
 
@@ -36,31 +37,20 @@ export function useAdvancedOnboardingPersistence(
   mounted: boolean,
 ) {
   const [state, setState] = useState<StoredOnboardingState>(EMPTY_STATE);
-  const dbLoaded = useRef(false);
-  const skipNextWrite = useRef(false);
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
+  const hasLoadedInitialState = userId !== null && loadedUserId === userId;
 
-  // 1. On mount: read localStorage for instant state, then fetch DB as
-  //    source of truth and overwrite if present.
   useEffect(() => {
     if (!mounted || !userId) {
       return;
     }
 
-    // Instant: use localStorage cache
-    setState(readStoredState(userId));
-
-    // Then fetch authoritative state from DB
     let cancelled = false;
     fetchDbState().then((dbState) => {
       if (cancelled) return;
-      dbLoaded.current = true;
-
-      if (dbState) {
-        // DB state exists — use it as source of truth
-        skipNextWrite.current = true;
-        setState(dbState);
-        writeStoredState(userId, dbState);
-      }
+      const localState = loadLocalState(userId);
+      setState(resolveStoredState(dbState, localState));
+      setLoadedUserId(userId);
     });
 
     return () => {
@@ -68,22 +58,14 @@ export function useAdvancedOnboardingPersistence(
     };
   }, [mounted, userId]);
 
-  // 2. On every state change: write to localStorage + DB
   useEffect(() => {
-    if (!mounted || !userId) {
+    if (!mounted || !userId || !hasLoadedInitialState) {
       return;
     }
 
-    writeStoredState(userId, state);
-
-    // Don't write back to DB if we just loaded from it
-    if (skipNextWrite.current) {
-      skipNextWrite.current = false;
-      return;
-    }
-
+    saveLocalState(userId, state);
     persistToDb(state);
-  }, [mounted, state, userId]);
+  }, [hasLoadedInitialState, mounted, state, userId]);
 
-  return { state, setState };
+  return { state, setState, hasLoadedInitialState };
 }

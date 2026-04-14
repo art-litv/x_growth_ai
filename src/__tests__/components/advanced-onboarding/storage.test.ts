@@ -1,12 +1,40 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EMPTY_STATE,
+  getAdvancedOnboardingStorageKey,
+  loadLocalState,
   parseState,
+  resolveStoredState,
+  saveLocalState,
   hasConfiguredAuthorsPriority,
   type StoredOnboardingState,
 } from "@/components/advanced-onboarding/advanced-onboarding-storage";
 
 describe("advanced-onboarding storage", () => {
+  const localStorageMock = {
+    store: {} as Record<string, string>,
+    getItem(key: string) {
+      return this.store[key] ?? null;
+    },
+    setItem(key: string, value: string) {
+      this.store[key] = value;
+    },
+    clear() {
+      this.store = {};
+    },
+  };
+
+  beforeEach(() => {
+    localStorageMock.clear();
+    vi.stubGlobal("window", {
+      localStorage: localStorageMock,
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   describe("EMPTY_STATE", () => {
     it("has correct defaults", () => {
       expect(EMPTY_STATE).toEqual({
@@ -98,6 +126,83 @@ describe("advanced-onboarding storage", () => {
 
     it("preserves numeric activeStepIndex", () => {
       expect(parseState({ activeStepIndex: 3 }).activeStepIndex).toBe(3);
+    });
+  });
+
+  describe("local storage helpers", () => {
+    it("stores state under a per-user key", () => {
+      const state: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        skipped: true,
+      };
+
+      saveLocalState("user-123", state);
+
+      expect(
+        window.localStorage.getItem(
+          getAdvancedOnboardingStorageKey("user-123"),
+        ),
+      ).toBe(JSON.stringify(state));
+    });
+
+    it("loads and parses state from local storage", () => {
+      const state: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        introSeen: true,
+        activeSequenceId: "authors-setup",
+        activeStepIndex: 1,
+      };
+
+      window.localStorage.setItem(
+        getAdvancedOnboardingStorageKey("user-123"),
+        JSON.stringify(state),
+      );
+
+      expect(loadLocalState("user-123")).toEqual(state);
+    });
+
+    it("returns null for malformed local storage payloads", () => {
+      window.localStorage.setItem(
+        getAdvancedOnboardingStorageKey("user-123"),
+        "{bad json",
+      );
+
+      expect(loadLocalState("user-123")).toBeNull();
+    });
+  });
+
+  describe("resolveStoredState", () => {
+    it("returns EMPTY_STATE when neither source has state", () => {
+      expect(resolveStoredState(null, null)).toEqual(EMPTY_STATE);
+    });
+
+    it("prefers local skipped state over older DB state", () => {
+      const dbState: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        introSeen: true,
+        activeSequenceId: "authors-setup",
+        activeStepIndex: 1,
+      };
+      const localState: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        introSeen: true,
+        skipped: true,
+      };
+
+      expect(resolveStoredState(dbState, localState)).toEqual(localState);
+    });
+
+    it("keeps the DB state when it is further along than local state", () => {
+      const dbState: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        completedSequenceIds: ["authors-setup", "topics-setup"],
+      };
+      const localState: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        completedSequenceIds: ["authors-setup"],
+      };
+
+      expect(resolveStoredState(dbState, localState)).toEqual(dbState);
     });
   });
 

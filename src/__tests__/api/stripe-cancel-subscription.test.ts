@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockGetUser = vi.fn();
 const mockUserSingle = vi.fn();
+const mockUserUpdateEq = vi.fn().mockResolvedValue({ error: null });
+const mockUserUpdate = vi.fn(() => ({ eq: mockUserUpdateEq }));
 const mockUserEq = vi.fn(() => ({ single: mockUserSingle }));
 const mockUserSelect = vi.fn(() => ({ eq: mockUserEq }));
 const authSupabase = {
@@ -11,7 +13,7 @@ const authSupabase = {
       throw new Error(`Unexpected auth table: ${table}`);
     }
 
-    return { select: mockUserSelect };
+    return { select: mockUserSelect, update: mockUserUpdate };
   }),
 };
 
@@ -41,6 +43,10 @@ const mockSendFeedbackNotification = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn().mockResolvedValue(authSupabase),
   createServiceClient: vi.fn().mockResolvedValue(serviceSupabase),
+}));
+
+vi.mock("@/lib/organization/workspace", () => ({
+  resolveWorkspaceAccountUserId: vi.fn().mockResolvedValue("user-1"),
 }));
 
 vi.mock("@/lib/stripe/client", () => ({
@@ -74,6 +80,7 @@ describe("POST /api/stripe/cancel-subscription", () => {
       data: { stripe_subscription_id: "sub_123" },
       error: null,
     });
+    mockUserUpdateEq.mockResolvedValue({ error: null });
     mockRetrieveSubscription.mockResolvedValue({
       id: "sub_123",
       status: "active",
@@ -143,6 +150,11 @@ describe("POST /api/stripe/cancel-subscription", () => {
       scheduledForCancellation: true,
       currentPeriodEnd: new Date(1_800_000_000 * 1000).toISOString(),
     });
+    expect(mockUserUpdate).toHaveBeenCalledWith({
+      subscription_cancel_at_period_end: true,
+      subscription_period_end: new Date(1_800_000_000 * 1000).toISOString(),
+    });
+    expect(mockUserUpdateEq).toHaveBeenCalledWith("id", "user-1");
     expect(mockFeedbackInsert).toHaveBeenCalledWith({
       user_id: "user-1",
       type: "other",
@@ -188,5 +200,10 @@ describe("POST /api/stripe/cancel-subscription", () => {
     expect(data.currentPeriodEnd).toBe(
       new Date(1_800_000_100 * 1000).toISOString(),
     );
+    expect(mockUserUpdate).toHaveBeenCalledWith({
+      subscription_cancel_at_period_end: true,
+      subscription_period_end: new Date(1_800_000_100 * 1000).toISOString(),
+    });
+    expect(mockUserUpdateEq).toHaveBeenCalledWith("id", "user-1");
   });
 });

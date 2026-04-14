@@ -305,6 +305,7 @@ export function PricingPageClient({
           const isDowngrade =
             !isOnboarding && hasCurrentSubscription && index < currentPlanIndex;
           const isPopular = p === "pro";
+          const canStartTrial = !hasCurrentSubscription && p === "pro";
           const price =
             interval === "annual" ? display.annualPrice : display.price;
 
@@ -483,7 +484,7 @@ export function PricingPageClient({
                       `Choose ${display.label}`
                     )}
                   </Button>
-                  {!hasCurrentSubscription && (
+                  {canStartTrial && (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <span className="mt-2 block w-full">
@@ -501,18 +502,12 @@ export function PricingPageClient({
                             {loadingTrialPlan === p ? (
                               <Loader className="h-4 w-4" />
                             ) : (
-                              "Try for free"
+                              "Try for Free"
                             )}
                           </Button>
                         </span>
                       </TooltipTrigger>
                     </Tooltip>
-                  )}
-                  {!hasCurrentSubscription && (
-                    <p className="mt-1 text-center text-xs text-muted-foreground">
-                      Starts an exact 3-day Stripe trial with capped trial
-                      limits for {display.label}.
-                    </p>
                   )}
                 </div>
               </div>

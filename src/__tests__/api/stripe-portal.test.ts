@@ -20,6 +20,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn().mockResolvedValue(mockSupabase),
 }));
 
+vi.mock("@/lib/organization/workspace", () => ({
+  resolveWorkspaceAccountUserId: vi.fn().mockResolvedValue("user-1"),
+}));
+
 vi.mock("@/lib/stripe/client", () => ({
   stripe: {
     billingPortal: {
