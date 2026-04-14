@@ -353,7 +353,7 @@ export function PricingPageClient({
                 <div className="mt-6 mb-8">
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-4xl md:text-5xl font-bold text-foreground tracking-tight">
-                      ${price}
+                      €{price}
                     </span>
                     <span className="text-muted-foreground text-sm font-medium">
                       /mo
@@ -361,9 +361,9 @@ export function PricingPageClient({
                   </div>
                   {interval === "annual" && (
                     <p className="text-xs text-muted-foreground mt-1.5">
-                      ${price * 12}/year &middot;{" "}
+                      €{price * 12}/year &middot;{" "}
                       <span className="text-primary">
-                        Save ${(display.price - display.annualPrice) * 12}/yr
+                        Save €{(display.price - display.annualPrice) * 12}/yr
                       </span>
                     </p>
                   )}
