@@ -34,6 +34,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { GripVertical, Plus, Trash2, Users, UserCircle, Hash, FolderOpen, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 import { Loader } from "@/components/ui/loader";
 
@@ -101,6 +105,10 @@ export function ContentSourcePriorityDialog({
   onOpenChange,
   required = false,
 }: ContentSourcePriorityDialogProps) {
+  const advancedOnboarding = useAdvancedOnboarding();
+  const prioritiesDialogTarget = useAdvancedOnboardingTarget(
+    "reply-guy-priorities-dialog",
+  );
   const [sources, setSources] = useState<SourcePriority[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [communities, setCommunities] = useState<Community[]>([]);
@@ -259,6 +267,10 @@ export function ContentSourcePriorityDialog({
 
       if (!response.ok) throw new Error("Failed to save");
 
+      if (prioritiesDialogTarget.isActive) {
+        advancedOnboarding.completeActionStep("reply-guy-priorities-dialog");
+      }
+
       toast.success("Source priorities saved");
       onOpenChange(false);
     } catch (error) {
@@ -289,23 +301,30 @@ export function ContentSourcePriorityDialog({
         className="max-w-xl! max-h-[90svh] flex flex-col"
         showCloseButton={!required || hasEnabledSources}
       >
-        <DialogHeader>
-          <DialogTitle>
-            {required ? "Add Content Sources" : "Content Source Priorities"}
-          </DialogTitle>
-          <DialogDescription>
-            {required
-              ? "You need to add at least one content source to start receiving posts. Choose where to fetch posts from."
-              : "Set the order in which posts are fetched. Higher priority sources are checked first. If no posts are found, the next source is used."}
-          </DialogDescription>
-        </DialogHeader>
+        <div
+          ref={prioritiesDialogTarget.ref}
+          className={cn(
+            "-m-6 flex flex-1 min-h-0 flex-col rounded-lg p-6 pr-12",
+            prioritiesDialogTarget.isActive && "relative z-[70]",
+          )}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {required ? "Add Content Sources" : "Content Source Priorities"}
+            </DialogTitle>
+            <DialogDescription>
+              {required
+                ? "You need to add at least one content source to start receiving posts. Choose where to fetch posts from."
+                : "Set the order in which posts are fetched. Higher priority sources are checked first. If no posts are found, the next source is used."}
+            </DialogDescription>
+          </DialogHeader>
 
-        {isLoading ? (
-          <div className="flex items-center justify-center py-8 flex-1">
-            <Loader className="h-6 w-6 text-muted-foreground" />
-          </div>
-        ) : (
-          <div className="space-y-4 overflow-y-auto flex-1 min-h-0">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-8 flex-1">
+              <Loader className="h-6 w-6 text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="space-y-4 overflow-y-auto flex-1 min-h-0">
             {sources.length === 0 ? (
               <div className="text-center py-6 text-muted-foreground">
                 No content sources configured. Add sources below to start
@@ -665,23 +684,26 @@ export function ContentSourcePriorityDialog({
                 </DropdownMenu>
               </div>
             )}
-          </div>
-        )}
-
-        <DialogFooter>
-          {!required && (
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
+            </div>
           )}
-          <Button
-            onClick={handleSave}
-            disabled={isSaving || isLoading || (required && !hasEnabledSources)}
-          >
-            {isSaving && <Loader className="h-4 w-4 mr-2" />}
-            {required ? "Save & Continue" : "Save Priorities"}
-          </Button>
-        </DialogFooter>
+
+          <DialogFooter>
+            {!required && (
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+            )}
+            <Button
+              onClick={handleSave}
+              disabled={
+                isSaving || isLoading || (required && !hasEnabledSources)
+              }
+            >
+              {isSaving && <Loader className="h-4 w-4 mr-2" />}
+              {required ? "Save & Continue" : "Save Priorities"}
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

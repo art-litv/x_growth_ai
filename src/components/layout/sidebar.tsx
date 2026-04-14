@@ -21,6 +21,7 @@ import {
   BadgeCheck,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,11 @@ import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { SidebarSkeleton } from "@/components/ui/sidebar-skeleton";
 import {
   Tooltip,
@@ -50,6 +56,10 @@ import {
   type AdminImpersonationMeta,
 } from "@/lib/admin/impersonation";
 import { toast } from "sonner";
+import {
+  useAdvancedOnboarding,
+  type AdvancedOnboardingTargetId,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 type NavChild = {
   name: string;
@@ -86,6 +96,26 @@ const navigation: NavItem[] = [
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
+function getNavTargetId(item: NavItem): AdvancedOnboardingTargetId | null {
+  if ("children" in item) {
+    return null;
+  }
+
+  if (item.href === "/content-sources/authors") {
+    return "sidebar-content-sources";
+  }
+
+  if (item.href === "/reply-guy/new-posts") {
+    return "sidebar-reply-guy";
+  }
+
+  if (item.href === "/categories") {
+    return "sidebar-content-machine";
+  }
+
+  return null;
+}
+
 interface UserInfo {
   fullName: string;
   avatarUrl: string | null;
@@ -121,6 +151,8 @@ export function Sidebar() {
   const [impersonation, setImpersonation] =
     useState<AdminImpersonationMeta | null>(null);
   const [isReturningToAdmin, setIsReturningToAdmin] = useState(false);
+  const [onboardingPopoverOpen, setOnboardingPopoverOpen] = useState(false);
+  const advancedOnboarding = useAdvancedOnboarding();
 
   // lg breakpoint = 1024px — force collapse when viewport is md..lg
   useEffect(() => {
@@ -160,7 +192,9 @@ export function Sidebar() {
         } = await supabase.auth.getUser();
         if (user) {
           const fullName =
-            user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+            user.user_metadata?.full_name ||
+            user.email?.split("@")[0] ||
+            "User";
           const avatarUrl = user.user_metadata?.avatar_url || null;
 
           const { data: userData } = await supabase
@@ -169,9 +203,8 @@ export function Sidebar() {
             .eq("id", user.id)
             .single();
 
-          const organizationContext = await getClientOrganizationContext().catch(
-            () => null,
-          );
+          const organizationContext =
+            await getClientOrganizationContext().catch(() => null);
 
           setUserInfo({
             fullName,
@@ -259,8 +292,7 @@ export function Sidebar() {
         pathname.startsWith("/reply-guy")) ||
       (item.href?.includes("/post-analyzer") &&
         pathname.startsWith("/post-analyzer")) ||
-      (item.href?.includes("/x-agent") &&
-        pathname.startsWith("/x-agent"))
+      (item.href?.includes("/x-agent") && pathname.startsWith("/x-agent"))
     );
   };
 
@@ -319,13 +351,29 @@ export function Sidebar() {
       );
     }
 
+    const onboardingTargetId = getNavTargetId(item);
     const isActive = isItemActive(item);
     return (
       <Link
         key={item.name}
         href={item.href!}
+        ref={(element) => {
+          if (!onboardingTargetId) {
+            return;
+          }
+
+          advancedOnboarding.registerTarget(onboardingTargetId, element);
+        }}
+        onClick={() => {
+          if (onboardingTargetId) {
+            advancedOnboarding.handleTargetClick(onboardingTargetId);
+          }
+        }}
         className={cn(
           "flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors",
+          onboardingTargetId &&
+            advancedOnboarding.isTargetActive(onboardingTargetId) &&
+            "relative z-[70]",
           isActive
             ? "bg-primary text-primary-foreground"
             : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
@@ -339,9 +387,8 @@ export function Sidebar() {
 
   const renderCollapsedNavItem = (item: (typeof navigation)[number]) => {
     const href =
-      "children" in item && item.children
-        ? item.children[0].href
-        : item.href!;
+      "children" in item && item.children ? item.children[0].href : item.href!;
+    const onboardingTargetId = getNavTargetId(item);
     const isActive = isItemActive(item);
 
     return (
@@ -349,8 +396,23 @@ export function Sidebar() {
         <TooltipTrigger asChild>
           <Link
             href={href}
+            ref={(element) => {
+              if (!onboardingTargetId) {
+                return;
+              }
+
+              advancedOnboarding.registerTarget(onboardingTargetId, element);
+            }}
+            onClick={() => {
+              if (onboardingTargetId) {
+                advancedOnboarding.handleTargetClick(onboardingTargetId);
+              }
+            }}
             className={cn(
               "flex items-center justify-center p-3 rounded-lg transition-colors",
+              onboardingTargetId &&
+                advancedOnboarding.isTargetActive(onboardingTargetId) &&
+                "relative z-[70]",
               isActive
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
@@ -391,6 +453,10 @@ export function Sidebar() {
           day: "numeric",
         })}`
       : "Free trial";
+
+  const onboardingCompleted = advancedOnboarding.allCompleted;
+  const hasStartedOnboarding = advancedOnboarding.hasStartedOnboarding;
+  const showOnboardingButton = advancedOnboarding.shouldShowSidebarButton;
 
   if (isLoadingPermissions) {
     return <SidebarSkeleton collapsed={isCollapsed} />;
@@ -502,6 +568,103 @@ export function Sidebar() {
           {isCollapsed
             ? visibleNavigation.map((item) => renderCollapsedNavItem(item))
             : visibleNavigation.map((item) => renderNavItem(item))}
+          {showOnboardingButton && (
+            <div className="mt-2 border-t pt-2">
+              <div
+                className={cn(isCollapsed ? "flex justify-center" : "block")}
+              >
+                <Popover
+                  open={onboardingCompleted ? false : onboardingPopoverOpen}
+                  onOpenChange={setOnboardingPopoverOpen}
+                >
+                  <PopoverTrigger asChild>
+                    <Button
+                      ref={(element) =>
+                        advancedOnboarding.registerTarget(
+                          "sidebar-onboarding",
+                          element,
+                        )
+                      }
+                      variant="ghost"
+                      disabled={onboardingCompleted}
+                      className={cn(
+                        isCollapsed
+                          ? "h-10 w-10 rounded-lg p-0 text-foreground/90 hover:bg-accent hover:text-foreground"
+                          : "w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground/90 hover:bg-accent hover:text-foreground",
+                        advancedOnboarding.isTargetActive(
+                          "sidebar-onboarding",
+                        ) && "relative z-[70]",
+                      )}
+                    >
+                      <Sparkles className="h-4 w-4 text-yellow-500" />
+                      {!isCollapsed && (
+                        <span
+                          className={cn(onboardingCompleted && "line-through")}
+                        >
+                          Onboarding
+                        </span>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    side="bottom"
+                    align={isCollapsed ? "center" : "start"}
+                    className="w-64 space-y-3 p-3"
+                  >
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold">
+                        {hasStartedOnboarding
+                          ? "Continue onboarding?"
+                          : "Start onboarding?"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {hasStartedOnboarding
+                          ? "You can continue where you left off or reset the onboarding."
+                          : "This will guide you through the core setup steps in the app."}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => {
+                          setOnboardingPopoverOpen(false);
+                          advancedOnboarding.startOnboarding();
+                        }}
+                      >
+                        {hasStartedOnboarding ? "Continue" : "Start"}
+                      </Button>
+                      {hasStartedOnboarding ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() => {
+                            setOnboardingPopoverOpen(false);
+                            advancedOnboarding.resetOnboarding();
+                          }}
+                        >
+                          Reset
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() => {
+                            setOnboardingPopoverOpen(false);
+                            advancedOnboarding.skipOnboarding();
+                          }}
+                        >
+                          Skip
+                        </Button>
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </div>
+          )}
         </nav>
 
         {/* Admin link */}
@@ -543,15 +706,19 @@ export function Sidebar() {
 
         {/* Desktop sidebar footer */}
         <div className={cn(isCollapsed ? "p-2" : "p-3")}>
-          {/* Collapse toggle — above divider */}
           {!forceCollapsed && (
-            <div className={cn("flex mb-1", isCollapsed ? "justify-center" : "justify-end")}>
+            <div
+              className={cn(
+                "mb-1 flex",
+                isCollapsed ? "justify-center" : "justify-end",
+              )}
+            >
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8"
+                    className="h-8 w-8 shrink-0"
                     onClick={toggleCollapsed}
                   >
                     {isCollapsed ? (
@@ -602,7 +769,9 @@ export function Sidebar() {
                         <HelpCircle className="h-5 w-5" />
                       </Button>
                     </TooltipTrigger>
-                    <TooltipContent side="right">Help &amp; Feedback</TooltipContent>
+                    <TooltipContent side="right">
+                      Help &amp; Feedback
+                    </TooltipContent>
                   </Tooltip>
                 )}
                 <div className="flex justify-center py-2">

@@ -39,6 +39,10 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip";
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 import { Loader } from "@/components/ui/loader";
 /* eslint-disable @next/next/no-img-element */
@@ -139,6 +143,13 @@ export function AuthorsTab({
   authorImportQuota,
   onAuthorsChange,
 }: AuthorsTabProps) {
+  const advancedOnboarding = useAdvancedOnboarding();
+  const addPublicListTarget = useAdvancedOnboardingTarget(
+    "authors-add-public-list",
+  );
+  const publicListDialogTarget = useAdvancedOnboardingTarget(
+    "authors-public-list-dialog",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogTab, setDialogTab] = useState<"following" | "recommended">(
@@ -488,6 +499,7 @@ export function AuthorsTab({
         }
 
         setPublicListDialogOpen(false);
+        advancedOnboarding.completeActionStep("authors-public-list-dialog");
         toast.success(`Added "${list.name}" with its members`);
       } else {
         const err = await res.json().catch(() => ({}));
@@ -923,7 +935,15 @@ export function AuthorsTab({
           </div>
         )}
         <div className="flex gap-2 flex-wrap">
-          <Button variant="outline" onClick={openPublicListDialog}>
+          <Button
+            ref={addPublicListTarget.ref}
+            variant="outline"
+            onClick={() => {
+              addPublicListTarget.onClick();
+              openPublicListDialog();
+            }}
+            className={cn(addPublicListTarget.isActive && "relative z-[70]")}
+          >
             <Globe className="h-4 w-4 mr-2" />
             Add Public List
           </Button>
@@ -1360,161 +1380,166 @@ export function AuthorsTab({
         onOpenChange={setPublicListDialogOpen}
       >
         <DialogContent className="max-w-lg max-h-[80vh] flex flex-col overflow-hidden">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>Add Public List</DialogTitle>
-          </DialogHeader>
+          <div
+            ref={publicListDialogTarget.ref}
+            className={cn(
+              "-m-6 flex flex-1 min-h-0 flex-col gap-4 rounded-lg p-6 pr-12",
+              publicListDialogTarget.isActive && "relative z-[70]",
+            )}
+          >
+            <DialogHeader className="shrink-0">
+              <DialogTitle>Add Public List</DialogTitle>
+            </DialogHeader>
 
-          {totalGroupCount >= maxAuthorGroups && (
-            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-700 dark:text-yellow-400">
-              You&apos;ve reached the maximum of {maxAuthorGroups} author
-              groups. Remove one to add another.
-            </div>
-          )}
+            {totalGroupCount >= maxAuthorGroups && (
+              <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-sm text-yellow-700 dark:text-yellow-400">
+                You&apos;ve reached the maximum of {maxAuthorGroups} author
+                groups. Remove one to add another.
+              </div>
+            )}
 
-          {/* Topic filter chips */}
-          {availableTopicIds.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                onClick={() => setPublicListTopicFilter(null)}
-                className={cn(
-                  "px-2.5 py-1 rounded-full text-xs font-medium transition-colors",
-                  !publicListTopicFilter
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:bg-muted/80",
-                )}
-              >
-                All
-              </button>
-              {availableTopicIds.map((topic) => (
+            {availableTopicIds.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={topic.id}
-                  onClick={() =>
-                    setPublicListTopicFilter(
-                      publicListTopicFilter === topic.id ? null : topic.id,
-                    )
-                  }
+                  onClick={() => setPublicListTopicFilter(null)}
                   className={cn(
                     "px-2.5 py-1 rounded-full text-xs font-medium transition-colors",
-                    publicListTopicFilter === topic.id
+                    !publicListTopicFilter
                       ? "bg-primary text-primary-foreground"
                       : "bg-muted text-muted-foreground hover:bg-muted/80",
                   )}
                 >
-                  {topic.name}
+                  All
                 </button>
-              ))}
-            </div>
-          )}
-
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search lists..."
-              value={publicListSearch}
-              onChange={(e) => setPublicListSearch(e.target.value)}
-              className="pl-9" />
-          </div>
-
-          {/* List of recommended lists */}
-          {loadingRecommendedLists ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader className="h-6 w-6 text-muted-foreground" />
-            </div>
-          ) : filteredRecommendedLists.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-sm">
-              No lists found.
-            </div>
-          ) : (
-            <div className="flex-1 min-h-0 overflow-y-auto">
-              <div className="space-y-2">
-                {filteredRecommendedLists.map((list) => {
-                  const isAdded = addedPublicListIds.has(list.twitter_list_id);
-                  const isAdding = addingPublicListId === list.twitter_list_id;
-                  const topicName = TOPIC_DATA.find(
-                    (t) => t.id === list.topic_id,
-                  )?.name;
-
-                  return (
-                    <div
-                      key={list.id}
-                      className={cn(
-                        "flex items-center justify-between p-3 rounded-lg border transition-all",
-                        isAdded
-                          ? "border-border bg-muted/50 opacity-60"
-                          : "border-border hover:border-primary/50",
-                      )}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-medium text-sm">{list.name}</h4>
-                          {topicName && (
-                            <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                              {topicName}
-                            </span>
-                          )}
-                          {isAdded && (
-                            <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium">
-                              Added
-                            </span>
-                          )}
-                        </div>
-                        {list.description && (
-                          <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                            {list.description}
-                          </p>
-                        )}
-                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                          <span>{list.member_count > 0 ? `${list.member_count} members` : "Members unknown"}</span>
-                          {list.curator_username && (
-                            <span>@{list.curator_username}</span>
-                          )}
-                        </div>
-                      </div>
-                      {!isAdded && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => addPublicList(list)}
-                          disabled={
-                            isAdding || totalGroupCount >= maxAuthorGroups
-                          }
-                          className="ml-2 shrink-0"
-                        >
-                          {isAdding ? (
-                            <Loader className="h-3.5 w-3.5" />
-                          ) : (
-                            <Plus className="h-3.5 w-3.5" />
-                          )}
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
+                {availableTopicIds.map((topic) => (
+                  <button
+                    key={topic.id}
+                    onClick={() =>
+                      setPublicListTopicFilter(
+                        publicListTopicFilter === topic.id ? null : topic.id,
+                      )
+                    }
+                    className={cn(
+                      "px-2.5 py-1 rounded-full text-xs font-medium transition-colors",
+                      publicListTopicFilter === topic.id
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80",
+                    )}
+                  >
+                    {topic.name}
+                  </button>
+                ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {hasAuthorsSource && (
-            <div className="flex items-center space-x-2 pt-2 shrink-0">
-              <Checkbox
-                id="auto-include-authors"
-                checked={autoIncludeInSources}
-                onCheckedChange={(checked) =>
-                  setAutoIncludeInSources(checked === true)
-                }
-              />
-              <label
-                htmlFor="auto-include-authors"
-                className="text-sm text-muted-foreground cursor-pointer select-none"
-              >
-                Include in content sources
-              </label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search lists..."
+                value={publicListSearch}
+                onChange={(e) => setPublicListSearch(e.target.value)}
+                className="pl-9" />
             </div>
-          )}
 
-          <div className="text-xs text-muted-foreground text-center pt-2 shrink-0">
-            {totalGroupCount} of {maxAuthorGroups} author groups used
+            {loadingRecommendedLists ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader className="h-6 w-6 text-muted-foreground" />
+              </div>
+            ) : filteredRecommendedLists.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground text-sm">
+                No lists found.
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="space-y-2">
+                  {filteredRecommendedLists.map((list) => {
+                    const isAdded = addedPublicListIds.has(list.twitter_list_id);
+                    const isAdding = addingPublicListId === list.twitter_list_id;
+                    const topicName = TOPIC_DATA.find(
+                      (t) => t.id === list.topic_id,
+                    )?.name;
+
+                    return (
+                      <div
+                        key={list.id}
+                        className={cn(
+                          "flex items-center justify-between p-3 rounded-lg border transition-all",
+                          isAdded
+                            ? "border-border bg-muted/50 opacity-60"
+                            : "border-border hover:border-primary/50",
+                        )}
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-medium text-sm">{list.name}</h4>
+                            {topicName && (
+                              <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                                {topicName}
+                              </span>
+                            )}
+                            {isAdded && (
+                              <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded font-medium">
+                                Added
+                              </span>
+                            )}
+                          </div>
+                          {list.description && (
+                            <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                              {list.description}
+                            </p>
+                          )}
+                          <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                            <span>{list.member_count > 0 ? `${list.member_count} members` : "Members unknown"}</span>
+                            {list.curator_username && (
+                              <span>@{list.curator_username}</span>
+                            )}
+                          </div>
+                        </div>
+                        {!isAdded && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => addPublicList(list)}
+                            disabled={
+                              isAdding || totalGroupCount >= maxAuthorGroups
+                            }
+                            className="ml-2 shrink-0"
+                          >
+                            {isAdding ? (
+                              <Loader className="h-3.5 w-3.5" />
+                            ) : (
+                              <Plus className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {hasAuthorsSource && (
+              <div className="flex items-center space-x-2 pt-2 shrink-0">
+                <Checkbox
+                  id="auto-include-authors"
+                  checked={autoIncludeInSources}
+                  onCheckedChange={(checked) =>
+                    setAutoIncludeInSources(checked === true)
+                  }
+                />
+                <label
+                  htmlFor="auto-include-authors"
+                  className="text-sm text-muted-foreground cursor-pointer select-none"
+                >
+                  Include in content sources
+                </label>
+              </div>
+            )}
+
+            <div className="text-xs text-muted-foreground text-center pt-2 shrink-0">
+              {totalGroupCount} of {maxAuthorGroups} author groups used
+            </div>
           </div>
         </DialogContent>
       </Dialog>

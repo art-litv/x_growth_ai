@@ -36,6 +36,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import {
   Popover,
   PopoverContent,
@@ -65,6 +66,10 @@ import {
   type HeatmapCell,
 } from "@/components/ui/calendar";
 import { addDays } from "date-fns";
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 // Color utilities for calendar items
 const hexToRgb = (hex: string) => {
@@ -561,6 +566,8 @@ export function CategoriesPageClient({
   monthlyPostCount: initialMonthlyPostCount,
   maxPostsPerMonth,
 }: CategoriesPageClientProps) {
+  const advancedOnboarding = useAdvancedOnboarding();
+  const calendarTarget = useAdvancedOnboardingTarget("content-machine-calendar");
   const { resolvedTheme } = useTheme();
   const isDarkMode = resolvedTheme === "dark";
   const [categories] = useState(initialCategories);
@@ -1984,7 +1991,13 @@ export function CategoriesPageClient({
       )}
 
       {/* Calendar */}
-      <div className="flex-1 min-h-0 flex flex-col">
+      <div
+        ref={calendarTarget.ref}
+        className={cn(
+          "flex-1 min-h-0 flex flex-col",
+          calendarTarget.isActive && "relative z-[70]",
+        )}
+      >
         <CalendarProvider className="h-full flex-1" startDay={1}>
           <div className="flex flex-1 min-h-0">
             <CalendarSidebar
@@ -2015,6 +2028,7 @@ export function CategoriesPageClient({
             handleTogglePostSelection={handleTogglePostSelection}
             handlePostDrop={handlePostDrop}
             onDayClick={(date) => {
+              advancedOnboarding.completeActionStep("content-machine-calendar");
               setSinglePostDate(date);
               setSinglePostDialogOpen(true);
             }}
@@ -2059,6 +2073,7 @@ export function CategoriesPageClient({
         onSchedule={handleScheduleSinglePost}
         remainingCapacity={remainingPostCapacity}
         capacityMessage={scheduleBlockedMessage}
+        onboardingTargetId="content-machine-single-post-dialog"
       />
 
       {/* Post Edit Dialog */}

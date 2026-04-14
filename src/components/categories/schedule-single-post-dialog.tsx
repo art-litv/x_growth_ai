@@ -26,6 +26,12 @@ import {
   DEFAULT_VOICE_STYLE,
   type VoiceStyle,
 } from "@/lib/constants/voice-styles";
+import { cn } from "@/lib/utils";
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+  type AdvancedOnboardingTargetId,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 import { Loader } from "@/components/ui/loader";
 
@@ -63,6 +69,7 @@ interface ScheduleSinglePostDialogProps {
   }) => Promise<void>;
   remainingCapacity: number;
   capacityMessage?: string | null;
+  onboardingTargetId?: AdvancedOnboardingTargetId;
 }
 
 export function ScheduleSinglePostDialog({
@@ -74,7 +81,10 @@ export function ScheduleSinglePostDialog({
   onSchedule,
   remainingCapacity,
   capacityMessage = null,
+  onboardingTargetId,
 }: ScheduleSinglePostDialogProps) {
+  const advancedOnboarding = useAdvancedOnboarding();
+  const onboardingTarget = useAdvancedOnboardingTarget(onboardingTargetId ?? null);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     null,
   );
@@ -129,6 +139,9 @@ export function ScheduleSinglePostDialog({
       };
 
       await onSchedule(params);
+      if (onboardingTargetId) {
+        advancedOnboarding.completeActionStep(onboardingTargetId);
+      }
 
       // Only close and reset after successful schedule
       onOpenChange(false);
@@ -158,13 +171,18 @@ export function ScheduleSinglePostDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            Schedule post for {format(date, "MMMM d, yyyy")}
-          </DialogTitle>
-        </DialogHeader>
-
-        <div className="space-y-4">
+        <div
+          ref={onboardingTarget.ref}
+          className={cn(
+            "-m-6 space-y-4 rounded-lg p-6 pr-12",
+            onboardingTarget.isActive && "relative z-[70]",
+          )}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              Schedule post for {format(date, "MMMM d, yyyy")}
+            </DialogTitle>
+          </DialogHeader>
           {/* Category Selection */}
           <div className="space-y-2">
             <Label>Select category</Label>

@@ -11,11 +11,11 @@ import { useReplyGuy } from "./reply-guy-context";
 import { ContentSourcePriorityDialog } from "./content-source-priority-dialog";
 import { NotificationSettingsDialog } from "./notification-settings-dialog";
 import { BlacklistSettingsDialog } from "./blacklist-settings-dialog";
-
 export function ReplyGuyTabs() {
   const pathname = usePathname();
   const { queueCount, unansweredCount } = useReplyGuy();
-  const [priorityDialogOpen, setPriorityDialogOpen] = useState(false);
+  const [priorityDialogManuallyOpen, setPriorityDialogManuallyOpen] =
+    useState(false);
   const [notificationDialogOpen, setNotificationDialogOpen] = useState(false);
   const [blacklistDialogOpen, setBlacklistDialogOpen] = useState(false);
 
@@ -40,6 +40,7 @@ export function ReplyGuyTabs() {
     tabs.find(
       (tab) => pathname === tab.href || pathname.startsWith(tab.href + "/"),
     ) || tabs[0];
+  const priorityDialogOpen = priorityDialogManuallyOpen;
 
   return (
     <div className="space-y-4">
@@ -65,7 +66,7 @@ export function ReplyGuyTabs() {
             variant="outline"
             size="icon"
             className="md:hidden"
-            onClick={() => setPriorityDialogOpen(true)}
+            onClick={() => setPriorityDialogManuallyOpen(true)}
           >
             <Settings2 className="h-4 w-4" />
           </Button>
@@ -91,7 +92,7 @@ export function ReplyGuyTabs() {
             variant="outline"
             size="sm"
             className="hidden md:flex gap-2"
-            onClick={() => setPriorityDialogOpen(true)}
+            onClick={() => setPriorityDialogManuallyOpen(true)}
           >
             <Settings2 className="h-4 w-4" />
             Sources
@@ -136,7 +137,7 @@ export function ReplyGuyTabs() {
 
       <ContentSourcePriorityDialog
         open={priorityDialogOpen}
-        onOpenChange={setPriorityDialogOpen}
+        onOpenChange={setPriorityDialogManuallyOpen}
       />
 
       <NotificationSettingsDialog

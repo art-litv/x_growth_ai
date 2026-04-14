@@ -29,7 +29,9 @@ export async function GET() {
 
   const { data: groups, error } = await supabase
     .from("author_groups")
-    .select("id, name, twitter_list_id")
+    .select(
+      "id, name, twitter_list_id, twitter_list_is_own, is_public_reference, created_at",
+    )
     .eq("user_id", user.id)
     .order("created_at", { ascending: true });
 

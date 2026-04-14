@@ -23,6 +23,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 interface CategoryKeyword {
   id: string;
@@ -58,6 +62,8 @@ export function TopicsTab({
   defaultToneOfVoice,
   onCategoriesChange,
 }: TopicsTabProps) {
+  const advancedOnboarding = useAdvancedOnboarding();
+  const addTopicTarget = useAdvancedOnboardingTarget("topics-add-topic");
   const [searchQuery, setSearchQuery] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogMode, setDialogMode] = useState<"create" | "edit">("create");
@@ -252,7 +258,14 @@ export function TopicsTab({
               />
             </div>
           )}
-          <Button onClick={openCreateDialog}>
+          <Button
+            ref={addTopicTarget.ref}
+            onClick={() => {
+              addTopicTarget.onClick();
+              openCreateDialog();
+            }}
+            className={cn(addTopicTarget.isActive && "relative z-[70]")}
+          >
             <Plus className="h-4 w-4 mr-2" />
             Add Topic
           </Button>
@@ -309,6 +322,7 @@ export function TopicsTab({
         isLoading={isLoading}
         onSubmit={handleSubmit}
         hasTopicsSource={hasTopicsSource}
+        onboardingTargetId="topics-dialog"
       />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/tooltip";
 import { getClientOrganizationContext } from "@/lib/organization/client";
 import type { ContentSourceTab } from "@/lib/organization/access";
+import { useAdvancedOnboardingTarget } from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 const tabs = [
   {
@@ -41,6 +42,9 @@ const tabs = [
 
 export function ContentSourcesTabs() {
   const pathname = usePathname();
+  const topicsTabTarget = useAdvancedOnboardingTarget(
+    "content-sources-topics-tab",
+  );
   const [allowedTabs, setAllowedTabs] = useState<ContentSourceTab[] | null>(
     null,
   );
@@ -73,8 +77,21 @@ export function ContentSourcesTabs() {
               <Link
                 key={tab.name}
                 href={tab.href}
+                ref={
+                  tab.href === "/content-sources/topics"
+                    ? topicsTabTarget.ref
+                    : undefined
+                }
+                onClick={
+                  tab.href === "/content-sources/topics"
+                    ? topicsTabTarget.onClick
+                    : undefined
+                }
                 className={cn(
                   "flex items-center gap-2 px-1 py-3 text-sm font-medium border-b-2 transition-colors",
+                  tab.href === "/content-sources/topics" &&
+                    topicsTabTarget.isActive &&
+                    "relative z-[70]",
                   isActive
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground/50",

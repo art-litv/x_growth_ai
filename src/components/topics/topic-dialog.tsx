@@ -21,8 +21,13 @@ import { X, Search, ChevronsUpDown, Check, FileText } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToneOfVoicePicker } from "@/components/ui/tone-of-voice-picker";
 import { DocumentUpload } from "@/components/topics/document-upload";
-
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+  type AdvancedOnboardingTargetId,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 import { Loader } from "@/components/ui/loader";
+import { cn } from "@/lib/utils";
 
 export interface Keyword {
   id: string;
@@ -67,6 +72,7 @@ export interface TopicDialogProps {
   isLoading?: boolean;
   onSubmit: (data: TopicFormData) => Promise<void>;
   hasTopicsSource?: boolean;
+  onboardingTargetId?: AdvancedOnboardingTargetId;
 }
 
 const PRESET_COLORS = [
@@ -192,7 +198,10 @@ export function TopicDialog({
   isLoading = false,
   onSubmit,
   hasTopicsSource = false,
+  onboardingTargetId,
 }: TopicDialogProps) {
+  const advancedOnboarding = useAdvancedOnboarding();
+  const onboardingTarget = useAdvancedOnboardingTarget(onboardingTargetId ?? null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [color, setColor] = useState(getRandomColor());
@@ -254,6 +263,9 @@ export function TopicDialog({
         selectedKeywordIds,
         autoIncludeInSources: mode === "create" ? autoIncludeInSources : undefined,
       });
+      if (mode === "create" && onboardingTargetId) {
+        advancedOnboarding.completeActionStep(onboardingTargetId);
+      }
       onOpenChange(false);
     } finally {
       setIsSubmitting(false);
@@ -266,12 +278,18 @@ export function TopicDialog({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {mode === "edit" ? "Edit Topic" : "Create Topic"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
+          <div
+            ref={onboardingTarget?.ref}
+            className={cn(
+              "-m-6 space-y-4 rounded-lg p-6 pr-12",
+              onboardingTarget?.isActive && "relative z-[70]",
+            )}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {mode === "edit" ? "Edit Topic" : "Create Topic"}
+              </DialogTitle>
+            </DialogHeader>
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <Input

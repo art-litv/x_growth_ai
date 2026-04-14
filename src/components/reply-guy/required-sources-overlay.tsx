@@ -27,6 +27,10 @@ import { GripVertical, Plus, Trash2, Users, UserCircle, Hash, FolderOpen, Chevro
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import {
+  useAdvancedOnboarding,
+  useAdvancedOnboardingTarget,
+} from "@/components/advanced-onboarding/advanced-onboarding-provider";
 
 import { Loader } from "@/components/ui/loader";
 
@@ -85,6 +89,10 @@ const SOURCE_CONFIG: Record<
 
 export function RequiredSourcesOverlay() {
   const router = useRouter();
+  const advancedOnboarding = useAdvancedOnboarding();
+  const overlayTarget = useAdvancedOnboardingTarget(
+    "reply-guy-priorities-dialog",
+  );
   const [sources, setSources] = useState<SourcePriority[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [communities, setCommunities] = useState<Community[]>([]);
@@ -242,6 +250,10 @@ export function RequiredSourcesOverlay() {
 
       if (!response.ok) throw new Error("Failed to save");
 
+      if (overlayTarget.isActive) {
+        advancedOnboarding.completeActionStep("reply-guy-priorities-dialog");
+      }
+
       toast.success("Source priorities saved");
       router.refresh();
     } catch (error) {
@@ -263,7 +275,13 @@ export function RequiredSourcesOverlay() {
     <>
       <div className="absolute inset-0 rounded-sm bg-background/70 z-10" />
       <div className="absolute inset-0 z-20 flex items-center justify-center">
-        <div className="text-center max-w-xl w-full p-6 bg-background border rounded-xl space-y-4">
+        <div
+          ref={overlayTarget.ref}
+          className={cn(
+            "text-center max-w-xl w-full p-6 bg-background border rounded-xl space-y-4",
+            overlayTarget.isActive && "relative z-[70]",
+          )}
+        >
           <div>
             <h2 className="text-lg font-semibold">Set Up Content Sources</h2>
             <p className="text-sm text-muted-foreground mt-1">
