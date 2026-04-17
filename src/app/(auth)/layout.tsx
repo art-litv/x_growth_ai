@@ -7,7 +7,7 @@ export default function AuthLayout({
 }) {
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-2">
-      <section className="relative flex min-h-[42vh] overflow-hidden bg-primary text-primary-foreground lg:min-h-screen">
+      <section className="relative hidden overflow-hidden bg-primary text-primary-foreground lg:flex lg:min-h-screen">
         <div className="absolute inset-0 bg-[linear-gradient(145deg,rgba(255,255,255,0.2)_0%,rgba(58,106,198,0.95)_38%,rgba(18,37,86,0.95)_100%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(255,255,255,0.28),transparent_32%),radial-gradient(circle_at_80%_28%,rgba(255,255,255,0.16),transparent_28%),radial-gradient(circle_at_35%_80%,rgba(14,26,63,0.58),transparent_34%)]" />
         <div className="relative flex w-full flex-col justify-between p-8 sm:p-10 lg:p-14">
@@ -39,7 +39,7 @@ export default function AuthLayout({
         </div>
       </section>
 
-      <section className="flex min-h-[58vh] items-center justify-center px-6 py-10 sm:px-10 lg:justify-end lg:px-16 xl:px-24">
+      <section className="flex min-h-screen items-center justify-center px-6 py-10 sm:px-10 lg:min-h-0 lg:justify-end lg:px-16 xl:px-24">
         <div className="w-full max-w-md">{children}</div>
       </section>
     </div>
