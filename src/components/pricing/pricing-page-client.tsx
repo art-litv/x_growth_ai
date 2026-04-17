@@ -47,14 +47,14 @@ const PLAN_DISPLAY: Record<
   pro: {
     label: "Pro",
     price: 59,
-    annualPrice: 63,
+    annualPrice: 47,
     description: "For serious creators scaling their influence.",
     icon: <Crown className="h-5 w-5 text-violet-500" />,
   },
   max: {
     label: "Max",
     price: 189,
-    annualPrice: 159,
+    annualPrice: 151,
     description: "For power users, teams, and agencies at scale.",
     icon: <Rocket className="h-5 w-5 text-amber-500" />,
   },
