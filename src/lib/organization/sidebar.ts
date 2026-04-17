@@ -3,6 +3,7 @@ import {
   type OrganizationCapabilities,
   type OrganizationRole,
 } from "@/lib/organization/access";
+import { hasActiveSubscription } from "@/lib/plans/limits";
 
 const PLAN_LABELS: Record<string, string> = {
   basic: "Basic Plan",
@@ -39,6 +40,12 @@ export function canShowSidebarItem(
 
 export function canShowRestrictedSidebarItem(href: string) {
   return RESTRICTED_SIDEBAR_HREFS.has(href);
+}
+
+export function canShowAdvancedOnboardingSidebarButton(
+  subscriptionStatus: string | null | undefined,
+) {
+  return hasActiveSubscription(subscriptionStatus);
 }
 
 export function getSidebarAccountLabel(

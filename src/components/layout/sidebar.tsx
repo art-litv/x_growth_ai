@@ -46,6 +46,7 @@ import type {
   OrganizationRole,
 } from "@/lib/organization/access";
 import {
+  canShowAdvancedOnboardingSidebarButton,
   canShowSidebarItem,
   canShowRestrictedSidebarItem,
   getSidebarAccountLabel,
@@ -456,7 +457,9 @@ export function Sidebar() {
 
   const onboardingCompleted = advancedOnboarding.allCompleted;
   const hasStartedOnboarding = advancedOnboarding.hasStartedOnboarding;
-  const showOnboardingButton = advancedOnboarding.shouldShowSidebarButton;
+  const showOnboardingButton =
+    advancedOnboarding.shouldShowSidebarButton &&
+    canShowAdvancedOnboardingSidebarButton(userInfo?.subscriptionStatus);
 
   if (isLoadingPermissions) {
     return <SidebarSkeleton collapsed={isCollapsed} />;

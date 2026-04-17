@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getOrganizationCapabilities } from "@/lib/organization/access";
 import {
+  canShowAdvancedOnboardingSidebarButton,
   canShowSidebarItem,
   canShowRestrictedSidebarItem,
   getSidebarAccountLabel,
@@ -16,6 +17,17 @@ describe("organization sidebar visibility", () => {
     expect(canShowRestrictedSidebarItem("/settings/billing")).toBe(true);
     expect(canShowRestrictedSidebarItem("/settings")).toBe(true);
     expect(canShowRestrictedSidebarItem("/categories")).toBe(false);
+  });
+
+  it("shows advanced onboarding in the sidebar only for active subscriptions", () => {
+    expect(canShowAdvancedOnboardingSidebarButton("active")).toBe(true);
+    expect(canShowAdvancedOnboardingSidebarButton("trialing")).toBe(true);
+    expect(canShowAdvancedOnboardingSidebarButton("inactive")).toBe(false);
+    expect(canShowAdvancedOnboardingSidebarButton("past_due")).toBe(false);
+    expect(canShowAdvancedOnboardingSidebarButton("canceled")).toBe(false);
+    expect(canShowAdvancedOnboardingSidebarButton("incomplete_expired")).toBe(
+      false,
+    );
   });
 
   it("shows only reply-guy navigation for reply-guy members", () => {

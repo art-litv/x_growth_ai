@@ -26,7 +26,7 @@ export default function AuthLayout({
 
           <div className="space-y-4">
             <Image
-              src="/logo_full_white.svg"
+              src="/logo_full.svg"
               alt="MB Aiso App"
               width={220}
               height={56}
