@@ -78,13 +78,13 @@ const PLAN_DISPLAY: Record<
   },
   pro: {
     name: "Pro",
-    price: 79,
+    price: 59,
     description: "For serious creators scaling their influence.",
     icon: <Crown className="h-5 w-5" />,
   },
   max: {
     name: "Max",
-    price: 199,
+    price: 189,
     description: "For power users, teams, and agencies at scale.",
     icon: <Rocket className="h-5 w-5" />,
   },
@@ -158,7 +158,8 @@ export function BillingPageClient({
     trialing: "bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30",
     past_due:
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-    canceled: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
+    canceled:
+      "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
     unpaid: "text-destructive border-destructive/30 bg-destructive/10",
     incomplete:
       "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
@@ -226,7 +227,9 @@ export function BillingPageClient({
       }
 
       const currentPeriodEnd =
-        typeof data.currentPeriodEnd === "string" ? data.currentPeriodEnd : null;
+        typeof data.currentPeriodEnd === "string"
+          ? data.currentPeriodEnd
+          : null;
 
       setHasScheduledCancellation(true);
       setScheduledCancellationEnd(currentPeriodEnd);
@@ -352,10 +355,7 @@ export function BillingPageClient({
                 <div className="space-y-2">
                   <Badge
                     variant="outline"
-                    className={cn(
-                      "text-xs",
-                      statusToneClass,
-                    )}
+                    className={cn("text-xs", statusToneClass)}
                   >
                     {statusLabel}
                   </Badge>
@@ -396,43 +396,42 @@ export function BillingPageClient({
               {/* Info rows */}
               {displaySubscriptionPeriodEnd &&
                 normalizedStatus !== "inactive" && (
-                <div className="border-t border-border pt-4">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      {isTrialing && !isCancellationScheduled
-                        ? "Trial ends"
-                        : isCancellationScheduled
-                          ? "Access ends"
-                        : hasPaidAccess
-                          ? "Next billing date"
-                          : "Billing period end"}
-                    </span>
-                    <span className="font-medium">
-                      {new Date(displaySubscriptionPeriodEnd).toLocaleDateString(
-                        "en-US",
-                        {
+                  <div className="border-t border-border pt-4">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">
+                        {isTrialing && !isCancellationScheduled
+                          ? "Trial ends"
+                          : isCancellationScheduled
+                            ? "Access ends"
+                            : hasPaidAccess
+                              ? "Next billing date"
+                              : "Billing period end"}
+                      </span>
+                      <span className="font-medium">
+                        {new Date(
+                          displaySubscriptionPeriodEnd,
+                        ).toLocaleDateString("en-US", {
                           month: "long",
                           day: "numeric",
                           year: "numeric",
-                        },
-                      )}
-                    </span>
+                        })}
+                      </span>
+                    </div>
+                    {isTrialing && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Cancel anytime from the billing portal before the trial
+                        ends.
+                      </p>
+                    )}
+                    {isCancellationScheduled && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Your subscription will remain active until this date.
+                        You will not be charged again unless you start a new
+                        subscription.
+                      </p>
+                    )}
                   </div>
-                  {isTrialing && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Cancel anytime from the billing portal before the trial
-                      ends.
-                    </p>
-                  )}
-                  {isCancellationScheduled && (
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Your subscription will remain active until this date. You
-                      will not be charged again unless you start a new
-                      subscription.
-                    </p>
-                  )}
-                </div>
-              )}
+                )}
             </CardContent>
           </Card>
 
