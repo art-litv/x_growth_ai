@@ -74,7 +74,6 @@ export async function updateSession(request: NextRequest) {
       "/api/stripe/checkout",
       "/api/stripe/cancel-subscription",
       "/api/stripe/portal",
-      "/api/stripe/test-subscription",
       "/api/stripe/sync-subscription",
       "/api/stripe/webhook",
       "/api/impersonation/stop",

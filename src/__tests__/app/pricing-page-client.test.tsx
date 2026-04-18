@@ -18,7 +18,9 @@ describe("PricingPageClient", () => {
     );
 
     expect(html).not.toContain("Try for Free");
-    expect(html).not.toContain("Test Sub");
+    expect(html).toContain("Test Basic");
+    expect(html).toContain("Test Pro");
+    expect(html).toContain("Test Max");
   });
 
   it("renders the free trial CTA only for the Pro plan when there is no current subscription", () => {
@@ -30,6 +32,22 @@ describe("PricingPageClient", () => {
     );
 
     expect(html.match(/Try for Free/g)).toHaveLength(1);
-    expect(html).not.toContain("Test Sub");
+    expect(html).toContain("Test Basic");
+    expect(html).toContain("Test Pro");
+    expect(html).toContain("Test Max");
+  });
+
+  it("hides test plan buttons in onboarding mode", () => {
+    const html = renderToStaticMarkup(
+      <PricingPageClient
+        currentPlan="basic"
+        subscriptionStatus="inactive"
+        mode="onboarding"
+      />,
+    );
+
+    expect(html).not.toContain("Test Basic");
+    expect(html).not.toContain("Test Pro");
+    expect(html).not.toContain("Test Max");
   });
 });

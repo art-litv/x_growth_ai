@@ -13,6 +13,29 @@ const supabaseAdmin = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
+async function getCurrentUserSubscriptionId(userId: string) {
+  const { data: user } = await supabaseAdmin
+    .from("users")
+    .select("stripe_subscription_id")
+    .eq("id", userId)
+    .maybeSingle<{
+      stripe_subscription_id: string | null;
+    }>();
+
+  return user?.stripe_subscription_id ?? null;
+}
+
+async function shouldIgnoreStaleSubscriptionEvent(
+  userId: string,
+  subscriptionId: string,
+) {
+  const currentSubscriptionId = await getCurrentUserSubscriptionId(userId);
+
+  return Boolean(
+    currentSubscriptionId && currentSubscriptionId !== subscriptionId,
+  );
+}
+
 export async function POST(request: Request) {
   const body = await request.text();
   const signature = request.headers.get("stripe-signature");
@@ -67,14 +90,37 @@ export async function POST(request: Request) {
         console.log(
           `Checkout completed: user=${userId} plan=${synced.plan} subscription=${subscriptionId}`,
         );
+
+        const replacementSubscriptionId =
+          session.metadata?.replace_existing_subscription_id;
+
+        if (
+          replacementSubscriptionId &&
+          replacementSubscriptionId !== subscriptionId
+        ) {
+          try {
+            await stripe.subscriptions.cancel(replacementSubscriptionId);
+            console.log(
+              `Canceled replaced subscription: user=${userId} previous=${replacementSubscriptionId} current=${subscriptionId}`,
+            );
+          } catch (error) {
+            console.error(
+              "Failed to cancel replaced subscription:",
+              replacementSubscriptionId,
+              error,
+            );
+          }
+        }
+
         break;
       }
 
       case "customer.subscription.updated": {
         const subscription = event.data.object;
         const userId = subscription.metadata?.supabase_user_id;
+        let targetUserId = userId;
 
-        if (!userId) {
+        if (!targetUserId) {
           // Try to find user by stripe_subscription_id
           const { data: user } = await supabaseAdmin
             .from("users")
@@ -90,26 +136,29 @@ export async function POST(request: Request) {
             break;
           }
 
-          const synced = await syncUserSubscriptionRecord({
-            supabase: supabaseAdmin,
-            userId: user.id,
-            subscription,
-          });
+          targetUserId = user.id;
+        }
 
+        if (
+          await shouldIgnoreStaleSubscriptionEvent(
+            targetUserId,
+            subscription.id,
+          )
+        ) {
           console.log(
-            `Subscription updated: user=${user.id} plan=${synced.plan} status=${subscription.status}`,
+            `Ignoring stale subscription update: user=${targetUserId} subscription=${subscription.id}`,
           );
           break;
         }
 
         const synced = await syncUserSubscriptionRecord({
           supabase: supabaseAdmin,
-          userId,
+          userId: targetUserId,
           subscription,
         });
 
         console.log(
-          `Subscription updated: user=${userId} plan=${synced.plan} status=${subscription.status}`,
+          `Subscription updated: user=${targetUserId} plan=${synced.plan} status=${subscription.status}`,
         );
         break;
       }
@@ -130,6 +179,18 @@ export async function POST(request: Request) {
         }
 
         if (targetUserId) {
+          if (
+            await shouldIgnoreStaleSubscriptionEvent(
+              targetUserId,
+              subscription.id,
+            )
+          ) {
+            console.log(
+              `Ignoring stale subscription deletion: user=${targetUserId} subscription=${subscription.id}`,
+            );
+            break;
+          }
+
           await clearUserSubscriptionRecord({
             supabase: supabaseAdmin,
             userId: targetUserId,

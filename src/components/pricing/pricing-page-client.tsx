@@ -140,6 +140,7 @@ export function PricingPageClient({
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingTrialPlan, setLoadingTrialPlan] = useState<string | null>(null);
+  const [loadingTestPlan, setLoadingTestPlan] = useState<string | null>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
 
   const isOnboarding = mode === "onboarding";
@@ -200,6 +201,33 @@ export function PricingPageClient({
       toast.error("Failed to start free trial");
     } finally {
       setLoadingTrialPlan(null);
+    }
+  }
+
+  async function handleTestPlan(targetPlan: "basic" | "pro" | "max") {
+    setLoadingTestPlan(targetPlan);
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: targetPlan,
+          interval: "monthly",
+          trial: false,
+          forceNewCustomer: true,
+          testPrice: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        toast.error(data.error || "Failed to start test checkout");
+      }
+    } catch {
+      toast.error("Failed to start test checkout");
+    } finally {
+      setLoadingTestPlan(null);
     }
   }
 
@@ -464,6 +492,7 @@ export function PricingPageClient({
                       isCurrent ||
                       loadingPlan !== null ||
                       loadingTrialPlan !== null ||
+                      loadingTestPlan !== null ||
                       loadingPortal
                     }
                     onClick={() => {
@@ -484,6 +513,25 @@ export function PricingPageClient({
                       `Choose ${display.label}`
                     )}
                   </Button>
+                  {!isOnboarding && (
+                    <Button
+                      variant="outline"
+                      className="mt-2 w-full text-sm"
+                      disabled={
+                        loadingPlan !== null ||
+                        loadingTrialPlan !== null ||
+                        loadingTestPlan !== null ||
+                        loadingPortal
+                      }
+                      onClick={() => handleTestPlan(p)}
+                    >
+                      {loadingTestPlan === p ? (
+                        <Loader className="h-4 w-4" />
+                      ) : (
+                        `Test ${display.label}`
+                      )}
+                    </Button>
+                  )}
                   {canStartTrial && (
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -495,6 +543,7 @@ export function PricingPageClient({
                               isCurrent ||
                               loadingPlan !== null ||
                               loadingTrialPlan !== null ||
+                              loadingTestPlan !== null ||
                               loadingPortal
                             }
                             onClick={() => handleStartTrial(p)}

@@ -49,6 +49,11 @@ vi.mock("@/lib/stripe/config", () => ({
     pro: { monthly: "price_pro_monthly", annual: "price_pro_annual" },
     max: { monthly: "price_max_monthly", annual: "price_max_annual" },
   },
+  TEST_PLAN_TO_STRIPE_PRICE: {
+    basic: "price_test_basic",
+    pro: "price_test_pro",
+    max: "price_test_max",
+  },
   isCheckoutPlanName: (value: string) =>
     value === "basic" || value === "pro" || value === "max",
 }));
@@ -63,6 +68,8 @@ describe("POST /api/stripe/checkout", () => {
     mockUserSingle.mockResolvedValue({
       data: {
         stripe_customer_id: null,
+        stripe_subscription_id: null,
+        subscription_status: "inactive",
         email: "owner@example.com",
         full_name: "Owner User",
         onboarding_completed: false,
@@ -174,6 +181,8 @@ describe("POST /api/stripe/checkout", () => {
     mockUserSingle.mockResolvedValue({
       data: {
         stripe_customer_id: "cus_existing",
+        stripe_subscription_id: "sub_existing",
+        subscription_status: "active",
         email: "owner@example.com",
         full_name: "Owner User",
         onboarding_completed: true,
@@ -199,5 +208,74 @@ describe("POST /api/stripe/checkout", () => {
         line_items: [{ price: "price_basic_monthly", quantity: 1 }],
       }),
     );
+  });
+
+  it("creates a fresh Stripe customer when forceNewCustomer is enabled", async () => {
+    mockUserSingle.mockResolvedValue({
+      data: {
+        stripe_customer_id: "cus_existing",
+        stripe_subscription_id: "sub_existing",
+        subscription_status: "active",
+        email: "owner@example.com",
+        full_name: "Owner User",
+        onboarding_completed: true,
+      },
+      error: null,
+    });
+    mockCustomersCreate.mockResolvedValue({ id: "cus_fresh" });
+
+    const { POST } = await import("@/app/api/stripe/checkout/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/checkout", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+        body: JSON.stringify({
+          plan: "max",
+          interval: "annual",
+          forceNewCustomer: true,
+          testPrice: true,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockCustomersCreate).toHaveBeenCalledWith({
+      email: "owner@example.com",
+      name: "Owner User",
+      metadata: { supabase_user_id: "user-1" },
+    });
+    expect(mockUserUpdate).not.toHaveBeenCalled();
+    expect(mockCheckoutSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: "cus_fresh",
+        line_items: [{ price: "price_test_max", quantity: 1 }],
+        metadata: {
+          supabase_user_id: "user-1",
+          force_new_customer: "true",
+          test_price: "true",
+          replace_existing_customer_id: "cus_existing",
+          replace_existing_subscription_id: "sub_existing",
+        },
+      }),
+    );
+  });
+
+  it("rejects test prices when a fresh Stripe customer is not requested", async () => {
+    const { POST } = await import("@/app/api/stripe/checkout/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/checkout", {
+        method: "POST",
+        body: JSON.stringify({
+          plan: "basic",
+          interval: "monthly",
+          testPrice: true,
+        }),
+      }),
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(data.error).toMatch("fresh Stripe customer");
+    expect(mockCheckoutSessionCreate).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockConstructEvent = vi.fn();
 const mockRetrieveSubscription = vi.fn();
+const mockCancelSubscription = vi.fn();
 const mockUpdateEq = vi.fn();
 const mockUsersUpdate = vi.fn(() => ({ eq: mockUpdateEq }));
 const mockSelectSingle = vi.fn();
@@ -30,6 +31,7 @@ vi.mock("@/lib/stripe/client", () => ({
     },
     subscriptions: {
       retrieve: (...args: unknown[]) => mockRetrieveSubscription(...args),
+      cancel: (...args: unknown[]) => mockCancelSubscription(...args),
     },
   },
 }));
@@ -37,7 +39,9 @@ vi.mock("@/lib/stripe/client", () => ({
 vi.mock("@/lib/stripe/config", () => ({
   STRIPE_WEBHOOK_SECRET: "whsec_test",
   getPlanFromPriceId: vi.fn((priceId: string) => {
-    if (priceId.startsWith("price_test")) return "test";
+    if (priceId === "price_test_basic") return "basic";
+    if (priceId === "price_test_pro") return "pro";
+    if (priceId === "price_test_max") return "max";
     if (priceId.startsWith("price_pro")) return "pro";
     if (priceId.startsWith("price_max")) return "max";
     return "basic";
@@ -54,9 +58,11 @@ describe("POST /api/stripe/webhook", () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://supabase.test";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role";
     mockUpdateEq.mockResolvedValue({ error: null });
+    mockCancelSubscription.mockResolvedValue({ id: "sub_old", status: "canceled" });
     mockSelectSingle.mockResolvedValue({ data: { id: "user-2" }, error: null });
     mockSelectMaybeSingle.mockResolvedValue({
       data: {
+        stripe_subscription_id: null,
         plan_limits_override: null,
         subscription_period_end: null,
         monthly_post_reset_at: null,
@@ -101,7 +107,10 @@ describe("POST /api/stripe/webhook", () => {
       type: "checkout.session.completed",
       data: {
         object: {
-          metadata: { supabase_user_id: "user-1" },
+          metadata: {
+            supabase_user_id: "user-1",
+            replace_existing_subscription_id: "sub_old",
+          },
           subscription: "sub_123",
           customer: "cus_123",
         },
@@ -142,6 +151,7 @@ describe("POST /api/stripe/webhook", () => {
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
+    expect(mockCancelSubscription).toHaveBeenCalledWith("sub_old");
   });
 
   it("handles customer.subscription.updated without metadata by looking up the user", async () => {
@@ -187,6 +197,16 @@ describe("POST /api/stripe/webhook", () => {
   });
 
   it("resets usage when a renewed subscription advances to a new billing cycle", async () => {
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        stripe_subscription_id: "sub_renewed",
+        plan_limits_override: null,
+        subscription_period_end: "2023-11-14T22:13:20.000Z",
+        monthly_post_reset_at: "2023-11-14T22:13:20.000Z",
+      },
+      error: null,
+    });
+
     mockConstructEvent.mockReturnValue({
       type: "customer.subscription.updated",
       data: {
@@ -197,7 +217,7 @@ describe("POST /api/stripe/webhook", () => {
           items: {
             data: [
               {
-                price: { id: "price_test_daily" },
+                price: { id: "price_test_basic" },
                 current_period_end: 2_000_000_000,
               },
             ],
@@ -205,15 +225,6 @@ describe("POST /api/stripe/webhook", () => {
         },
       },
     });
-    mockSelectMaybeSingle.mockResolvedValue({
-      data: {
-        plan_limits_override: null,
-        subscription_period_end: "2023-11-14T22:13:20.000Z",
-        monthly_post_reset_at: "2023-11-14T22:13:20.000Z",
-      },
-      error: null,
-    });
-
     vi.resetModules();
     const { POST } = await import("@/app/api/stripe/webhook/route");
     const response = await POST(
@@ -227,7 +238,7 @@ describe("POST /api/stripe/webhook", () => {
     expect(response.status).toBe(200);
     expect(mockUsersUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        subscription_plan: "test",
+        subscription_plan: "basic",
         subscription_status: "active",
         monthly_post_count: 0,
         monthly_post_reset_at: new Date(2_000_000_000 * 1000).toISOString(),
@@ -237,6 +248,16 @@ describe("POST /api/stripe/webhook", () => {
   });
 
   it("handles customer.subscription.deleted by resetting the user to basic", async () => {
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        stripe_subscription_id: "sub_123",
+        plan_limits_override: null,
+        subscription_period_end: null,
+        monthly_post_reset_at: null,
+      },
+      error: null,
+    });
+
     mockConstructEvent.mockReturnValue({
       type: "customer.subscription.deleted",
       data: {
@@ -269,6 +290,83 @@ describe("POST /api/stripe/webhook", () => {
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
+  });
+
+  it("ignores stale subscription updates after the user has switched to a new Stripe subscription", async () => {
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        stripe_subscription_id: "sub_new",
+        plan_limits_override: null,
+        subscription_period_end: null,
+        monthly_post_reset_at: null,
+      },
+      error: null,
+    });
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_old",
+          metadata: { supabase_user_id: "user-1" },
+          status: "canceled",
+          items: {
+            data: [
+              {
+                price: { id: "price_basic_monthly" },
+                current_period_end: 1_725_000_200,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale subscription deletions after the user has switched to a new Stripe subscription", async () => {
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        stripe_subscription_id: "sub_new",
+        plan_limits_override: null,
+        subscription_period_end: null,
+        monthly_post_reset_at: null,
+      },
+      error: null,
+    });
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.deleted",
+      data: {
+        object: {
+          id: "sub_old",
+          metadata: { supabase_user_id: "user-1" },
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).not.toHaveBeenCalled();
   });
 
   it("handles invoice.payment_failed by marking the customer past_due", async () => {
