@@ -73,6 +73,7 @@ export interface TopicDialogProps {
   onSubmit: (data: TopicFormData) => Promise<void>;
   hasTopicsSource?: boolean;
   onboardingTargetId?: AdvancedOnboardingTargetId;
+  allowBusinessDocs?: boolean;
 }
 
 const PRESET_COLORS = [
@@ -199,6 +200,7 @@ export function TopicDialog({
   onSubmit,
   hasTopicsSource = false,
   onboardingTargetId,
+  allowBusinessDocs = false,
 }: TopicDialogProps) {
   const advancedOnboarding = useAdvancedOnboarding();
   const onboardingTarget = useAdvancedOnboardingTarget(onboardingTargetId ?? null);
@@ -354,7 +356,7 @@ export function TopicDialog({
               </div>
             )}
 
-            {mode === "edit" && categoryId && (
+            {mode === "edit" && categoryId && allowBusinessDocs && (
               <div className="space-y-2">
                 <Label>Context Documents</Label>
                 <button

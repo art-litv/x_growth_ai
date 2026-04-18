@@ -46,12 +46,15 @@ interface BillingPageClientProps {
   hasStripeBillingAccount?: boolean;
   usageResetAt: string | null;
   limits: PlanLimits;
+  publicAuthorsMonthlyLimit: number;
   usage: {
     authors: number;
     authorGroups: number;
     communities: number;
     topics: number;
     postsThisMonth: number;
+    publicAuthorsHeld: number;
+    publicAuthorsThisMonth: number;
   };
 }
 
@@ -98,6 +101,7 @@ export function BillingPageClient({
   hasStripeBillingAccount = false,
   usageResetAt,
   limits,
+  publicAuthorsMonthlyLimit,
   usage,
 }: BillingPageClientProps) {
   const router = useRouter();
@@ -499,11 +503,24 @@ export function BillingPageClient({
               </div>
 
               {/* Individual meters */}
-              <div className="grid grid-cols-4 gap-5 pt-4 border-t border-border">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-5 pt-4 border-t border-border">
                 <MiniMeter
-                  label="Authors"
+                  label="Private-list authors"
                   current={usage.authors}
                   max={limits.maxAuthors}
+                  sublabel="Plan cap"
+                />
+                <MiniMeter
+                  label="Public-list authors"
+                  current={usage.publicAuthorsHeld}
+                  max={publicAuthorsMonthlyLimit}
+                  sublabel="Currently held"
+                />
+                <MiniMeter
+                  label="Public imports"
+                  current={usage.publicAuthorsThisMonth}
+                  max={publicAuthorsMonthlyLimit}
+                  sublabel="This month"
                 />
                 <MiniMeter
                   label="Author Groups"
@@ -701,10 +718,12 @@ function MiniMeter({
   label,
   current,
   max,
+  sublabel,
 }: {
   label: string;
   current: number;
   max: number;
+  sublabel?: string;
 }) {
   const percentage = max > 0 ? Math.min((current / max) * 100, 100) : 0;
   const isNearLimit = percentage >= 80;
@@ -742,6 +761,9 @@ function MiniMeter({
           style={{ width: `${Math.max(percentage, 2)}%` }}
         />
       </div>
+      {sublabel && (
+        <span className="text-xs text-muted-foreground">{sublabel}</span>
+      )}
     </div>
   );
 }

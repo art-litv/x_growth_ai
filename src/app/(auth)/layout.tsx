@@ -39,8 +39,8 @@ export default function AuthLayout({
         </div>
       </section>
 
-      <section className="flex min-h-screen items-center justify-center px-6 py-10 sm:px-10 lg:min-h-0 lg:justify-end lg:px-16 xl:px-24">
-        <div className="w-full max-w-md">{children}</div>
+      <section className="flex min-h-screen items-center justify-center px-6 py-10 sm:px-10 lg:min-h-0 lg:px-16 xl:px-24">
+        <div className="w-full max-w-md lg:mx-auto">{children}</div>
       </section>
     </div>
   );

@@ -665,6 +665,41 @@ export async function countLimitedAuthors(
 }
 
 /**
+ * Count authors currently held in public reference groups.
+ * These do not count against `maxAuthors`; they are gated by a separate
+ * monthly import quota (see `getPublicMonthlyImportLimit`).
+ */
+export async function countPublicListAuthors(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<number> {
+  const workspaceUserId = await resolveWorkspaceUserId(supabase, userId);
+  const { data: publicGroups } = await supabase
+    .from("author_groups")
+    .select("id")
+    .eq("user_id", workspaceUserId)
+    .eq("is_public_reference", true);
+
+  const publicGroupIds = (publicGroups || []).map((g) => g.id);
+  if (publicGroupIds.length === 0) {
+    return 0;
+  }
+
+  const { count, error } = await supabase
+    .from("user_content_authors")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", workspaceUserId)
+    .in("group_id", publicGroupIds);
+
+  if (error) {
+    console.error("[countPublicListAuthors] Error:", error);
+    throw error;
+  }
+
+  return count ?? 0;
+}
+
+/**
  * Count all author groups for the user (self-created, imported, and public reference).
  * This counts against the plan's maxAuthorGroups limit.
  */

@@ -113,6 +113,7 @@ export function ContentSourcePriorityDialog({
   const [topics, setTopics] = useState<Topic[]>([]);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [authorGroups, setAuthorGroups] = useState<AuthorGroup[]>([]);
+  const [maxContentSources, setMaxContentSources] = useState(4);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -127,13 +128,21 @@ export function ContentSourcePriorityDialog({
   const loadPriorities = async () => {
     setIsLoading(true);
     try {
-      const [prioritiesRes, topicsRes, communitiesRes, groupsRes] =
+      const [prioritiesRes, topicsRes, communitiesRes, groupsRes, planRes] =
         await Promise.all([
           fetch("/api/content-sources/priorities"),
           fetch("/api/content-sources/topics"),
           fetch("/api/content-sources/communities"),
           fetch("/api/content-sources/author-groups"),
+          fetch("/api/plans/check"),
         ]);
+
+      if (planRes.ok) {
+        const data = await planRes.json();
+        if (typeof data?.limits?.maxContentSources === "number") {
+          setMaxContentSources(data.limits.maxContentSources);
+        }
+      }
 
       if (prioritiesRes.ok) {
         const data = await prioritiesRes.json();
@@ -643,7 +652,7 @@ export function ContentSourcePriorityDialog({
               </div>
             )}
 
-            {availableTypes.length > 0 && sources.length < 4 && (
+            {availableTypes.length > 0 && sources.length < maxContentSources && (
               <div className="pt-2">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -683,6 +692,14 @@ export function ContentSourcePriorityDialog({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+            )}
+
+            {sources.length >= maxContentSources && maxContentSources < 4 && (
+              <p className="text-xs text-muted-foreground">
+                Your plan allows up to {maxContentSources}{" "}
+                {maxContentSources === 1 ? "content source" : "content sources"}.
+                Upgrade to add more.
+              </p>
             )}
             </div>
           )}

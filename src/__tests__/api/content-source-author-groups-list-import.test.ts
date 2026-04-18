@@ -124,17 +124,31 @@ function createAuthorGroupsTableMock() {
   };
 }
 
-function createUserContentAuthorsTableMock() {
-  const select = vi.fn().mockResolvedValue({
+function createUserContentAuthorsTableMock(
+  existingAuthors: Array<{ twitter_user_id: string }> = [],
+) {
+  const selectExistingIn = vi.fn().mockResolvedValue({
+    data: existingAuthors,
+    error: null,
+  });
+  const selectExistingEq = {
+    in: selectExistingIn,
+  };
+  const selectExisting = vi.fn().mockReturnValue({
+    eq: vi.fn().mockReturnValue(selectExistingEq),
+  });
+  const upsertSelect = vi.fn().mockResolvedValue({
     data: [{ id: "author-1" }],
     error: null,
   });
 
   return {
     table: {
-      upsert: vi.fn().mockReturnValue({ select }),
+      select: selectExisting,
+      upsert: vi.fn().mockReturnValue({ select: upsertSelect }),
     },
-    select,
+    selectExistingIn,
+    upsertSelect,
   };
 }
 
@@ -263,17 +277,55 @@ describe("author group list imports", () => {
     );
   });
 
-  it("blocks public list imports before fetching members when the soft limit is exceeded", async () => {
+  it("blocks public list imports when the net-new author quota is exceeded", async () => {
     mockCheckImportAllowed.mockResolvedValue({
       allowed: false,
       reason: "public_soft_limit",
     });
 
     const authorGroups = createAuthorGroupsTableMock();
+    const userContentAuthors = createUserContentAuthorsTableMock();
 
     mockFrom.mockImplementation((table: string) => {
       if (table === "author_groups") return authorGroups.table;
+      if (table === "user_content_authors") return userContentAuthors.table;
       throw new Error(`Unexpected table: ${table}`);
+    });
+
+    vi.mocked(global.fetch).mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("api.twitterapi.io/twitter/list/members")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              members: [
+                {
+                  id: "member-1",
+                  userName: "public_member_1",
+                  name: "Public Member 1",
+                  profilePicture: "https://img.test/public-1.png",
+                  description: "Public bio 1",
+                  followers: 7,
+                },
+                {
+                  id: "member-2",
+                  userName: "public_member_2",
+                  name: "Public Member 2",
+                  profilePicture: "https://img.test/public-2.png",
+                  description: "Public bio 2",
+                  followers: 11,
+                },
+              ],
+              has_next_page: false,
+              next_cursor: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
     });
 
     const { POST } = await import(
@@ -296,7 +348,81 @@ describe("author group list imports", () => {
 
     expect(response.status).toBe(429);
     expect(data.error).toBe("Unable to add this public list right now.");
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalled();
+    expect(mockCheckImportAllowed).toHaveBeenCalledWith(mockSupabase, "user-1", {
+      authorCount: 2,
+      isPrivate: false,
+    });
+    expect(authorGroups.table.insert).not.toHaveBeenCalled();
+    expect(mockIncrementImportQuota).not.toHaveBeenCalled();
+  });
+
+  it("charges public quota only for net-new authors already not held by the user", async () => {
+    mockGetValidTwitterToken.mockResolvedValue(null);
+
+    const authorGroups = createAuthorGroupsTableMock();
+    const userContentAuthors = createUserContentAuthorsTableMock([
+      { twitter_user_id: "member-1" },
+    ]);
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "author_groups") return authorGroups.table;
+      if (table === "user_content_authors") return userContentAuthors.table;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+
+    vi.mocked(global.fetch).mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("api.twitterapi.io/twitter/list/members")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              members: [
+                {
+                  id: "member-1",
+                  userName: "public_member",
+                  name: "Public Member",
+                  profilePicture: "https://img.test/public.png",
+                  description: "Public bio",
+                  followers: 7,
+                },
+              ],
+              has_next_page: false,
+              next_cursor: null,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    const { POST } = await import(
+      "@/app/api/content-sources/author-groups/add-public-list/route"
+    );
+    const request = new Request(
+      "http://localhost/api/content-sources/author-groups/add-public-list",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          twitterListId: "list-1",
+          name: "Public List",
+          authorCount: 900,
+        }),
+      },
+    );
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.authorsAdded).toBe(0);
+    expect(mockCheckImportAllowed).toHaveBeenCalledWith(mockSupabase, "user-1", {
+      authorCount: 0,
+      isPrivate: false,
+    });
     expect(mockIncrementImportQuota).not.toHaveBeenCalled();
   });
 

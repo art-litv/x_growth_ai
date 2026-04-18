@@ -63,23 +63,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const importCheck = await checkImportAllowed(supabase, user.id, {
-      authorCount,
-      isPrivate: false,
-    });
-
-    if (!importCheck.allowed) {
-      console.warn("[add-public-list] Public list import soft limit reached", {
-        userId: user.id,
-        twitterListId,
-        authorCount,
-      });
-      return NextResponse.json(
-        { error: "Unable to add this public list right now." },
-        { status: 429 },
-      );
-    }
-
     // Enforce author group limit (counts all group types)
     const userPlan = await getUserPlan(supabase, user.id);
     const limits = getEffectiveLimits(
@@ -118,6 +101,63 @@ export async function POST(request: Request) {
           }
         })();
 
+    const uniqueFetchedAuthorIds = Array.from(
+      new Set(
+        allMembers
+          .map((member) => member.id)
+          .filter((memberId): memberId is string => Boolean(memberId)),
+      ),
+    );
+
+    let existingAuthorIds = new Set<string>();
+    if (uniqueFetchedAuthorIds.length > 0) {
+      const { data: existingAuthors, error: existingAuthorsError } =
+        await supabase
+          .from("user_content_authors")
+          .select("twitter_user_id")
+          .eq("user_id", user.id)
+          .in("twitter_user_id", uniqueFetchedAuthorIds);
+
+      if (existingAuthorsError) {
+        console.error(
+          "[add-public-list] Failed to check existing authors:",
+          existingAuthorsError,
+        );
+        return NextResponse.json(
+          { error: "Failed to check public author quota" },
+          { status: 500 },
+        );
+      }
+
+      existingAuthorIds = new Set(
+        (existingAuthors ?? [])
+          .map((author) => author.twitter_user_id)
+          .filter(Boolean),
+      );
+    }
+
+    const netNewAuthorCount = uniqueFetchedAuthorIds.filter(
+      (twitterUserId) => !existingAuthorIds.has(twitterUserId),
+    ).length;
+
+    const importCheck = await checkImportAllowed(supabase, user.id, {
+      authorCount: netNewAuthorCount,
+      isPrivate: false,
+    });
+
+    if (!importCheck.allowed) {
+      console.warn("[add-public-list] Public list import soft limit reached", {
+        userId: user.id,
+        twitterListId,
+        authorCount,
+        netNewAuthorCount,
+      });
+      return NextResponse.json(
+        { error: "Unable to add this public list right now." },
+        { status: 429 },
+      );
+    }
+
     // Insert author_groups row as a public reference
     const { data: group, error: groupError } = await supabase
       .from("author_groups")
@@ -140,7 +180,7 @@ export async function POST(request: Request) {
     }
 
     // Store members in user_content_authors — no maxAuthors limit
-    let authorsAdded = 0;
+    let authorsAdded = netNewAuthorCount;
     if (allMembers.length > 0) {
       const authorsToInsert = allMembers.map((m) => ({
         user_id: user.id,
@@ -156,7 +196,7 @@ export async function POST(request: Request) {
         list_name: name.trim(),
       }));
 
-      const { data: upserted, error: upsertError } = await supabase
+      const { error: upsertError } = await supabase
         .from("user_content_authors")
         .upsert(authorsToInsert, {
           onConflict: "user_id,twitter_user_id",
@@ -165,15 +205,15 @@ export async function POST(request: Request) {
 
       if (upsertError) {
         console.error("[add-public-list] Failed to upsert authors:", upsertError);
-      } else {
-        authorsAdded = upserted?.length || 0;
       }
     }
 
-    await incrementImportQuota(supabase, user.id, {
-      type: "public",
-      count: authorCount,
-    });
+    if (netNewAuthorCount > 0) {
+      await incrementImportQuota(supabase, user.id, {
+        type: "public",
+        count: netNewAuthorCount,
+      });
+    }
 
     return NextResponse.json({
       group,

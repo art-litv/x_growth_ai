@@ -3,9 +3,14 @@ import { redirect } from "next/navigation";
 import {
   countAuthorGroups,
   countLimitedAuthors,
+  countPublicListAuthors,
   getEffectiveLimits,
   getUserPlan,
 } from "@/lib/plans/limits";
+import {
+  getAuthorImportQuota,
+  getPublicMonthlyImportLimit,
+} from "@/lib/authors/import-quota";
 import { BillingPageClient } from "@/components/settings/billing-page-client";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 import { stripe } from "@/lib/stripe/client";
@@ -104,19 +109,32 @@ export default async function BillingPage() {
   );
 
   // Get usage counts for meters
-  const [limitedAuthorsCount, authorGroupsCount, communitiesResult, topicsResult] =
-    await Promise.all([
-      countLimitedAuthors(serviceSupabase, user.id),
-      countAuthorGroups(serviceSupabase, user.id),
-      serviceSupabase
-        .from("user_communities")
-        .select("community_id", { count: "exact", head: true })
-        .eq("user_id", accountUserId),
-      serviceSupabase
-        .from("categories")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", accountUserId),
-    ]);
+  const [
+    limitedAuthorsCount,
+    authorGroupsCount,
+    communitiesResult,
+    topicsResult,
+    importQuota,
+    publicListAuthorsCount,
+  ] = await Promise.all([
+    countLimitedAuthors(serviceSupabase, user.id),
+    countAuthorGroups(serviceSupabase, user.id),
+    serviceSupabase
+      .from("user_communities")
+      .select("community_id", { count: "exact", head: true })
+      .eq("user_id", accountUserId),
+    serviceSupabase
+      .from("categories")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", accountUserId),
+    getAuthorImportQuota(serviceSupabase, user.id),
+    countPublicListAuthors(serviceSupabase, user.id),
+  ]);
+
+  const publicAuthorsMonthlyLimit = getPublicMonthlyImportLimit(
+    userPlan.plan,
+    userPlan.planLimitsOverride,
+  );
 
   return (
     <BillingPageClient
@@ -127,12 +145,15 @@ export default async function BillingPage() {
       hasStripeBillingAccount={hasStripeBillingAccount}
       usageResetAt={userPlan.usageResetAt}
       limits={effectiveLimits}
+      publicAuthorsMonthlyLimit={publicAuthorsMonthlyLimit}
       usage={{
         authors: limitedAuthorsCount,
         authorGroups: authorGroupsCount,
         communities: communitiesResult.count ?? 0,
         topics: topicsResult.count ?? 0,
         postsThisMonth: userPlan.monthlyPostCount,
+        publicAuthorsHeld: publicListAuthorsCount,
+        publicAuthorsThisMonth: importQuota.publicAuthorsImported,
       }}
     />
   );

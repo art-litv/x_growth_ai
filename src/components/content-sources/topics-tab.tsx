@@ -75,6 +75,7 @@ export function TopicsTab({
   const [isLoading, setIsLoading] = useState(false);
   const [documents, setDocuments] = useState<TopicDocument[]>([]);
   const [hasTopicsSource, setHasTopicsSource] = useState(false);
+  const [allowBusinessDocs, setAllowBusinessDocs] = useState(false);
   const supabase = createClient();
 
   useEffect(() => {
@@ -85,6 +86,15 @@ export function TopicsTab({
           (p: { source_type: string }) => p.source_type === "topics",
         );
         setHasTopicsSource(hasTopics);
+      })
+      .catch(() => {});
+
+    fetch("/api/plans/check")
+      .then((r) => r.json())
+      .then((data) => {
+        if (typeof data?.limits?.allowBusinessDocs === "boolean") {
+          setAllowBusinessDocs(data.limits.allowBusinessDocs);
+        }
       })
       .catch(() => {});
   }, []);
@@ -322,6 +332,7 @@ export function TopicsTab({
         isLoading={isLoading}
         onSubmit={handleSubmit}
         hasTopicsSource={hasTopicsSource}
+        allowBusinessDocs={allowBusinessDocs}
         onboardingTargetId="topics-dialog"
       />
 
