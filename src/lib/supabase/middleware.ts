@@ -114,7 +114,16 @@ export async function updateSession(request: NextRequest) {
   const isCronRoute = pathname.startsWith("/api/cron");
   if (isCronRoute) {
     const cronSecret = request.headers.get("x-cron-secret");
-    if (!process.env.CRON_SECRET || cronSecret !== process.env.CRON_SECRET) {
+    const authorization = request.headers.get("authorization");
+    const expectedAuthorization = process.env.CRON_SECRET
+      ? `Bearer ${process.env.CRON_SECRET}`
+      : null;
+    const isAuthorized =
+      !!process.env.CRON_SECRET &&
+      (cronSecret === process.env.CRON_SECRET ||
+        authorization === expectedAuthorization);
+
+    if (!isAuthorized) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     return supabaseResponse;

@@ -174,4 +174,52 @@ describe("updateSession onboarding gating", () => {
 
     expect(response.headers.get("location")).toBe("http://localhost/pricing");
   });
+
+  it("allows cron requests authorized with Vercel's bearer token", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({
+            data: { user: null },
+            error: null,
+          }),
+        },
+      } as never,
+    );
+    process.env.CRON_SECRET = "test-cron-secret";
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const request = new NextRequest("http://localhost/api/cron/generate-posts", {
+      headers: {
+        authorization: "Bearer test-cron-secret",
+      },
+    });
+    const response = await updateSession(request);
+
+    expect(response.status).toBe(200);
+  });
+
+  it("allows cron requests authorized with the internal x-cron-secret header", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({
+            data: { user: null },
+            error: null,
+          }),
+        },
+      } as never,
+    );
+    process.env.CRON_SECRET = "test-cron-secret";
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const request = new NextRequest("http://localhost/api/cron/generate-posts", {
+      headers: {
+        "x-cron-secret": "test-cron-secret",
+      },
+    });
+    const response = await updateSession(request);
+
+    expect(response.status).toBe(200);
+  });
 });
