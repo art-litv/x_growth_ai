@@ -27,6 +27,7 @@ import {
   type PlanLimits,
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
+import { PLAN_DISPLAY } from "@/lib/plans/display";
 
 import { Loader } from "@/components/ui/loader";
 import {
@@ -37,6 +38,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { trackPurchase, trackStartTrial } from "@/lib/meta-pixel/events";
 
 interface BillingPageClientProps {
   plan: PlanName;
@@ -55,39 +57,11 @@ interface BillingPageClientProps {
   };
 }
 
-const PLAN_DISPLAY: Record<
-  string,
-  {
-    name: string;
-    price: number;
-    description: string;
-    icon: React.ReactNode;
-  }
-> = {
-  basic: {
-    name: "Basic",
-    price: 29,
-    description: "For aspiring creators just starting their journey.",
-    icon: <Zap className="h-5 w-5" />,
-  },
-  test: {
-    name: "Test",
-    price: 29,
-    description: "Daily test subscription with Basic-equivalent limits.",
-    icon: <Zap className="h-5 w-5" />,
-  },
-  pro: {
-    name: "Pro",
-    price: 59,
-    description: "For serious creators scaling their influence.",
-    icon: <Crown className="h-5 w-5" />,
-  },
-  max: {
-    name: "Max",
-    price: 189,
-    description: "For power users, teams, and agencies at scale.",
-    icon: <Rocket className="h-5 w-5" />,
-  },
+const PLAN_ICONS: Record<PlanName, React.ReactNode> = {
+  basic: <Zap className="h-5 w-5" />,
+  test: <Zap className="h-5 w-5" />,
+  pro: <Crown className="h-5 w-5" />,
+  max: <Rocket className="h-5 w-5" />,
 };
 
 export function BillingPageClient({
@@ -114,20 +88,46 @@ export function BillingPageClient({
 
   const success = searchParams.get("success");
   const canceled = searchParams.get("canceled");
+  const trialFlag = searchParams.get("trial");
+  const checkoutValueParam = searchParams.get("value");
+  const checkoutCurrencyParam = searchParams.get("currency");
 
   useEffect(() => {
     if (success === "true") {
+      const parsedValue = checkoutValueParam
+        ? Number.parseFloat(checkoutValueParam)
+        : undefined;
+      const value =
+        typeof parsedValue === "number" && Number.isFinite(parsedValue)
+          ? parsedValue
+          : undefined;
+      const currency = checkoutCurrencyParam ?? undefined;
+
+      if (trialFlag === "true") {
+        trackStartTrial({ value, currency });
+      } else if (typeof value === "number" && currency) {
+        trackPurchase({ value, currency });
+      }
+
       toast.success("Subscription activated! Welcome to your new plan.");
       router.replace("/settings/billing");
     } else if (canceled === "true") {
       toast.info("Checkout canceled. No changes were made.");
       router.replace("/settings/billing");
     }
-  }, [success, canceled, router]);
+  }, [
+    success,
+    canceled,
+    trialFlag,
+    checkoutValueParam,
+    checkoutCurrencyParam,
+    router,
+  ]);
 
   const effectivePlan = plan;
   const normalizedStatus = normalizeSubscriptionStatus(subscriptionStatus);
   const currentDisplay = PLAN_DISPLAY[effectivePlan] ?? PLAN_DISPLAY.basic;
+  const currentPlanIcon = PLAN_ICONS[effectivePlan] ?? PLAN_ICONS.basic;
   const billingIsManageable =
     canManageBilling(normalizedStatus) && hasStripeBillingAccount;
   const hasPaidAccess = hasActiveSubscription(normalizedStatus);
@@ -361,7 +361,7 @@ export function BillingPageClient({
                   </Badge>
                   <div className="flex items-end gap-2">
                     <div className="flex items-center gap-2.5">
-                      {currentDisplay.icon}
+                      {currentPlanIcon}
                       <h2 className="text-2xl font-bold tracking-tight">
                         {currentDisplay.name}
                       </h2>

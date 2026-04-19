@@ -53,7 +53,7 @@ describe("organization sidebar visibility", () => {
     expect(getSidebarAccountLabel("content_creator", "max")).toBe(
       "Content Creator",
     );
-    expect(getSidebarAccountLabel("owner", "max")).toBe("Max Plan");
+    expect(getSidebarAccountLabel("owner", "max")).toBe("Business Plan");
   });
 
   it("hides post analyzer in the sidebar for basic workspaces", () => {

@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Business Documents are not available on your current plan. Upgrade to Max to unlock this feature.",
+            "Business Documents are not available on your current plan. Upgrade to Business to unlock this feature.",
         },
         { status: 403 },
       );

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Crown } from "lucide-react";
 import { toast } from "sonner";
 import type { PlanName } from "@/lib/plans/limits";
+import { getPlanDisplayName } from "@/lib/plans/display";
 
 import { Loader } from "@/components/ui/loader";
 
@@ -32,7 +33,7 @@ export function UpgradeDialog({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
-  const planLabel = requiredPlan === "max" ? "Max" : "Pro";
+  const planLabel = getPlanDisplayName(requiredPlan);
 
   async function handleUpgrade() {
     setLoading(true);

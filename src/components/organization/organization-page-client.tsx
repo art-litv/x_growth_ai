@@ -60,7 +60,7 @@ export function OrganizationPageClient({
   const [isInviting, setIsInviting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const trialActionMessage =
-    "During the Max trial you can review the Organization workspace, but inviting and managing members unlocks after the trial ends.";
+    "During the Business trial you can review the Organization workspace, but inviting and managing members unlocks after the trial ends.";
   const formattedTrialEnd = trialEndsAt
     ? new Date(trialEndsAt).toLocaleDateString("en-US", {
         month: "long",
@@ -142,12 +142,12 @@ export function OrganizationPageClient({
       <PageTitle
         title="Organization"
         description="Invite extra managers to work inside the same X account workspace."
-        infoTooltip="Available on Max. Invited members skip onboarding and work directly inside the owner’s existing dashboard context."
+        infoTooltip="Available on Business. Invited members skip onboarding and work directly inside the owner’s existing dashboard context."
       />
 
       {trialLimited && (
         <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
-          Max trial access is active
+          Business trial access is active
           {formattedTrialEnd ? ` until ${formattedTrialEnd}` : ""}. You can
           review this workspace now. Inviting and managing members unlocks
           after the trial.

@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Organization member management unlocks after the Max trial ends.",
+          "Organization member management unlocks after the Business trial ends.",
       },
       { status: 403 },
     );
@@ -142,7 +142,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Organization member management unlocks after the Max trial ends.",
+          "Organization member management unlocks after the Business trial ends.",
       },
       { status: 403 },
     );

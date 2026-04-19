@@ -2,7 +2,9 @@ import type { User } from "@supabase/supabase-js";
 import type { OrganizationRole } from "@/lib/organization/access";
 import { normalizeOrganizationEmail } from "@/lib/organization/invite";
 
-type ServiceClient = Awaited<ReturnType<typeof import("@/lib/supabase/server").createServiceClient>>;
+type ServiceClient = Awaited<
+  ReturnType<typeof import("@/lib/supabase/server").createServiceClient>
+>;
 
 function normalizeEmail(email: string | null | undefined) {
   return normalizeOrganizationEmail(email);
@@ -11,9 +13,9 @@ function normalizeEmail(email: string | null | undefined) {
 export async function ensureUserAndOrganizationAccess(
   serviceSupabase: ServiceClient,
   authUser: User,
-) {
+): Promise<{ isNewUser: boolean }> {
   const email = normalizeEmail(authUser.email);
-  if (!email) return;
+  if (!email) return { isNewUser: false };
 
   const now = new Date().toISOString();
 
@@ -23,7 +25,9 @@ export async function ensureUserAndOrganizationAccess(
     .eq("id", authUser.id)
     .maybeSingle<{ id: string; onboarding_completed: boolean | null }>();
 
-  if (!existingUser) {
+  const isNewUser = !existingUser;
+
+  if (isNewUser) {
     await serviceSupabase.from("users").insert({
       id: authUser.id,
       email,
@@ -49,6 +53,8 @@ export async function ensureUserAndOrganizationAccess(
       .update({ onboarding_completed: true, updated_at: now })
       .eq("id", authUser.id);
   }
+
+  return { isNewUser };
 }
 
 async function ensureOwnerMembership(

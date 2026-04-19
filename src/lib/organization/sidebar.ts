@@ -3,14 +3,8 @@ import {
   type OrganizationCapabilities,
   type OrganizationRole,
 } from "@/lib/organization/access";
-import { hasActiveSubscription } from "@/lib/plans/limits";
-
-const PLAN_LABELS: Record<string, string> = {
-  basic: "Basic Plan",
-  test: "Test Plan",
-  pro: "Pro Plan",
-  max: "Max Plan",
-};
+import { getPlanDisplayName } from "@/lib/plans/display";
+import { hasActiveSubscription, type PlanName } from "@/lib/plans/limits";
 
 const RESTRICTED_SIDEBAR_HREFS = new Set([
   "/settings/billing",
@@ -56,5 +50,9 @@ export function getSidebarAccountLabel(
     return ORGANIZATION_ROLE_LABELS[role];
   }
 
-  return PLAN_LABELS[workspacePlan] ?? "Basic Plan";
+  if (workspacePlan === "test") {
+    return "Test Plan";
+  }
+
+  return `${getPlanDisplayName(workspacePlan as PlanName)} Plan`;
 }

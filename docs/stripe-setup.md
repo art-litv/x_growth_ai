@@ -8,11 +8,11 @@ Go to https://dashboard.stripe.com and create an account (or log in).
 
 In Stripe Dashboard → **Products** → **Add product**:
 
-| Product Name  | Monthly Price | Annual Price (20% off) |
-| ------------- | ------------- | ---------------------- |
-| Commeta Basic | $29/mo        | $276/yr ($23/mo)       |
-| Commeta Pro   | $79/mo        | $756/yr ($63/mo)       |
-| Commeta Max   | $199/mo       | $1,908/yr ($159/mo)    |
+| Product Name      | Monthly Price | Annual Price (-10%) |
+| ----------------- | ------------- | ------------------- |
+| Commeta Basic     | $29/mo        | $300/yr ($25/mo)    |
+| Commeta Pro       | $59/mo        | $600/yr ($50/mo)    |
+| Commeta Business  | $219/mo       | $2,340/yr ($195/mo) |
 
 For each product:
 
@@ -25,7 +25,7 @@ For each product:
 Important:
 - Every app plan is paid, including `Basic`
 - Every Stripe price used by the app must be a recurring price, not a one-time payment price
-- Create three separate Stripe test prices for the authenticated "Test Basic", "Test Pro", and "Test Max" buttons
+- Create three separate Stripe test prices for the authenticated "Test Basic", "Test Pro", and "Test Business" buttons
 - If you accidentally configure a one-time price, checkout will now fail fast instead of creating a one-off payment
 
 After creating all products, copy each **Price ID** (starts with `price_`) from the product detail page.

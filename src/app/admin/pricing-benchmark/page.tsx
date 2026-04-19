@@ -746,7 +746,7 @@ export default function PricingBenchmarkPage() {
               <TableRow>
                 <TableHead>Workflow</TableHead>
                 <TableHead className="text-right">Min ($)</TableHead>
-                <TableHead className="text-right">Max ($)</TableHead>
+                <TableHead className="text-right">Business ($)</TableHead>
                 <TableHead className="text-right">Avg ($)</TableHead>
                 <TableHead className="text-right">Runs</TableHead>
               </TableRow>

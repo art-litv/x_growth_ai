@@ -1,8 +1,9 @@
 "use client";
 
 import Script from "next/script";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef } from "react";
+import { trackCompleteRegistration } from "@/lib/meta-pixel/events";
 
 const META_PIXEL_ID = "1862968394390494";
 
@@ -22,6 +23,30 @@ function PixelRouteTracker() {
       window.fbq("track", "PageView");
     }
   }, [pathname, searchParams]);
+
+  return null;
+}
+
+function PixelRegistrationTracker() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const firedRef = useRef(false);
+
+  useEffect(() => {
+    if (firedRef.current) return;
+    if (searchParams.get("registered") !== "1") return;
+    firedRef.current = true;
+
+    trackCompleteRegistration();
+
+    // Strip the `registered` flag so reloads don't re-fire and it doesn't
+    // leak into downstream links.
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("registered");
+    const query = next.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  }, [pathname, router, searchParams]);
 
   return null;
 }
@@ -59,6 +84,9 @@ export function MetaPixel() {
       </noscript>
       <Suspense fallback={null}>
         <PixelRouteTracker />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PixelRegistrationTracker />
       </Suspense>
     </>
   );

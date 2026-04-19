@@ -124,9 +124,27 @@ export async function POST(request: Request) {
       request.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "";
 
     const isOnboarding = !userData?.onboarding_completed;
-    const successUrl = isOnboarding
-      ? `${origin}/onboarding?checkout_success=true`
-      : `${origin}/settings/billing?success=true`;
+
+    // Meta Pixel params so the landing page can fire StartTrial / Purchase
+    // with monetary context. Values are in major currency units.
+    const successParams = new URLSearchParams();
+    if (isOnboarding) {
+      successParams.set("checkout_success", "true");
+    } else {
+      successParams.set("success", "true");
+    }
+    if (trial) {
+      successParams.set("trial", "true");
+    }
+    if (typeof price.unit_amount === "number") {
+      successParams.set("value", (price.unit_amount / 100).toFixed(2));
+    }
+    if (price.currency) {
+      successParams.set("currency", price.currency.toUpperCase());
+    }
+
+    const successPath = isOnboarding ? "/onboarding" : "/settings/billing";
+    const successUrl = `${origin}${successPath}?${successParams.toString()}`;
     const cancelUrl = isOnboarding
       ? `${origin}/onboarding`
       : `${origin}/settings/billing?canceled=true`;
@@ -137,7 +155,9 @@ export async function POST(request: Request) {
 
     if (trial && (hasStartedSubscription || userData?.stripe_subscription_id)) {
       return NextResponse.json(
-        { error: "Free trial is only available before starting a subscription" },
+        {
+          error: "Free trial is only available before starting a subscription",
+        },
         { status: 409 },
       );
     }

@@ -300,7 +300,7 @@ export function XAgentPageClient({
   const totalSourceCount = groups.reduce((sum, g) => sum + g.source_count, 0);
   const needsSetup = totalSourceCount === 0 && !setupDismissed && runHistory.length === 0;
   const trialActionMessage =
-    "During the Max trial you can review Agentic Research, but running research, uploading sources, and sending posts to Content Machine unlock after the trial ends.";
+    "During the Business trial you can review Agentic Research, but running research, uploading sources, and sending posts to Content Machine unlock after the trial ends.";
   const formattedTrialEnd = trialEndsAt
     ? new Date(trialEndsAt).toLocaleDateString("en-US", {
         month: "long",
@@ -358,7 +358,7 @@ export function XAgentPageClient({
         </div>
         {trialLimited && (
           <div className="mt-4 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-700 dark:text-sky-300">
-            Max trial access is active
+            Business trial access is active
             {formattedTrialEnd ? ` until ${formattedTrialEnd}` : ""}. You can
             review the research workspace now. Running research, uploading
             sources, and moving results into Content Machine unlock after the

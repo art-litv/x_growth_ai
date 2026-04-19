@@ -23,6 +23,7 @@ import {
   normalizeSubscriptionStatus,
 } from "@/lib/plans/limits";
 import { TimezoneAutoSync } from "@/components/timezone-auto-sync";
+import { trackPurchase, trackStartTrial } from "@/lib/meta-pixel/events";
 
 import { Loader } from "@/components/ui/loader";
 
@@ -94,6 +95,9 @@ export default function OnboardingPage() {
 
     // Sync subscription from Stripe if returning from checkout
     const isCheckoutReturn = searchParams.get("checkout_success") === "true";
+    const isTrialCheckout = searchParams.get("trial") === "true";
+    const checkoutValueParam = searchParams.get("value");
+    const checkoutCurrencyParam = searchParams.get("currency");
 
     (async () => {
       if (isCheckoutReturn) {
@@ -102,6 +106,22 @@ export default function OnboardingPage() {
         } catch {
           // Webhook may have already synced — continue regardless
         }
+
+        const parsedValue = checkoutValueParam
+          ? Number.parseFloat(checkoutValueParam)
+          : undefined;
+        const value =
+          typeof parsedValue === "number" && Number.isFinite(parsedValue)
+            ? parsedValue
+            : undefined;
+        const currency = checkoutCurrencyParam ?? undefined;
+
+        if (isTrialCheckout) {
+          trackStartTrial({ value, currency });
+        } else if (typeof value === "number" && currency) {
+          trackPurchase({ value, currency });
+        }
+
         router.replace("/onboarding");
       }
 
@@ -112,7 +132,9 @@ export default function OnboardingPage() {
       if (user) {
         const { data } = await supabase
           .from("users")
-          .select("subscription_plan, subscription_status, plan_limits_override")
+          .select(
+            "subscription_plan, subscription_status, plan_limits_override",
+          )
           .eq("id", user.id)
           .single();
         if (data && isPlanName(data.subscription_plan)) {

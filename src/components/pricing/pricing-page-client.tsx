@@ -18,6 +18,12 @@ import {
   type PlanName,
   type SubscriptionStatus,
 } from "@/lib/plans/limits";
+import {
+  DEFAULT_BILLING_INTERVAL,
+  PLAN_DISPLAY,
+  YEARLY_DISCOUNT_LABEL,
+  type BillingInterval,
+} from "@/lib/plans/display";
 
 import { Loader } from "@/components/ui/loader";
 
@@ -27,37 +33,10 @@ interface PricingPageClientProps {
   mode?: "default" | "onboarding";
 }
 
-const PLAN_DISPLAY: Record<
-  "basic" | "pro" | "max",
-  {
-    label: string;
-    price: number;
-    annualPrice: number;
-    description: string;
-    icon: React.ReactNode;
-  }
-> = {
-  basic: {
-    label: "Basic",
-    price: 29,
-    annualPrice: 23,
-    description: "For aspiring creators just starting their journey.",
-    icon: <Zap className="h-5 w-5 text-blue-500" />,
-  },
-  pro: {
-    label: "Pro",
-    price: 59,
-    annualPrice: 47,
-    description: "For serious creators scaling their influence.",
-    icon: <Crown className="h-5 w-5 text-violet-500" />,
-  },
-  max: {
-    label: "Max",
-    price: 189,
-    annualPrice: 151,
-    description: "For power users, teams, and agencies at scale.",
-    icon: <Rocket className="h-5 w-5 text-amber-500" />,
-  },
+const PLAN_ICONS: Record<"basic" | "pro" | "max", React.ReactNode> = {
+  basic: <Zap className="h-5 w-5 text-blue-500" />,
+  pro: <Crown className="h-5 w-5 text-violet-500" />,
+  max: <Rocket className="h-5 w-5 text-amber-500" />,
 };
 
 type FeatureItem =
@@ -137,7 +116,9 @@ export function PricingPageClient({
   mode = "default",
 }: PricingPageClientProps) {
   const router = useRouter();
-  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [interval, setInterval] = useState<BillingInterval>(
+    DEFAULT_BILLING_INTERVAL,
+  );
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [loadingTrialPlan, setLoadingTrialPlan] = useState<string | null>(null);
   const [loadingTestPlan, setLoadingTestPlan] = useState<string | null>(null);
@@ -316,7 +297,7 @@ export function PricingPageClient({
             </span>
             {interval === "annual" && (
               <Badge className="absolute left-full top-1/2 ml-3 -translate-y-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
-                Save 20%
+                {YEARLY_DISCOUNT_LABEL}
               </Badge>
             )}
           </div>
@@ -327,6 +308,7 @@ export function PricingPageClient({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto px-6 pb-20 items-start">
         {planOrder.map((p, index) => {
           const display = PLAN_DISPLAY[p];
+          const icon = PLAN_ICONS[p];
           const features = PLAN_FEATURES[p];
           const isCurrent =
             !isOnboarding && hasCurrentSubscription && p === effectivePlan;
@@ -335,7 +317,7 @@ export function PricingPageClient({
           const isPopular = p === "pro";
           const canStartTrial = !hasCurrentSubscription && p === "pro";
           const price =
-            interval === "annual" ? display.annualPrice : display.price;
+            interval === "annual" ? display.annualPrice : display.monthlyPrice;
 
           return (
             <div key={p} className="relative">
@@ -368,9 +350,9 @@ export function PricingPageClient({
               >
                 {/* Plan name & description */}
                 <div className="flex items-center gap-2">
-                  {display.icon}
+                  {icon}
                   <h3 className="text-xl font-semibold text-foreground">
-                    {display.label}
+                    {display.name}
                   </h3>
                 </div>
                 <p className="text-muted-foreground text-sm mt-1">
@@ -389,9 +371,9 @@ export function PricingPageClient({
                   </div>
                   {interval === "annual" && (
                     <p className="text-xs text-muted-foreground mt-1.5">
-                      ${price * 12}/year &middot;{" "}
+                      ${display.annualPrice * 12}/year &middot;{" "}
                       <span className="text-primary">
-                        Save ${(display.price - display.annualPrice) * 12}/yr
+                        Yearly discount: {YEARLY_DISCOUNT_LABEL}
                       </span>
                     </p>
                   )}
@@ -510,7 +492,7 @@ export function PricingPageClient({
                     ) : isDowngrade ? (
                       "Downgrade"
                     ) : (
-                      `Choose ${display.label}`
+                      `Choose ${display.name}`
                     )}
                   </Button>
                   {!isOnboarding && (
@@ -528,7 +510,7 @@ export function PricingPageClient({
                       {loadingTestPlan === p ? (
                         <Loader className="h-4 w-4" />
                       ) : (
-                        `Test ${display.label}`
+                        `Test ${display.name}`
                       )}
                     </Button>
                   )}

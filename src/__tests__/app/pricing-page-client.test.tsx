@@ -20,7 +20,10 @@ describe("PricingPageClient", () => {
     expect(html).not.toContain("Try for Free");
     expect(html).toContain("Test Basic");
     expect(html).toContain("Test Pro");
-    expect(html).toContain("Test Max");
+    expect(html).toContain("Test Business");
+    expect(html).toContain("$25");
+    expect(html).toContain("$50");
+    expect(html).toContain("$195");
   });
 
   it("renders the free trial CTA only for the Pro plan when there is no current subscription", () => {
@@ -34,7 +37,7 @@ describe("PricingPageClient", () => {
     expect(html.match(/Try for Free/g)).toHaveLength(1);
     expect(html).toContain("Test Basic");
     expect(html).toContain("Test Pro");
-    expect(html).toContain("Test Max");
+    expect(html).toContain("Test Business");
   });
 
   it("hides test plan buttons in onboarding mode", () => {
@@ -48,6 +51,6 @@ describe("PricingPageClient", () => {
 
     expect(html).not.toContain("Test Basic");
     expect(html).not.toContain("Test Pro");
-    expect(html).not.toContain("Test Max");
+    expect(html).not.toContain("Test Business");
   });
 });

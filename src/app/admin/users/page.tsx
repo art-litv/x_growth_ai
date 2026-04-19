@@ -678,7 +678,7 @@ function PlanSelect({
             <span className={PLAN_COLORS.pro}>Pro</span>
           </SelectItem>
           <SelectItem value="max">
-            <span className={PLAN_COLORS.max}>Max</span>
+            <span className={PLAN_COLORS.max}>Business</span>
           </SelectItem>
         </SelectContent>
       </Select>

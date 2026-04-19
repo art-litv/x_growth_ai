@@ -16,20 +16,33 @@ export async function GET(request: Request) {
         data: { user },
       } = await supabase.auth.getUser();
 
+      let isNewUser = false;
       if (user) {
         const serviceSupabase = await createServiceClient();
-        await ensureUserAndOrganizationAccess(serviceSupabase, user);
+        const result = await ensureUserAndOrganizationAccess(
+          serviceSupabase,
+          user,
+        );
+        isNewUser = result.isNewUser;
       }
+
+      const appendRegistered = (target: string) => {
+        if (!isNewUser) return target;
+        const separator = target.includes("?") ? "&" : "?";
+        return `${target}${separator}registered=1`;
+      };
 
       const forwardedHost = request.headers.get("x-forwarded-host");
       const isLocalEnv = process.env.NODE_ENV === "development";
 
       if (isLocalEnv) {
-        return NextResponse.redirect(`${origin}${next}`);
+        return NextResponse.redirect(appendRegistered(`${origin}${next}`));
       } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`);
+        return NextResponse.redirect(
+          appendRegistered(`https://${forwardedHost}${next}`),
+        );
       } else {
-        return NextResponse.redirect(`${origin}${next}`);
+        return NextResponse.redirect(appendRegistered(`${origin}${next}`));
       }
     }
   }

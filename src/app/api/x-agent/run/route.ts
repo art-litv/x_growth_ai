@@ -153,7 +153,7 @@ export async function POST(request: Request) {
             send({
               type: "error",
               message:
-                "Agentic Research is available on the Max plan. Upgrade to unlock this feature.",
+                "Agentic Research is available on the Business plan. Upgrade to unlock this feature.",
             });
             closeStream();
             return;
@@ -163,7 +163,7 @@ export async function POST(request: Request) {
             send({
               type: "error",
               message:
-                "Agentic Research runs unlock after the Max trial ends. During the trial you can review the workspace and existing results only.",
+                "Agentic Research runs unlock after the Business trial ends. During the trial you can review the workspace and existing results only.",
             });
             closeStream();
             return;
