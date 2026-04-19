@@ -7,7 +7,6 @@ import {
 import {
   countAuthorGroups,
   countLimitedAuthors,
-  countPublicListAuthors,
   getUserPlan,
 } from "@/lib/plans/limits";
 
@@ -39,19 +38,8 @@ vi.mock("@/lib/plans/limits", async () => {
     getUserPlan: vi.fn(),
     countLimitedAuthors: vi.fn(),
     countAuthorGroups: vi.fn(),
-    countPublicListAuthors: vi.fn(),
   };
 });
-
-vi.mock("@/lib/authors/import-quota", () => ({
-  getAuthorImportQuota: vi.fn().mockResolvedValue({
-    userId: "user-1",
-    periodStart: new Date("2026-04-01T00:00:00.000Z"),
-    privateAuthorsImported: 12,
-    publicAuthorsImported: 250,
-  }),
-  getPublicMonthlyImportLimit: vi.fn().mockReturnValue(1200),
-}));
 
 vi.mock("@/components/settings/billing-page-client", () => ({
   BillingPageClient: vi.fn(() => null),
@@ -112,7 +100,6 @@ describe("BillingPage", () => {
 
     vi.mocked(countLimitedAuthors).mockResolvedValue(42);
     vi.mocked(countAuthorGroups).mockResolvedValue(4);
-    vi.mocked(countPublicListAuthors).mockResolvedValue(180);
 
     vi.mocked(createClient).mockResolvedValue({
       auth: {
@@ -171,15 +158,12 @@ describe("BillingPage", () => {
       subscriptionStatus: string;
       subscriptionPeriodEnd: string | null;
       usageResetAt: string | null;
-      publicAuthorsMonthlyLimit: number;
       usage: {
         authors: number;
         authorGroups: number;
         communities: number;
         topics: number;
         postsThisMonth: number;
-        publicAuthorsHeld: number;
-        publicAuthorsThisMonth: number;
       };
     }>;
     const secondRender = (await BillingPage()) as ReactElement<{
@@ -187,15 +171,12 @@ describe("BillingPage", () => {
       subscriptionStatus: string;
       subscriptionPeriodEnd: string | null;
       usageResetAt: string | null;
-      publicAuthorsMonthlyLimit: number;
       usage: {
         authors: number;
         authorGroups: number;
         communities: number;
         topics: number;
         postsThisMonth: number;
-        publicAuthorsHeld: number;
-        publicAuthorsThisMonth: number;
       };
     }>;
 
@@ -206,15 +187,12 @@ describe("BillingPage", () => {
       scheduledForCancellation: false,
       hasStripeBillingAccount: false,
       usageResetAt: "2026-05-01T00:00:00.000Z",
-      publicAuthorsMonthlyLimit: 1200,
       usage: {
         authors: 42,
         authorGroups: 4,
         communities: 7,
         topics: 9,
         postsThisMonth: 120,
-        publicAuthorsHeld: 180,
-        publicAuthorsThisMonth: 250,
       },
     });
     expect(secondRender.props).toMatchObject({
@@ -224,15 +202,12 @@ describe("BillingPage", () => {
       scheduledForCancellation: false,
       hasStripeBillingAccount: false,
       usageResetAt: "2026-06-01T00:00:00.000Z",
-      publicAuthorsMonthlyLimit: 1200,
       usage: {
         authors: 42,
         authorGroups: 4,
         communities: 7,
         topics: 9,
         postsThisMonth: 450,
-        publicAuthorsHeld: 180,
-        publicAuthorsThisMonth: 250,
       },
     });
   });

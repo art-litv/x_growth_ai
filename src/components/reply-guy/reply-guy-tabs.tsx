@@ -4,19 +4,17 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { MessageSquare, Send, Settings2, Bell, Ban } from "lucide-react";
+import { MessageSquare, Send, Settings2, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/components/ui/page-title";
 import { useReplyGuy } from "./reply-guy-context";
 import { ContentSourcePriorityDialog } from "./content-source-priority-dialog";
-import { NotificationSettingsDialog } from "./notification-settings-dialog";
 import { BlacklistSettingsDialog } from "./blacklist-settings-dialog";
 export function ReplyGuyTabs() {
   const pathname = usePathname();
   const { queueCount, unansweredCount } = useReplyGuy();
   const [priorityDialogManuallyOpen, setPriorityDialogManuallyOpen] =
     useState(false);
-  const [notificationDialogOpen, setNotificationDialogOpen] = useState(false);
   const [blacklistDialogOpen, setBlacklistDialogOpen] = useState(false);
 
   const tabs = [
@@ -53,15 +51,6 @@ export function ReplyGuyTabs() {
           />
         </div>
         <div className="flex gap-2">
-          {/* Mobile: icon-only buttons */}
-          <Button
-            variant="outline"
-            size="icon"
-            className="md:hidden"
-            onClick={() => setNotificationDialogOpen(true)}
-          >
-            <Bell className="h-4 w-4" />
-          </Button>
           <Button
             variant="outline"
             size="icon"
@@ -79,15 +68,6 @@ export function ReplyGuyTabs() {
             <Ban className="h-4 w-4" />
           </Button>
           {/* Desktop: all buttons with labels */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="hidden md:flex gap-2"
-            onClick={() => setNotificationDialogOpen(true)}
-          >
-            <Bell className="h-4 w-4" />
-            Notifications
-          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -138,11 +118,6 @@ export function ReplyGuyTabs() {
       <ContentSourcePriorityDialog
         open={priorityDialogOpen}
         onOpenChange={setPriorityDialogManuallyOpen}
-      />
-
-      <NotificationSettingsDialog
-        open={notificationDialogOpen}
-        onOpenChange={setNotificationDialogOpen}
       />
 
       <BlacklistSettingsDialog

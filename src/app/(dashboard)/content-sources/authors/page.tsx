@@ -6,6 +6,7 @@ import {
   getAuthorImportQuota,
   getNextImportQuotaResetDate,
   getPrivateMonthlyImportLimit,
+  getPublicMonthlyImportLimit,
 } from "@/lib/authors/import-quota";
 import { getUserPlan } from "@/lib/plans/limits";
 
@@ -24,6 +25,10 @@ export default async function AuthorsPage() {
     getUserPlan(supabase, user.id),
   ]);
   const privateMonthlyLimit = getPrivateMonthlyImportLimit(
+    userPlan.plan,
+    userPlan.planLimitsOverride,
+  );
+  const publicMonthlyLimit = getPublicMonthlyImportLimit(
     userPlan.plan,
     userPlan.planLimitsOverride,
   );
@@ -137,6 +142,11 @@ export default async function AuthorsPage() {
           privateMonthlyLimit - authorImportQuota.privateAuthorsImported,
         ),
         privateMonthlyLimit,
+        remainingPublic: Math.max(
+          0,
+          publicMonthlyLimit - authorImportQuota.publicAuthorsImported,
+        ),
+        publicMonthlyLimit,
         resetDate: getNextImportQuotaResetDate(
           authorImportQuota.periodStart,
         ).toISOString(),

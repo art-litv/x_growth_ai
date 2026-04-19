@@ -13,10 +13,6 @@
       "schedule": "*/5 * * * *"
     },
     {
-      "path": "/api/cron/new-posts-reminder",
-      "schedule": "* * * * *"
-    },
-    {
       "path": "/api/cron/x-agent-daily-run",
       "schedule": "* * * * *"
     },

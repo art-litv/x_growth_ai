@@ -1,7 +1,4 @@
-import {
-  getLocalDateKey,
-  getLocalTimeKey,
-} from "@/lib/notifications/reminder-settings";
+import { getLocalDateKey, getLocalTimeKey } from "@/lib/datetime/local-time";
 
 const META_PREFIX = "<!-- x-agent-meta:";
 const META_SUFFIX = "-->";

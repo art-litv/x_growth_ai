@@ -28,11 +28,6 @@ vi.mock("@react-email/components", () => ({
   render: vi.fn().mockResolvedValue("<html>mock email</html>"),
 }));
 
-// Mock email templates
-vi.mock("@/lib/email/new-posts-available", () => ({
-  NewPostsAvailableEmail: vi.fn().mockReturnValue(null),
-}));
-
 vi.mock("@/lib/email/pending-replies", () => ({
   PendingRepliesEmail: vi.fn().mockReturnValue(null),
 }));

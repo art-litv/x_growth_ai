@@ -36,6 +36,8 @@ describe("BillingPageClient", () => {
     expect(html).not.toContain("Manage billing");
     expect(html).not.toContain("Managed via Stripe");
     expect(html).not.toContain("Billing Portal");
+    expect(html).not.toContain("Public imports");
+    expect(html).not.toContain("Public-list authors");
     expect(html).toContain("Access ends");
     expect(html).toContain("View Plans");
   });

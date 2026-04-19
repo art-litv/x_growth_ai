@@ -34,6 +34,8 @@ interface AuthorsPageProps {
   authorImportQuota: {
     remainingPrivate: number;
     privateMonthlyLimit: number;
+    remainingPublic: number;
+    publicMonthlyLimit: number;
     resetDate: string;
   };
 }

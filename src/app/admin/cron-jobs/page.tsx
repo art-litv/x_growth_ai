@@ -51,10 +51,8 @@ const JOB_TYPE_LABELS: Record<string, string> = {
 };
 
 const AVAILABLE_CRON_JOBS = [
-  { value: "fetch-posts", label: "Fetch Posts" },
   { value: "generate-posts", label: "Generate Posts" },
   { value: "check-post-replies", label: "Check Replies" },
-  { value: "new-posts-reminder", label: "New Posts Reminder" },
   { value: "scheduled-posts-reminder", label: "Post Reminder" },
   { value: "x-agent-daily-run", label: "X Agent Daily Run" },
   { value: "autopost", label: "Autopost" },

@@ -114,6 +114,8 @@ interface AuthorsTabProps {
   authorImportQuota: {
     remainingPrivate: number;
     privateMonthlyLimit: number;
+    remainingPublic: number;
+    publicMonthlyLimit: number;
     resetDate: string;
   };
   onAuthorsChange: (authors: ContentAuthor[]) => void;
@@ -175,6 +177,9 @@ export function AuthorsTab({
   const [remainingPrivateImports, setRemainingPrivateImports] = useState(
     authorImportQuota.remainingPrivate,
   );
+  const [remainingPublicImports, setRemainingPublicImports] = useState(
+    authorImportQuota.remainingPublic,
+  );
 
   // Groups state
   const [groups, setGroups] = useState<AuthorGroup[]>([]);
@@ -225,10 +230,15 @@ export function AuthorsTab({
   const privateImportQuotaLabel = limitedFreeTrial
     ? "Private list imports are unavailable during the free trial"
     : `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} authors from private groups can be added this month`;
+  const publicImportQuotaLabel = `${remainingPublicImports} / ${authorImportQuota.publicMonthlyLimit} authors from public groups can be added this month`;
 
   useEffect(() => {
     setRemainingPrivateImports(authorImportQuota.remainingPrivate);
   }, [authorImportQuota.remainingPrivate]);
+
+  useEffect(() => {
+    setRemainingPublicImports(authorImportQuota.remainingPublic);
+  }, [authorImportQuota.remainingPublic]);
 
   useEffect(() => {
     loadGroups();
@@ -473,8 +483,11 @@ export function AuthorsTab({
       );
 
       if (res.ok) {
-        const { group } = await res.json();
+        const { authorsAdded, group } = await res.json();
         setGroups([...groups, group]);
+        setRemainingPublicImports((current) =>
+          Math.max(0, current - authorsAdded),
+        );
 
         // Fetch the newly stored authors for this group
         const { data: newAuthors } = await supabase
@@ -979,6 +992,19 @@ export function AuthorsTab({
                 {limitedFreeTrial
                   ? "Free trials allow one public list total."
                   : `Private list imports reset on ${formatResetDate(authorImportQuota.resetDate)}.`}
+              </p>
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div className="inline-flex items-center rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground cursor-default">
+                {publicImportQuotaLabel}
+              </div>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-[260px]">
+              <p className="text-xs">
+                Public list imports reset on{" "}
+                {formatResetDate(authorImportQuota.resetDate)}.
               </p>
             </TooltipContent>
           </Tooltip>

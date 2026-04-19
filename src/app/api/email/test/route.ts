@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { Resend } from "resend";
-import { NewPostsAvailableEmail } from "@/lib/email/new-posts-available";
 import { PendingRepliesEmail } from "@/lib/email/pending-replies";
 import { ScheduledPostsReminderEmail } from "@/lib/email/scheduled-posts-reminder";
 
@@ -37,13 +36,12 @@ function getTemplateConfig(template: string) {
           isEvening: true,
         }),
       };
-    case "new-posts-available":
     default:
       return {
-        subject: "🔥 Stay on track: 3 new posts are ready",
-        react: NewPostsAvailableEmail({
-          postCount: 3,
-          repliesUrl: `${appUrl}/reply-guy/new-posts`,
+        subject: "💬 4 replies ready to publish!",
+        react: PendingRepliesEmail({
+          replyCount: 4,
+          publishedUrl: `${appUrl}/published`,
         }),
       };
   }
@@ -75,8 +73,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No email found" }, { status: 400 });
     }
 
-    // Parse template from body (default to new-posts-available for backwards compat)
-    let template = "new-posts-available";
+    let template = "pending-replies";
     try {
       const body = await req.json();
       if (body?.template) {

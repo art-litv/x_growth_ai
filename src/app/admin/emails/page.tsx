@@ -10,12 +10,6 @@ import { Loader } from "@/components/ui/loader";
 
 const templates = [
   {
-    id: "new-posts-available",
-    name: "Daily Goals Reminder",
-    description:
-      "Reminds users to engage with queued new posts so they stay on pace with their daily goals. Uses mock data: 3 posts.",
-  },
-  {
     id: "pending-replies",
     name: "Pending Replies",
     description:
