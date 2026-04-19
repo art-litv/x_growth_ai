@@ -3,6 +3,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Analytics } from "@vercel/analytics/next";
+import { MetaPixel } from "@/components/meta-pixel";
 
 export const metadata: Metadata = {
   title: "Commeta",
@@ -32,6 +33,7 @@ export default function RootLayout({
           {children}
           <Toaster />
           <Analytics />
+          <MetaPixel />
         </ThemeProvider>
       </body>
     </html>
