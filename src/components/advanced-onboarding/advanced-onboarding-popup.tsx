@@ -22,6 +22,7 @@ interface AdvancedOnboardingPopupProps {
   popupPosition: PopupPosition;
   onPass: () => void;
   onSkip: () => void;
+  onSkipStep: () => void;
 }
 
 export function AdvancedOnboardingPopup({
@@ -32,6 +33,7 @@ export function AdvancedOnboardingPopup({
   popupPosition,
   onPass,
   onSkip,
+  onSkipStep,
 }: AdvancedOnboardingPopupProps) {
   const activeSequence = getSequence(activeSequenceId);
 
@@ -66,7 +68,7 @@ export function AdvancedOnboardingPopup({
           </div>
         </div>
       ) : currentStep ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-semibold">{activeSequence?.title}</span>
             <span className="text-xs text-muted-foreground">
@@ -74,6 +76,9 @@ export function AdvancedOnboardingPopup({
             </span>
           </div>
           <p className="text-sm text-muted-foreground">{currentStep.text}</p>
+          <Button size="sm" variant="outline" onClick={onSkipStep}>
+            Skip step
+          </Button>
         </div>
       ) : null}
     </div>

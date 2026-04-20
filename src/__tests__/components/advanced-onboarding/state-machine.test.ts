@@ -332,6 +332,36 @@ describe("advanced-onboarding state machine", () => {
       expect(next.activeSequenceId).toBe("topics-setup");
       expect(next.activeStepIndex).toBe(0);
     });
+
+    it("supports skipping a middle step by advancing to the next one", () => {
+      const state: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        activeSequenceId: "topics-setup",
+        activeStepIndex: 1,
+      };
+
+      const next = advanceStep(state);
+      expect(next.activeSequenceId).toBe("topics-setup");
+      expect(next.activeStepIndex).toBe(2);
+    });
+
+    it("supports skipping the last step by completing the sequence", () => {
+      const topicsSteps = getSequence("topics-setup")!.steps.length;
+      const state: StoredOnboardingState = {
+        ...EMPTY_STATE,
+        completedSequenceIds: ["authors-setup"],
+        activeSequenceId: "topics-setup",
+        activeStepIndex: topicsSteps - 1,
+      };
+
+      const next = advanceStep(state);
+      expect(next.completedSequenceIds).toEqual([
+        "authors-setup",
+        "topics-setup",
+      ]);
+      expect(next.activeSequenceId).toBe("reply-guy-setup");
+      expect(next.activeStepIndex).toBe(0);
+    });
   });
 
   describe("handleTargetClick / completeActionStep", () => {

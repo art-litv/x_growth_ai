@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -40,8 +39,6 @@ export function AdvancedOnboardingProvider({
   const [targetElements, setTargetElements] = useState<
     Partial<Record<AdvancedOnboardingTargetId, HTMLElement | null>>
   >({});
-  const targetElementsRef = useRef(targetElements);
-  targetElementsRef.current = targetElements;
   const [showCelebrationDialog, setShowCelebrationDialog] = useState(false);
   const [popupRect, setPopupRect] = useState<DOMRect | null>(null);
   const [dismissPrompt, setDismissPrompt] = useState<{
@@ -136,7 +133,7 @@ export function AdvancedOnboardingProvider({
         const nextSequence = getSequence(nextSequenceId);
         if (nextSequence && nextSequence.steps.length > 1) {
           const step1Target = nextSequence.steps[1].targetId;
-          if (targetElementsRef.current[step1Target]) {
+          if (targetElements[step1Target]) {
             startIndex = 1;
           }
         }
@@ -154,7 +151,7 @@ export function AdvancedOnboardingProvider({
         activeStepIndex: current.activeStepIndex + 1,
       };
     });
-  }, [setState]);
+  }, [setState, targetElements]);
 
   const handleTargetClick = useCallback(
     (targetId: AdvancedOnboardingTargetId) => {
@@ -181,6 +178,14 @@ export function AdvancedOnboardingProvider({
     },
     [advanceStep, currentStep],
   );
+
+  const skipCurrentStep = useCallback(() => {
+    if (!currentStep) {
+      return;
+    }
+
+    advanceStep();
+  }, [advanceStep, currentStep]);
 
   const markSequenceComplete = useCallback(
     (sequenceId: SequenceId) => {
@@ -238,7 +243,7 @@ export function AdvancedOnboardingProvider({
       let startIndex = 0;
       if (sequence && sequence.steps.length > 1) {
         const step1Target = sequence.steps[1].targetId;
-        if (targetElementsRef.current[step1Target]) {
+        if (targetElements[step1Target]) {
           startIndex = 1;
         }
       }
@@ -250,7 +255,7 @@ export function AdvancedOnboardingProvider({
         activeStepIndex: startIndex,
       };
     });
-  }, [setState, state.completedSequenceIds, state.skipped]);
+  }, [setState, state.completedSequenceIds, state.skipped, targetElements]);
 
   const skipOnboarding = useCallback(() => {
     setState((current) => ({
@@ -471,6 +476,7 @@ export function AdvancedOnboardingProvider({
                 popupPosition={popupPosition}
                 onPass={startOnboarding}
                 onSkip={skipOnboarding}
+                onSkipStep={skipCurrentStep}
               />
               {dismissPrompt && (
                 <>
