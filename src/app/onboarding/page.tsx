@@ -218,17 +218,19 @@ export default function OnboardingPage() {
       } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      await supabase
+      const { error } = await supabase
         .from("users")
         .update({ onboarding_completed: true })
         .eq("id", user.id);
+      if (error) throw error;
 
       // Clear saved data on completion
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(PROFILE_STORAGE_KEY);
 
       toast.success("Onboarding completed!");
-      router.push("/");
+      // Force a fresh navigation so middleware sees the updated onboarding state.
+      window.location.replace("/");
     } catch (error) {
       toast.error("Failed to complete onboarding");
       console.error(error);

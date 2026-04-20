@@ -181,6 +181,7 @@ export const ADMIN_LIMITS: PlanLimits = { ...PLAN_LIMITS.max };
 export const FREE_TRIAL_LIMITS_OVERRIDE: Partial<PlanLimits> = Object.freeze({
   maxAuthors: 0,
   maxAuthorGroups: 1,
+  maxCommunities: 1,
   maxPostsPerMonth: 3,
   maxDailyForceRefreshes: 2,
 });

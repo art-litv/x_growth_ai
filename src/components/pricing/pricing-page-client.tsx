@@ -109,6 +109,7 @@ const PLAN_FEATURES: Record<"basic" | "pro" | "max", FeatureItem[]> = {
 };
 
 const planOrder: ("basic" | "pro" | "max")[] = ["basic", "pro", "max"];
+const TRIAL_INTERVAL: BillingInterval = "monthly";
 
 export function PricingPageClient({
   currentPlan,
@@ -170,7 +171,11 @@ export function PricingPageClient({
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: targetPlan, interval, trial: true }),
+        body: JSON.stringify({
+          plan: targetPlan,
+          interval: TRIAL_INTERVAL,
+          trial: true,
+        }),
       });
       const data = await res.json();
       if (data.url) {

@@ -78,11 +78,15 @@ describe("POST /api/stripe/checkout", () => {
     });
     mockUserUpdateEq.mockResolvedValue({ error: null });
     mockCustomersCreate.mockResolvedValue({ id: "cus_123" });
-    mockPricesRetrieve.mockResolvedValue({
-      id: "price_pro_annual",
-      active: true,
-      recurring: { interval: "year" },
-    });
+    mockPricesRetrieve.mockImplementation((priceId: string) =>
+      Promise.resolve({
+        id: priceId,
+        active: true,
+        recurring: {
+          interval: priceId.includes("annual") ? "year" : "month",
+        },
+      }),
+    );
     mockCheckoutSessionCreate.mockResolvedValue({
       url: "https://checkout.stripe.test/session_123",
     });
@@ -175,6 +179,29 @@ describe("POST /api/stripe/checkout", () => {
       },
       metadata: { supabase_user_id: "user-1" },
     });
+  });
+
+  it("uses the monthly price for free trials even when annual is requested", async () => {
+    const { POST } = await import("@/app/api/stripe/checkout/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/checkout", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+        body: JSON.stringify({
+          plan: "pro",
+          interval: "annual",
+          trial: true,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockPricesRetrieve).toHaveBeenCalledWith("price_pro_monthly");
+    expect(mockCheckoutSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        line_items: [{ price: "price_pro_monthly", quantity: 1 }],
+      }),
+    );
   });
 
   it("reuses an existing customer and sends billing success urls for onboarded users", async () => {

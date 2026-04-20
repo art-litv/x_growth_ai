@@ -14,6 +14,9 @@ import {
   checkFeatureAllowed,
   checkNumericLimit,
   incrementPostCount,
+  createFreeTrialOverride,
+  getStoredOverrideAfterTrial,
+  isFreeTrialOverride,
 } from "@/lib/plans/limits";
 import {
   createMockSupabase,
@@ -74,6 +77,27 @@ describe("getEffectiveLimits", () => {
   it("does not allow overriding plan name", () => {
     const limits = getEffectiveLimits("basic", { plan: "max" } as any);
     expect(limits.plan).toBe("basic");
+  });
+});
+
+describe("free trial overrides", () => {
+  it("caps communities at 1 during the free trial", () => {
+    const override = createFreeTrialOverride({ maxCommunities: 20 });
+    const limits = getEffectiveLimits("max", override);
+
+    expect(isFreeTrialOverride(override)).toBe(true);
+    expect(limits.maxCommunities).toBe(1);
+    expect(limits.maxAuthors).toBe(0);
+    expect(limits.maxAuthorGroups).toBe(1);
+    expect(limits.maxPostsPerMonth).toBe(3);
+  });
+
+  it("restores the user's prior community override after the trial ends", () => {
+    const override = createFreeTrialOverride({ maxCommunities: 20 });
+
+    expect(getStoredOverrideAfterTrial(override)).toEqual({
+      maxCommunities: 20,
+    });
   });
 });
 

@@ -64,9 +64,13 @@ export async function POST(request: Request) {
       );
     }
 
+    const checkoutInterval = trial ? "monthly" : interval;
+
     const priceId = testPrice
       ? TEST_PLAN_TO_STRIPE_PRICE[plan]
-      : PLAN_TO_STRIPE_PRICE[plan]?.[interval as "monthly" | "annual"];
+      : PLAN_TO_STRIPE_PRICE[plan]?.[
+          checkoutInterval as "monthly" | "annual"
+        ];
     if (!priceId) {
       return NextResponse.json(
         { error: "Price not configured for this plan" },
