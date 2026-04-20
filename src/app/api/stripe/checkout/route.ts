@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { stripe } from "@/lib/stripe/client";
 import {
   PLAN_TO_STRIPE_PRICE,
-  TEST_PLAN_TO_STRIPE_PRICE,
   isCheckoutPlanName,
 } from "@/lib/stripe/config";
 import { getStripeTrialEnd } from "@/lib/stripe/subscription-sync";
@@ -24,8 +23,6 @@ export async function POST(request: Request) {
       plan,
       interval = "monthly",
       trial = false,
-      forceNewCustomer = false,
-      testPrice = false,
       replaceExistingSubscription = false,
     } = body;
 
@@ -44,40 +41,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (typeof forceNewCustomer !== "boolean") {
-      return NextResponse.json(
-        { error: "Invalid forceNewCustomer flag" },
-        { status: 400 },
-      );
-    }
-
-    if (typeof testPrice !== "boolean") {
-      return NextResponse.json(
-        { error: "Invalid testPrice flag" },
-        { status: 400 },
-      );
-    }
-
     if (typeof replaceExistingSubscription !== "boolean") {
       return NextResponse.json(
         { error: "Invalid replaceExistingSubscription flag" },
-        { status: 400 },
-      );
-    }
-
-    if (testPrice && !forceNewCustomer) {
-      return NextResponse.json(
-        { error: "Test prices require a fresh Stripe customer" },
-        { status: 400 },
-      );
-    }
-
-    if (replaceExistingSubscription && forceNewCustomer) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot replace an existing subscription while forcing a new customer",
-        },
         { status: 400 },
       );
     }
@@ -94,11 +60,8 @@ export async function POST(request: Request) {
 
     const checkoutInterval = trial ? "monthly" : interval;
 
-    const priceId = testPrice
-      ? TEST_PLAN_TO_STRIPE_PRICE[plan]
-      : PLAN_TO_STRIPE_PRICE[plan]?.[
-          checkoutInterval as "monthly" | "annual"
-        ];
+    const priceId =
+      PLAN_TO_STRIPE_PRICE[plan]?.[checkoutInterval as "monthly" | "annual"];
     if (!priceId) {
       return NextResponse.json(
         { error: "Price not configured for this plan" },
@@ -135,7 +98,7 @@ export async function POST(request: Request) {
 
     let customerId = userData?.stripe_customer_id;
 
-    if (forceNewCustomer || !customerId) {
+    if (!customerId) {
       const customer = await stripe.customers.create({
         email: userData?.email || user.email,
         name: userData?.full_name || undefined,
@@ -143,12 +106,10 @@ export async function POST(request: Request) {
       });
       customerId = customer.id;
 
-      if (!forceNewCustomer) {
-        await supabase
-          .from("users")
-          .update({ stripe_customer_id: customerId })
-          .eq("id", user.id);
-      }
+      await supabase
+        .from("users")
+        .update({ stripe_customer_id: customerId })
+        .eq("id", user.id);
     }
 
     // Create checkout session
@@ -223,21 +184,6 @@ export async function POST(request: Request) {
 
       sessionMetadata.replace_existing_subscription_id =
         userData.stripe_subscription_id;
-    }
-
-    if (forceNewCustomer) {
-      sessionMetadata.force_new_customer = "true";
-      sessionMetadata.test_price = testPrice ? "true" : "false";
-
-      if (userData?.stripe_customer_id) {
-        sessionMetadata.replace_existing_customer_id =
-          userData.stripe_customer_id;
-      }
-
-      if (userData?.stripe_subscription_id) {
-        sessionMetadata.replace_existing_subscription_id =
-          userData.stripe_subscription_id;
-      }
     }
 
     const session = await stripe.checkout.sessions.create({

@@ -18,9 +18,9 @@ describe("PricingPageClient", () => {
     );
 
     expect(html).not.toContain("Try for Free");
-    expect(html).toContain("Test Basic");
-    expect(html).toContain("Test Pro");
-    expect(html).toContain("Test Business");
+    expect(html).not.toContain("Test Basic");
+    expect(html).not.toContain("Test Pro");
+    expect(html).not.toContain("Test Business");
     expect(html).toContain("$25");
     expect(html).toContain("$50");
     expect(html).toContain("$195");
@@ -35,20 +35,6 @@ describe("PricingPageClient", () => {
     );
 
     expect(html.match(/Try for Free/g)).toHaveLength(1);
-    expect(html).toContain("Test Basic");
-    expect(html).toContain("Test Pro");
-    expect(html).toContain("Test Business");
-  });
-
-  it("hides test plan buttons in onboarding mode", () => {
-    const html = renderToStaticMarkup(
-      <PricingPageClient
-        currentPlan="basic"
-        subscriptionStatus="inactive"
-        mode="onboarding"
-      />,
-    );
-
     expect(html).not.toContain("Test Basic");
     expect(html).not.toContain("Test Pro");
     expect(html).not.toContain("Test Business");
