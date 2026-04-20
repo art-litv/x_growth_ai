@@ -4,6 +4,7 @@ const mockGetUser = vi.fn();
 const mockCustomersCreate = vi.fn();
 const mockCheckoutSessionCreate = vi.fn();
 const mockPricesRetrieve = vi.fn();
+const mockRetrieveSubscription = vi.fn();
 const mockUserSingle = vi.fn();
 const mockUserUpdateEq = vi.fn();
 const mockUserUpdate = vi.fn(() => ({ eq: mockUserUpdateEq }));
@@ -34,6 +35,9 @@ vi.mock("@/lib/stripe/client", () => ({
     },
     prices: {
       retrieve: (...args: unknown[]) => mockPricesRetrieve(...args),
+    },
+    subscriptions: {
+      retrieve: (...args: unknown[]) => mockRetrieveSubscription(...args),
     },
     checkout: {
       sessions: {
@@ -87,6 +91,10 @@ describe("POST /api/stripe/checkout", () => {
         },
       }),
     );
+    mockRetrieveSubscription.mockResolvedValue({
+      id: "sub_existing",
+      status: "trialing",
+    });
     mockCheckoutSessionCreate.mockResolvedValue({
       url: "https://checkout.stripe.test/session_123",
     });
@@ -285,6 +293,82 @@ describe("POST /api/stripe/checkout", () => {
         },
       }),
     );
+  });
+
+  it("reuses the existing Stripe customer and marks the trial subscription for replacement when switching to Basic", async () => {
+    mockUserSingle.mockResolvedValue({
+      data: {
+        stripe_customer_id: "cus_existing",
+        stripe_subscription_id: "sub_existing",
+        subscription_status: "trialing",
+        email: "owner@example.com",
+        full_name: "Owner User",
+        onboarding_completed: true,
+      },
+      error: null,
+    });
+
+    const { POST } = await import("@/app/api/stripe/checkout/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/checkout", {
+        method: "POST",
+        headers: { origin: "https://app.example.com" },
+        body: JSON.stringify({
+          plan: "basic",
+          interval: "annual",
+          replaceExistingSubscription: true,
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockCustomersCreate).not.toHaveBeenCalled();
+    expect(mockRetrieveSubscription).toHaveBeenCalledWith("sub_existing");
+    expect(mockCheckoutSessionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer: "cus_existing",
+        line_items: [{ price: "price_basic_annual", quantity: 1 }],
+        metadata: {
+          supabase_user_id: "user-1",
+          replace_existing_subscription_id: "sub_existing",
+        },
+      }),
+    );
+  });
+
+  it("rejects replacing an existing subscription when the current subscription is not trialing", async () => {
+    mockUserSingle.mockResolvedValue({
+      data: {
+        stripe_customer_id: "cus_existing",
+        stripe_subscription_id: "sub_existing",
+        subscription_status: "active",
+        email: "owner@example.com",
+        full_name: "Owner User",
+        onboarding_completed: true,
+      },
+      error: null,
+    });
+    mockRetrieveSubscription.mockResolvedValue({
+      id: "sub_existing",
+      status: "active",
+    });
+
+    const { POST } = await import("@/app/api/stripe/checkout/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/checkout", {
+        method: "POST",
+        body: JSON.stringify({
+          plan: "basic",
+          interval: "monthly",
+          replaceExistingSubscription: true,
+        }),
+      }),
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(data.error).toContain("free trials");
+    expect(mockCheckoutSessionCreate).not.toHaveBeenCalled();
   });
 
   it("rejects test prices when a fresh Stripe customer is not requested", async () => {

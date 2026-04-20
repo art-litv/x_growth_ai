@@ -26,6 +26,7 @@ export async function POST(request: Request) {
       trial = false,
       forceNewCustomer = false,
       testPrice = false,
+      replaceExistingSubscription = false,
     } = body;
 
     if (!plan || !isCheckoutPlanName(plan)) {
@@ -57,9 +58,36 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typeof replaceExistingSubscription !== "boolean") {
+      return NextResponse.json(
+        { error: "Invalid replaceExistingSubscription flag" },
+        { status: 400 },
+      );
+    }
+
     if (testPrice && !forceNewCustomer) {
       return NextResponse.json(
         { error: "Test prices require a fresh Stripe customer" },
+        { status: 400 },
+      );
+    }
+
+    if (replaceExistingSubscription && forceNewCustomer) {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot replace an existing subscription while forcing a new customer",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (replaceExistingSubscription && trial) {
+      return NextResponse.json(
+        {
+          error:
+            "Cannot start a free trial while replacing an existing subscription",
+        },
         { status: 400 },
       );
     }
@@ -169,6 +197,33 @@ export async function POST(request: Request) {
     const sessionMetadata: Record<string, string> = {
       supabase_user_id: user.id,
     };
+
+    if (replaceExistingSubscription) {
+      if (
+        plan !== "basic" ||
+        !userData?.stripe_customer_id ||
+        !userData?.stripe_subscription_id
+      ) {
+        return NextResponse.json(
+          { error: "Only active free trials can be switched to Basic" },
+          { status: 409 },
+        );
+      }
+
+      const currentSubscription = await stripe.subscriptions.retrieve(
+        userData.stripe_subscription_id,
+      );
+
+      if (currentSubscription.status !== "trialing") {
+        return NextResponse.json(
+          { error: "Only active free trials can be switched to Basic" },
+          { status: 409 },
+        );
+      }
+
+      sessionMetadata.replace_existing_subscription_id =
+        userData.stripe_subscription_id;
+    }
 
     if (forceNewCustomer) {
       sessionMetadata.force_new_customer = "true";

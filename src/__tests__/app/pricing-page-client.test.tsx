@@ -53,4 +53,16 @@ describe("PricingPageClient", () => {
     expect(html).not.toContain("Test Pro");
     expect(html).not.toContain("Test Business");
   });
+
+  it("shows Choose Basic instead of Downgrade while the user is trialing", () => {
+    const html = renderToStaticMarkup(
+      <PricingPageClient
+        currentPlan="pro"
+        subscriptionStatus="trialing"
+      />,
+    );
+
+    expect(html).toContain("Choose Basic");
+    expect(html).not.toContain(">Downgrade<");
+  });
 });

@@ -161,6 +161,32 @@ export function PricingPageClient({
     }
   }
 
+  async function handleChooseBasicDuringTrial() {
+    setLoadingPlan("basic");
+    try {
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: "basic",
+          interval,
+          trial: false,
+          replaceExistingSubscription: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        toast.error(data.error || "Failed to switch to Basic");
+      }
+    } catch {
+      toast.error("Failed to switch to Basic");
+    } finally {
+      setLoadingPlan(null);
+    }
+  }
+
   async function handleStartTrial(targetPlan: "basic" | "pro" | "max") {
     if (hasCurrentSubscription) {
       return;
@@ -319,6 +345,11 @@ export function PricingPageClient({
             !isOnboarding && hasCurrentSubscription && p === effectivePlan;
           const isDowngrade =
             !isOnboarding && hasCurrentSubscription && index < currentPlanIndex;
+          const isTrialChooseBasic =
+            !isOnboarding &&
+            subscriptionStatus === "trialing" &&
+            p === "basic" &&
+            !isCurrent;
           const isPopular = p === "pro";
           const canStartTrial = !hasCurrentSubscription && p === "pro";
           const price =
@@ -483,7 +514,9 @@ export function PricingPageClient({
                       loadingPortal
                     }
                     onClick={() => {
-                      if (isDowngrade) {
+                      if (isTrialChooseBasic) {
+                        handleChooseBasicDuringTrial();
+                      } else if (isDowngrade) {
                         handleManageBilling();
                       } else {
                         handleSubscribe(p);
@@ -494,6 +527,8 @@ export function PricingPageClient({
                       <Loader className="h-4 w-4" />
                     ) : isCurrent ? (
                       "Current Plan"
+                    ) : isTrialChooseBasic ? (
+                      "Choose Basic"
                     ) : isDowngrade ? (
                       "Downgrade"
                     ) : (
