@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -39,12 +40,14 @@ export function AdvancedOnboardingProvider({
   const [targetElements, setTargetElements] = useState<
     Partial<Record<AdvancedOnboardingTargetId, HTMLElement | null>>
   >({});
+  const targetElementsRef = useRef(targetElements);
   const [showCelebrationDialog, setShowCelebrationDialog] = useState(false);
   const [popupRect, setPopupRect] = useState<DOMRect | null>(null);
   const [dismissPrompt, setDismissPrompt] = useState<{
     x: number;
     y: number;
   } | null>(null);
+  const [isSessionActive, setIsSessionActive] = useState(false);
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -60,14 +63,17 @@ export function AdvancedOnboardingProvider({
     setState,
   );
   const {
-    currentStep,
-    currentTargetId,
-    activeTargetElement,
+    currentStep: storedCurrentStep,
+    currentTargetId: storedCurrentTargetId,
+    activeTargetElement: storedActiveTargetElement,
     allCompleted,
   } = useAdvancedOnboardingActiveTarget(
     state,
     targetElements,
   );
+  const currentStep = isSessionActive ? storedCurrentStep : null;
+  const currentTargetId = isSessionActive ? storedCurrentTargetId : null;
+  const activeTargetElement = isSessionActive ? storedActiveTargetElement : null;
 
   const shouldShowSidebarButton =
     hasLoadedInitialState && !state.skipped && !allCompleted;
@@ -76,6 +82,10 @@ export function AdvancedOnboardingProvider({
     state.introSeen ||
     state.activeSequenceId !== null ||
     state.completedSequenceIds.length > 0;
+
+  useEffect(() => {
+    targetElementsRef.current = targetElements;
+  }, [targetElements]);
 
   useEffect(() => {
     if (!allCompleted || state.celebrationSeen) {
@@ -133,7 +143,7 @@ export function AdvancedOnboardingProvider({
         const nextSequence = getSequence(nextSequenceId);
         if (nextSequence && nextSequence.steps.length > 1) {
           const step1Target = nextSequence.steps[1].targetId;
-          if (targetElements[step1Target]) {
+          if (targetElementsRef.current[step1Target]) {
             startIndex = 1;
           }
         }
@@ -151,7 +161,7 @@ export function AdvancedOnboardingProvider({
         activeStepIndex: current.activeStepIndex + 1,
       };
     });
-  }, [setState, targetElements]);
+  }, [setState]);
 
   const handleTargetClick = useCallback(
     (targetId: AdvancedOnboardingTargetId) => {
@@ -222,6 +232,9 @@ export function AdvancedOnboardingProvider({
       return;
     }
 
+    setIsSessionActive(true);
+    setDismissPrompt(null);
+
     const nextSequenceId = getNextIncompleteSequenceId(
       state.completedSequenceIds,
     );
@@ -245,7 +258,7 @@ export function AdvancedOnboardingProvider({
       let startIndex = hasActiveSequence ? current.activeStepIndex : 0;
       if (!hasActiveSequence && sequence && sequence.steps.length > 1) {
         const step1Target = sequence.steps[1].targetId;
-        if (targetElements[step1Target]) {
+        if (targetElementsRef.current[step1Target]) {
           startIndex = 1;
         }
       }
@@ -257,9 +270,11 @@ export function AdvancedOnboardingProvider({
         activeStepIndex: startIndex,
       };
     });
-  }, [setState, state.completedSequenceIds, state.skipped, targetElements]);
+  }, [setState, state.completedSequenceIds, state.skipped]);
 
   const skipOnboarding = useCallback(() => {
+    setIsSessionActive(false);
+    setDismissPrompt(null);
     setState((current) => ({
       ...current,
       introSeen: true,
@@ -270,6 +285,7 @@ export function AdvancedOnboardingProvider({
   }, [setState]);
 
   const pauseOnboarding = useCallback(() => {
+    setIsSessionActive(false);
     setState((current) => ({
       ...current,
       activeSequenceId: null,
@@ -279,6 +295,8 @@ export function AdvancedOnboardingProvider({
   }, [setState]);
 
   const resetOnboarding = useCallback(() => {
+    setIsSessionActive(false);
+    setDismissPrompt(null);
     setState(EMPTY_STATE);
     setShowCelebrationDialog(false);
   }, [setState]);

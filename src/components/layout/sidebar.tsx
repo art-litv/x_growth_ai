@@ -21,7 +21,6 @@ import {
   BadgeCheck,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -29,11 +28,6 @@ import { StreakStatus } from "@/components/streak-status";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { SidebarSkeleton } from "@/components/ui/sidebar-skeleton";
 import {
   Tooltip,
@@ -46,7 +40,6 @@ import type {
   OrganizationRole,
 } from "@/lib/organization/access";
 import {
-  canShowAdvancedOnboardingSidebarButton,
   canShowSidebarItem,
   canShowRestrictedSidebarItem,
   getSidebarAccountLabel,
@@ -152,7 +145,6 @@ export function Sidebar() {
   const [impersonation, setImpersonation] =
     useState<AdminImpersonationMeta | null>(null);
   const [isReturningToAdmin, setIsReturningToAdmin] = useState(false);
-  const [onboardingPopoverOpen, setOnboardingPopoverOpen] = useState(false);
   const advancedOnboarding = useAdvancedOnboarding();
 
   // lg breakpoint = 1024px — force collapse when viewport is md..lg
@@ -455,12 +447,6 @@ export function Sidebar() {
         })}`
       : "Free trial";
 
-  const onboardingCompleted = advancedOnboarding.allCompleted;
-  const hasStartedOnboarding = advancedOnboarding.hasStartedOnboarding;
-  const showOnboardingButton =
-    advancedOnboarding.shouldShowSidebarButton &&
-    canShowAdvancedOnboardingSidebarButton(userInfo?.subscriptionStatus);
-
   if (isLoadingPermissions) {
     return <SidebarSkeleton collapsed={isCollapsed} />;
   }
@@ -571,103 +557,6 @@ export function Sidebar() {
           {isCollapsed
             ? visibleNavigation.map((item) => renderCollapsedNavItem(item))
             : visibleNavigation.map((item) => renderNavItem(item))}
-          {showOnboardingButton && (
-            <div className="mt-2 border-t pt-2">
-              <div
-                className={cn(isCollapsed ? "flex justify-center" : "block")}
-              >
-                <Popover
-                  open={onboardingCompleted ? false : onboardingPopoverOpen}
-                  onOpenChange={setOnboardingPopoverOpen}
-                >
-                  <PopoverTrigger asChild>
-                    <Button
-                      ref={(element) =>
-                        advancedOnboarding.registerTarget(
-                          "sidebar-onboarding",
-                          element,
-                        )
-                      }
-                      variant="ghost"
-                      disabled={onboardingCompleted}
-                      className={cn(
-                        isCollapsed
-                          ? "h-10 w-10 rounded-lg p-0 text-foreground/90 hover:bg-accent hover:text-foreground"
-                          : "w-full justify-start gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground/90 hover:bg-accent hover:text-foreground",
-                        advancedOnboarding.isTargetActive(
-                          "sidebar-onboarding",
-                        ) && "relative z-[70]",
-                      )}
-                    >
-                      <Sparkles className="h-4 w-4 text-yellow-500" />
-                      {!isCollapsed && (
-                        <span
-                          className={cn(onboardingCompleted && "line-through")}
-                        >
-                          Onboarding
-                        </span>
-                      )}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    side="bottom"
-                    align={isCollapsed ? "center" : "start"}
-                    className="w-64 space-y-3 p-3"
-                  >
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold">
-                        {hasStartedOnboarding
-                          ? "Continue onboarding?"
-                          : "Start onboarding?"}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {hasStartedOnboarding
-                          ? "You can continue where you left off or reset the onboarding."
-                          : "This will guide you through the core setup steps in the app."}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setOnboardingPopoverOpen(false);
-                          advancedOnboarding.startOnboarding();
-                        }}
-                      >
-                        {hasStartedOnboarding ? "Continue" : "Start"}
-                      </Button>
-                      {hasStartedOnboarding ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          onClick={() => {
-                            setOnboardingPopoverOpen(false);
-                            advancedOnboarding.resetOnboarding();
-                          }}
-                        >
-                          Reset
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          onClick={() => {
-                            setOnboardingPopoverOpen(false);
-                            advancedOnboarding.skipOnboarding();
-                          }}
-                        >
-                          Skip
-                        </Button>
-                      )}
-                    </div>
-                  </PopoverContent>
-                </Popover>
-              </div>
-            </div>
-          )}
         </nav>
 
         {/* Admin link */}
