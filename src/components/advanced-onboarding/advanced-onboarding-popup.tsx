@@ -39,7 +39,7 @@ export function AdvancedOnboardingPopup({
 
   return (
     <div
-      className="fixed z-[80] w-80 rounded-xl border bg-background p-4 shadow-2xl"
+      className="fixed z-[90] w-80 rounded-xl border bg-background p-4 shadow-2xl"
       style={{
         left: popupPosition.left,
         top: popupPosition.top,

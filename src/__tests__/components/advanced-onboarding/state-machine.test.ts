@@ -80,15 +80,17 @@ function startOnboarding(
   );
   if (!nextSequenceId) return null;
 
-  const sequenceId =
-    current.activeSequenceId && getSequence(current.activeSequenceId)
-      ? current.activeSequenceId
-      : nextSequenceId;
+  const hasActiveSequence =
+    current.activeSequenceId !== null &&
+    getSequence(current.activeSequenceId) !== null;
+  const sequenceId = hasActiveSequence
+    ? current.activeSequenceId
+    : nextSequenceId;
 
   const sequence = getSequence(sequenceId);
 
-  let startIndex = 0;
-  if (sequence && sequence.steps.length > 1) {
+  let startIndex = hasActiveSequence ? current.activeStepIndex : 0;
+  if (!hasActiveSequence && sequence && sequence.steps.length > 1) {
     const step1Target = sequence.steps[1].targetId;
     if (targetElements[step1Target]) {
       startIndex = 1;
@@ -192,8 +194,7 @@ describe("advanced-onboarding state machine", () => {
       const next = startOnboarding(state);
       expect(next).not.toBeNull();
       expect(next!.activeSequenceId).toBe("topics-setup");
-      // startOnboarding always resets to 0 (or 1 with skip)
-      expect(next!.activeStepIndex).toBe(0);
+      expect(next!.activeStepIndex).toBe(2);
     });
 
     it("skips step 0 when step 1 target is already in DOM", () => {

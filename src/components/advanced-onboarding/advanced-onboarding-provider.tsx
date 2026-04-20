@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -40,8 +39,6 @@ export function AdvancedOnboardingProvider({
   const [targetElements, setTargetElements] = useState<
     Partial<Record<AdvancedOnboardingTargetId, HTMLElement | null>>
   >({});
-  const targetElementsRef = useRef(targetElements);
-  targetElementsRef.current = targetElements;
   const [showCelebrationDialog, setShowCelebrationDialog] = useState(false);
   const [popupRect, setPopupRect] = useState<DOMRect | null>(null);
   const [dismissPrompt, setDismissPrompt] = useState<{
@@ -136,7 +133,7 @@ export function AdvancedOnboardingProvider({
         const nextSequence = getSequence(nextSequenceId);
         if (nextSequence && nextSequence.steps.length > 1) {
           const step1Target = nextSequence.steps[1].targetId;
-          if (targetElementsRef.current[step1Target]) {
+          if (targetElements[step1Target]) {
             startIndex = 1;
           }
         }
@@ -154,7 +151,7 @@ export function AdvancedOnboardingProvider({
         activeStepIndex: current.activeStepIndex + 1,
       };
     });
-  }, [setState]);
+  }, [setState, targetElements]);
 
   const handleTargetClick = useCallback(
     (targetId: AdvancedOnboardingTargetId) => {
@@ -234,19 +231,21 @@ export function AdvancedOnboardingProvider({
     }
 
     setState((current) => {
-      const sequenceId =
-        current.activeSequenceId && getSequence(current.activeSequenceId)
-          ? current.activeSequenceId
-          : nextSequenceId;
+      const hasActiveSequence =
+        current.activeSequenceId !== null &&
+        getSequence(current.activeSequenceId) !== null;
+      const sequenceId = hasActiveSequence
+        ? current.activeSequenceId
+        : nextSequenceId;
 
       const sequence = getSequence(sequenceId);
 
-      // If step 1's target is already in the DOM (user is already on the
-      // right page), skip the "go to …" sidebar step.
-      let startIndex = 0;
-      if (sequence && sequence.steps.length > 1) {
+      // On a fresh start, if step 1's target is already in the DOM
+      // (user is already on the right page), skip the "go to …" sidebar step.
+      let startIndex = hasActiveSequence ? current.activeStepIndex : 0;
+      if (!hasActiveSequence && sequence && sequence.steps.length > 1) {
         const step1Target = sequence.steps[1].targetId;
-        if (targetElementsRef.current[step1Target]) {
+        if (targetElements[step1Target]) {
           startIndex = 1;
         }
       }
@@ -258,7 +257,7 @@ export function AdvancedOnboardingProvider({
         activeStepIndex: startIndex,
       };
     });
-  }, [setState, state.completedSequenceIds, state.skipped]);
+  }, [setState, state.completedSequenceIds, state.skipped, targetElements]);
 
   const skipOnboarding = useCallback(() => {
     setState((current) => ({
@@ -313,8 +312,17 @@ export function AdvancedOnboardingProvider({
   const activePopupRect = mounted && activeTargetElement ? popupRect : null;
 
   const popupPosition = useMemo(
-    () => (activePopupRect ? getPopupPosition(activePopupRect) : null),
-    [activePopupRect],
+    () =>
+      activePopupRect
+        ? getPopupPosition(activePopupRect)
+        : currentStep
+          ? {
+              left: window.innerWidth / 2,
+              top: window.innerHeight / 2,
+              transform: "translate(-50%, -50%)",
+            }
+          : null,
+    [activePopupRect, currentStep],
   );
   const spotlightRect = useMemo(() => {
     if (!activePopupRect) {
@@ -372,105 +380,107 @@ export function AdvancedOnboardingProvider({
       {children}
       {mounted &&
       currentStep &&
-      activePopupRect &&
-      popupPosition &&
-      spotlightRect
+      popupPosition
         ? createPortal(
             <>
-              {/* Dimmed overlay panels — clicking opens a dismiss prompt */}
-              {(
-                [
-                  {
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: spotlightRect.top,
-                  },
-                  {
-                    top: spotlightRect.top,
-                    left: 0,
-                    height: spotlightRect.bottom - spotlightRect.top,
-                    width: spotlightRect.left,
-                  },
-                  {
-                    top: spotlightRect.top,
-                    left: spotlightRect.right,
-                    right: 0,
-                    height: spotlightRect.bottom - spotlightRect.top,
-                  },
-                  {
-                    top: spotlightRect.bottom,
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                  },
-                ] as const
-              ).map((panel, i) => (
-                <div
-                  key={i}
-                  className="fixed z-[60] bg-black/45 cursor-pointer"
-                  style={panel}
-                  onClick={(e) => {
-                    setDismissPrompt({ x: e.clientX, y: e.clientY });
-                  }}
-                />
-              ))}
-              <div
-                className="pointer-events-none fixed z-[65] rounded-xl ring-2 ring-primary/60 ring-offset-2 ring-offset-background/80"
-                style={{
-                  top: spotlightRect.top,
-                  left: spotlightRect.left,
-                  width: spotlightRect.right - spotlightRect.left,
-                  height: spotlightRect.bottom - spotlightRect.top,
-                  borderRadius: spotlightRadius,
-                }}
-              />
-              {[
-                {
-                  key: "top-left",
-                  top: spotlightRect.top,
-                  left: spotlightRect.left,
-                  background: `radial-gradient(circle at bottom right, transparent ${
-                    spotlightRadius - 1
-                  }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
-                },
-                {
-                  key: "top-right",
-                  top: spotlightRect.top,
-                  left: spotlightRect.right - spotlightRadius,
-                  background: `radial-gradient(circle at bottom left, transparent ${
-                    spotlightRadius - 1
-                  }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
-                },
-                {
-                  key: "bottom-left",
-                  top: spotlightRect.bottom - spotlightRadius,
-                  left: spotlightRect.left,
-                  background: `radial-gradient(circle at top right, transparent ${
-                    spotlightRadius - 1
-                  }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
-                },
-                {
-                  key: "bottom-right",
-                  top: spotlightRect.bottom - spotlightRadius,
-                  left: spotlightRect.right - spotlightRadius,
-                  background: `radial-gradient(circle at top left, transparent ${
-                    spotlightRadius - 1
-                  }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
-                },
-              ].map((corner) => (
-                <div
-                  key={corner.key}
-                  className="fixed z-[61]"
-                  style={{
-                    top: corner.top,
-                    left: corner.left,
-                    width: spotlightRadius,
-                    height: spotlightRadius,
-                    background: corner.background,
-                  }}
-                />
-              ))}
+              {activePopupRect && spotlightRect ? (
+                <>
+                  {/* Dimmed overlay panels — clicking opens a dismiss prompt */}
+                  {(
+                    [
+                      {
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: spotlightRect.top,
+                      },
+                      {
+                        top: spotlightRect.top,
+                        left: 0,
+                        height: spotlightRect.bottom - spotlightRect.top,
+                        width: spotlightRect.left,
+                      },
+                      {
+                        top: spotlightRect.top,
+                        left: spotlightRect.right,
+                        right: 0,
+                        height: spotlightRect.bottom - spotlightRect.top,
+                      },
+                      {
+                        top: spotlightRect.bottom,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                      },
+                    ] as const
+                  ).map((panel, i) => (
+                    <div
+                      key={i}
+                      className="fixed z-[60] bg-black/45 cursor-pointer"
+                      style={panel}
+                      onClick={(e) => {
+                        setDismissPrompt({ x: e.clientX, y: e.clientY });
+                      }}
+                    />
+                  ))}
+                  <div
+                    className="pointer-events-none fixed z-[65] rounded-xl ring-2 ring-primary/60 ring-offset-2 ring-offset-background/80"
+                    style={{
+                      top: spotlightRect.top,
+                      left: spotlightRect.left,
+                      width: spotlightRect.right - spotlightRect.left,
+                      height: spotlightRect.bottom - spotlightRect.top,
+                      borderRadius: spotlightRadius,
+                    }}
+                  />
+                  {[
+                    {
+                      key: "top-left",
+                      top: spotlightRect.top,
+                      left: spotlightRect.left,
+                      background: `radial-gradient(circle at bottom right, transparent ${
+                        spotlightRadius - 1
+                      }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
+                    },
+                    {
+                      key: "top-right",
+                      top: spotlightRect.top,
+                      left: spotlightRect.right - spotlightRadius,
+                      background: `radial-gradient(circle at bottom left, transparent ${
+                        spotlightRadius - 1
+                      }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
+                    },
+                    {
+                      key: "bottom-left",
+                      top: spotlightRect.bottom - spotlightRadius,
+                      left: spotlightRect.left,
+                      background: `radial-gradient(circle at top right, transparent ${
+                        spotlightRadius - 1
+                      }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
+                    },
+                    {
+                      key: "bottom-right",
+                      top: spotlightRect.bottom - spotlightRadius,
+                      left: spotlightRect.right - spotlightRadius,
+                      background: `radial-gradient(circle at top left, transparent ${
+                        spotlightRadius - 1
+                      }px, rgba(0, 0, 0, 0.45) ${spotlightRadius}px)`,
+                    },
+                  ].map((corner) => (
+                    <div
+                      key={corner.key}
+                      className="fixed z-[61]"
+                      style={{
+                        top: corner.top,
+                        left: corner.left,
+                        width: spotlightRadius,
+                        height: spotlightRadius,
+                        background: corner.background,
+                      }}
+                    />
+                  ))}
+                </>
+              ) : null}
               <AdvancedOnboardingPopup
                 showIntroPrompt={false}
                 currentStep={currentStep}
@@ -485,11 +495,11 @@ export function AdvancedOnboardingProvider({
                 <>
                   {/* Invisible full-screen layer so clicking away closes the prompt */}
                   <div
-                    className="fixed inset-0 z-[80]"
+                    className="fixed inset-0 z-[89]"
                     onClick={() => setDismissPrompt(null)}
                   />
                   <div
-                    className="fixed z-[81] w-64 rounded-lg border bg-popover p-3 shadow-lg space-y-3"
+                    className="fixed z-[91] w-64 rounded-lg border bg-popover p-3 shadow-lg space-y-3"
                     style={{
                       left: Math.min(
                         dismissPrompt.x,
