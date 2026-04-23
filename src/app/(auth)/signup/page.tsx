@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle, Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 import { Loader } from "@/components/ui/loader";
+import { cn } from "@/lib/utils";
 import { signUp } from "../../login/actions";
 
 export default function SignUpPage() {
@@ -18,18 +19,50 @@ export default function SignUpPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [hasAcceptedTerms, setHasAcceptedTerms] = useState(false);
+  const [isConsentHighlighted, setIsConsentHighlighted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const consentContainerRef = useRef<HTMLDivElement | null>(null);
+  const consentHighlightTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (consentHighlightTimeoutRef.current !== null) {
+        window.clearTimeout(consentHighlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const showConsentRequiredFeedback = () => {
+    setConsentError(
+      "Check the Privacy Policy and Terms box before creating an account.",
+    );
+    setIsConsentHighlighted(true);
+
+    if (consentHighlightTimeoutRef.current !== null) {
+      window.clearTimeout(consentHighlightTimeoutRef.current);
+    }
+
+    consentHighlightTimeoutRef.current = window.setTimeout(() => {
+      setIsConsentHighlighted(false);
+      consentHighlightTimeoutRef.current = null;
+    }, 1800);
+
+    consentContainerRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+    consentContainerRef.current?.focus();
+  };
 
   const handleGoogleLogin = async () => {
     if (!hasAcceptedTerms) {
-      setConsentError(
-        "You must agree to the Privacy Policy and Terms before creating an account.",
-      );
+      showConsentRequiredFeedback();
       return;
     }
 
     setConsentError(null);
+    setIsConsentHighlighted(false);
     const supabase = createClient();
     await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -59,13 +92,12 @@ export default function SignUpPage() {
     }
 
     if (!hasAcceptedTerms) {
-      setConsentError(
-        "You must agree to the Privacy Policy and Terms before creating an account.",
-      );
+      showConsentRequiredFeedback();
       return;
     }
 
     setConsentError(null);
+    setIsConsentHighlighted(false);
     setIsLoading(true);
     const result = await signUp(formData);
     if (result?.error) {
@@ -179,7 +211,15 @@ export default function SignUpPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <div className="flex items-start space-x-3 rounded-lg border border-border/60 p-3">
+              <div
+                ref={consentContainerRef}
+                tabIndex={-1}
+                className={cn(
+                  "flex items-start space-x-3 rounded-lg border border-border/60 p-3 transition-all focus-visible:outline-none",
+                  isConsentHighlighted &&
+                    "border-red-500/80 bg-red-500/5 ring-2 ring-red-500/20",
+                )}
+              >
                 <Checkbox
                   id="signup-legal-consent"
                   checked={hasAcceptedTerms}
@@ -188,6 +228,7 @@ export default function SignUpPage() {
                     setHasAcceptedTerms(isChecked);
                     if (isChecked) {
                       setConsentError(null);
+                      setIsConsentHighlighted(false);
                     }
                   }}
                   disabled={isLoading}
@@ -224,9 +265,19 @@ export default function SignUpPage() {
             {error && <p className="text-sm text-red-500">{error}</p>}
             <Button
               type="submit"
-              className="w-full"
+              className={cn(
+                "w-full",
+                !hasAcceptedTerms && "opacity-50 hover:bg-primary",
+              )}
               size="lg"
-              disabled={isLoading || !hasAcceptedTerms}
+              disabled={isLoading}
+              aria-disabled={!hasAcceptedTerms}
+              onClick={(event) => {
+                if (!hasAcceptedTerms) {
+                  event.preventDefault();
+                  showConsentRequiredFeedback();
+                }
+              }}
             >
               {isLoading ? (
                 <>
@@ -253,9 +304,13 @@ export default function SignUpPage() {
           <Button
             onClick={handleGoogleLogin}
             variant="outline"
-            className="w-full"
+            className={cn(
+              "w-full",
+              !hasAcceptedTerms && "opacity-50 hover:bg-background",
+            )}
             size="lg"
-            disabled={isLoading || !hasAcceptedTerms}
+            disabled={isLoading}
+            aria-disabled={!hasAcceptedTerms}
           >
             <svg className="mr-2 h-5 w-5" viewBox="0 0 24 24">
               <path
