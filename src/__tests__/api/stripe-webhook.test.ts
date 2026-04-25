@@ -196,6 +196,54 @@ describe("POST /api/stripe/webhook", () => {
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-2");
   });
 
+  it("handles customer.subscription.updated by falling back to stripe_customer_id", async () => {
+    mockSelectSingle
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } })
+      .mockResolvedValueOnce({ data: { id: "user-3" }, error: null });
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.updated",
+      data: {
+        object: {
+          id: "sub_from_portal",
+          customer: "cus_456",
+          metadata: {},
+          status: "active",
+          cancel_at_period_end: true,
+          items: {
+            data: [
+              {
+                price: { id: "price_test_pro" },
+                current_period_end: 1_725_000_150,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_plan: "pro",
+        subscription_status: "active",
+        stripe_subscription_id: "sub_from_portal",
+        stripe_customer_id: "cus_456",
+        subscription_cancel_at_period_end: true,
+      }),
+    );
+    expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-3");
+  });
+
   it("resets usage when a renewed subscription advances to a new billing cycle", async () => {
     mockSelectMaybeSingle.mockResolvedValue({
       data: {
@@ -290,6 +338,51 @@ describe("POST /api/stripe/webhook", () => {
       }),
     );
     expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-1");
+  });
+
+  it("handles customer.subscription.deleted by falling back to stripe_customer_id", async () => {
+    mockSelectSingle
+      .mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } })
+      .mockResolvedValueOnce({ data: { id: "user-4" }, error: null });
+    mockSelectMaybeSingle.mockResolvedValue({
+      data: {
+        stripe_subscription_id: null,
+        plan_limits_override: null,
+        subscription_period_end: null,
+        monthly_post_reset_at: null,
+      },
+      error: null,
+    });
+    mockConstructEvent.mockReturnValue({
+      type: "customer.subscription.deleted",
+      data: {
+        object: {
+          id: "sub_from_portal",
+          customer: "cus_456",
+          metadata: {},
+        },
+      },
+    });
+
+    vi.resetModules();
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const response = await POST(
+      new Request("http://localhost/api/stripe/webhook", {
+        method: "POST",
+        headers: { "stripe-signature": "sig_123" },
+        body: "payload",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(mockUsersUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subscription_plan: "basic",
+        subscription_status: "canceled",
+        stripe_subscription_id: null,
+      }),
+    );
+    expect(mockUpdateEq).toHaveBeenCalledWith("id", "user-4");
   });
 
   it("ignores stale subscription updates after the user has switched to a new Stripe subscription", async () => {

@@ -1,8 +1,10 @@
+import type Stripe from "stripe";
 import { NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe/client";
 import { STRIPE_WEBHOOK_SECRET } from "@/lib/stripe/config";
 import {
   clearUserSubscriptionRecord,
+  getStripeSubscriptionCustomerId,
   syncUserSubscriptionRecord,
 } from "@/lib/stripe/subscription-sync";
 import { createClient } from "@supabase/supabase-js";
@@ -34,6 +36,42 @@ async function shouldIgnoreStaleSubscriptionEvent(
   return Boolean(
     currentSubscriptionId && currentSubscriptionId !== subscriptionId,
   );
+}
+
+async function resolveSubscriptionEventUserId(
+  subscription: Stripe.Subscription,
+) {
+  const metadataUserId = subscription.metadata?.supabase_user_id;
+  if (metadataUserId) {
+    return metadataUserId;
+  }
+
+  const { data: subscriptionUser } = await supabaseAdmin
+    .from("users")
+    .select("id")
+    .eq("stripe_subscription_id", subscription.id)
+    .single<{
+      id: string;
+    }>();
+
+  if (subscriptionUser?.id) {
+    return subscriptionUser.id;
+  }
+
+  const customerId = getStripeSubscriptionCustomerId(subscription);
+  if (!customerId) {
+    return null;
+  }
+
+  const { data: customerUser } = await supabaseAdmin
+    .from("users")
+    .select("id")
+    .eq("stripe_customer_id", customerId)
+    .single<{
+      id: string;
+    }>();
+
+  return customerUser?.id ?? null;
 }
 
 export async function POST(request: Request) {
@@ -117,26 +155,12 @@ export async function POST(request: Request) {
 
       case "customer.subscription.updated": {
         const subscription = event.data.object;
-        const userId = subscription.metadata?.supabase_user_id;
-        let targetUserId = userId;
+        const targetUserId =
+          await resolveSubscriptionEventUserId(subscription);
 
         if (!targetUserId) {
-          // Try to find user by stripe_subscription_id
-          const { data: user } = await supabaseAdmin
-            .from("users")
-            .select("id")
-            .eq("stripe_subscription_id", subscription.id)
-            .single();
-
-          if (!user) {
-            console.error(
-              "Could not find user for subscription",
-              subscription.id,
-            );
-            break;
-          }
-
-          targetUserId = user.id;
+          console.error("Could not find user for subscription", subscription.id);
+          break;
         }
 
         if (
@@ -155,6 +179,7 @@ export async function POST(request: Request) {
           supabase: supabaseAdmin,
           userId: targetUserId,
           subscription,
+          customerId: getStripeSubscriptionCustomerId(subscription),
         });
 
         console.log(
@@ -165,18 +190,8 @@ export async function POST(request: Request) {
 
       case "customer.subscription.deleted": {
         const subscription = event.data.object;
-        const userId = subscription.metadata?.supabase_user_id;
-
-        // Find user by metadata or by stripe_subscription_id
-        let targetUserId = userId;
-        if (!targetUserId) {
-          const { data: user } = await supabaseAdmin
-            .from("users")
-            .select("id")
-            .eq("stripe_subscription_id", subscription.id)
-            .single();
-          targetUserId = user?.id;
-        }
+        const targetUserId =
+          await resolveSubscriptionEventUserId(subscription);
 
         if (targetUserId) {
           if (
