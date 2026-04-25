@@ -10,16 +10,37 @@ import {
   getUserPlan,
 } from "@/lib/plans/limits";
 
+const mockSyncUserSubscriptionRecord = vi.fn();
+const mockClearUserSubscriptionRecord = vi.fn();
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(),
   createServiceClient: vi.fn(),
 }));
+
+vi.mock("@/lib/stripe/subscription-sync", async () => {
+  const actual =
+    await vi.importActual<typeof import("@/lib/stripe/subscription-sync")>(
+      "@/lib/stripe/subscription-sync",
+    );
+
+  return {
+    ...actual,
+    syncUserSubscriptionRecord: (...args: unknown[]) =>
+      mockSyncUserSubscriptionRecord(...args),
+    clearUserSubscriptionRecord: (...args: unknown[]) =>
+      mockClearUserSubscriptionRecord(...args),
+  };
+});
 
 vi.mock("@/lib/stripe/client", () => ({
   stripe: {
     subscriptions: {
       retrieve: vi.fn().mockResolvedValue({
         cancel_at_period_end: false,
+      }),
+      list: vi.fn().mockResolvedValue({
+        data: [],
       }),
     },
   },
@@ -97,6 +118,12 @@ function createSingleBuilder<T>(data: T) {
 describe("BillingPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSyncUserSubscriptionRecord.mockResolvedValue({
+      plan: "pro",
+      subscriptionStatus: "trialing",
+      subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+    });
+    mockClearUserSubscriptionRecord.mockResolvedValue(undefined);
 
     vi.mocked(countLimitedAuthors).mockResolvedValue(42);
     vi.mocked(countAuthorGroups).mockResolvedValue(4);
@@ -209,6 +236,84 @@ describe("BillingPage", () => {
         topics: 9,
         postsThisMonth: 450,
       },
+    });
+  });
+
+  it("marks billing as scheduled for cancellation when Stripe only resolves via customer id", async () => {
+    const mockRetrieve = vi.mocked(
+      (await import("@/lib/stripe/client")).stripe.subscriptions.retrieve,
+    );
+    const mockList = vi.mocked(
+      (await import("@/lib/stripe/client")).stripe.subscriptions.list,
+    );
+
+    vi.mocked(createServiceClient).mockResolvedValue({
+      from: vi.fn((table: string) => {
+        if (table === "user_communities") {
+          return createCountBuilder(7);
+        }
+        if (table === "categories") {
+          return createCountBuilder(9);
+        }
+        if (table === "users") {
+          return createSingleBuilder({
+            stripe_customer_id: "cus_123",
+            stripe_subscription_id: null,
+            subscription_cancel_at_period_end: false,
+            subscription_status: "trialing",
+          });
+        }
+        throw new Error(`Unexpected table ${table}`);
+      }),
+    });
+
+    vi.mocked(getUserPlan).mockResolvedValue({
+      plan: "pro",
+      isAdmin: false,
+      subscriptionStatus: "trialing",
+      subscriptionPeriodEnd: "2026-06-01T00:00:00.000Z",
+      usageResetAt: "2026-06-01T00:00:00.000Z",
+      monthlyPostCount: 12,
+      planLimitsOverride: null,
+    });
+
+    mockRetrieve.mockRejectedValueOnce(new Error("missing subscription id"));
+    mockList.mockResolvedValueOnce({
+      data: [
+        {
+          id: "sub_123",
+          status: "trialing",
+          cancel_at_period_end: true,
+          customer: "cus_123",
+          items: {
+            data: [
+              {
+                price: { id: "price_pro_monthly" },
+                current_period_end: 1_800_000_000,
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const { default: BillingPage } = await import(
+      "@/app/(dashboard)/settings/billing/page"
+    );
+
+    const render = (await BillingPage()) as ReactElement<{
+      scheduledForCancellation: boolean;
+      hasStripeBillingAccount: boolean;
+    }>;
+
+    expect(render.props).toMatchObject({
+      scheduledForCancellation: true,
+      hasStripeBillingAccount: true,
+    });
+    expect(mockList).toHaveBeenCalledWith({
+      customer: "cus_123",
+      status: "all",
+      limit: 10,
     });
   });
 });

@@ -11,10 +11,34 @@ import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 import { stripe } from "@/lib/stripe/client";
 import {
   clearUserSubscriptionRecord,
+  getStripeSubscriptionCustomerId,
   syncUserSubscriptionRecord,
 } from "@/lib/stripe/subscription-sync";
 
 export const dynamic = "force-dynamic";
+
+const CURRENT_STRIPE_SUBSCRIPTION_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "unpaid",
+  "paused",
+  "incomplete",
+]);
+
+async function getCurrentCustomerSubscription(customerId: string) {
+  const subscriptions = await stripe.subscriptions.list({
+    customer: customerId,
+    status: "all",
+    limit: 10,
+  });
+
+  return (
+    subscriptions.data.find((subscription) =>
+      CURRENT_STRIPE_SUBSCRIPTION_STATUSES.has(subscription.status),
+    ) ?? subscriptions.data[0] ?? null
+  );
+}
 
 export default async function BillingPage() {
   const supabase = await createClient();
@@ -48,6 +72,7 @@ export default async function BillingPage() {
 
   if (
     !billingUser?.stripe_subscription_id &&
+    !billingUser?.stripe_customer_id &&
     billingUser?.subscription_status &&
     billingUser.subscription_status !== "inactive" &&
     billingUser.subscription_status !== "canceled"
@@ -59,13 +84,31 @@ export default async function BillingPage() {
     scheduledForCancellation = false;
   }
 
-  if (!scheduledForCancellation && billingUser?.stripe_subscription_id) {
+  if (billingUser?.stripe_subscription_id || billingUser?.stripe_customer_id) {
     try {
-      const subscription = await stripe.subscriptions.retrieve(
-        billingUser.stripe_subscription_id,
-      );
+      let subscription = null;
+
+      if (billingUser?.stripe_subscription_id) {
+        try {
+          subscription = await stripe.subscriptions.retrieve(
+            billingUser.stripe_subscription_id,
+          );
+        } catch (error) {
+          console.error(
+            "[settings/billing] Failed to retrieve Stripe subscription by id, falling back to customer lookup:",
+            error,
+          );
+        }
+      }
+
+      if (!subscription && billingUser?.stripe_customer_id) {
+        subscription = await getCurrentCustomerSubscription(
+          billingUser.stripe_customer_id,
+        );
+      }
 
       if (
+        !subscription ||
         subscription.status === "canceled" ||
         subscription.status === "incomplete_expired"
       ) {
@@ -79,6 +122,7 @@ export default async function BillingPage() {
           supabase: serviceSupabase,
           userId: accountUserId,
           subscription,
+          customerId: getStripeSubscriptionCustomerId(subscription),
         });
         scheduledForCancellation = subscription.cancel_at_period_end === true;
       }
