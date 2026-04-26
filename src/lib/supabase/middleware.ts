@@ -85,7 +85,7 @@ export async function updateSession(request: NextRequest) {
 
     const { data: apiUserData } = await supabase
       .from("users")
-      .select("is_suspended, subscription_status")
+      .select("is_suspended, subscription_status, onboarding_completed")
       .eq("id", user.id)
       .single();
 
@@ -98,6 +98,7 @@ export async function updateSession(request: NextRequest) {
 
     if (
       !isSubscriptionExemptApiRoute &&
+      apiUserData?.onboarding_completed !== false &&
       !hasActiveSubscription(apiUserData?.subscription_status)
     ) {
       return NextResponse.json(
@@ -157,23 +158,10 @@ export async function updateSession(request: NextRequest) {
     }
 
     if (userData && !userData.onboarding_completed) {
-      const requiresSubscription = !hasActiveSubscription(
-        userData.subscription_status,
-      );
       const isPricingPage = pathname.startsWith("/pricing");
       const isOnboardingPage = pathname.startsWith("/onboarding");
-      const isCheckoutReturn =
-        isOnboardingPage &&
-        request.nextUrl.searchParams.get("checkout_success") === "true";
 
-      if (requiresSubscription && !isPricingPage && !isCheckoutReturn) {
-        const url = request.nextUrl.clone();
-        url.pathname = "/pricing";
-        url.searchParams.set("onboarding", "1");
-        return NextResponse.redirect(url);
-      }
-
-      if (!requiresSubscription && !isOnboardingPage && !isPricingPage) {
+      if (!isOnboardingPage && !isPricingPage) {
         const url = request.nextUrl.clone();
         url.pathname = "/onboarding";
         return NextResponse.redirect(url);
@@ -192,6 +180,7 @@ export async function updateSession(request: NextRequest) {
     ) {
       const url = request.nextUrl.clone();
       url.pathname = "/pricing";
+      url.searchParams.set("onboarding", "complete");
       return NextResponse.redirect(url);
     }
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { RainbowButton } from "@/components/ui/rainbow-button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -30,7 +31,7 @@ import { Loader } from "@/components/ui/loader";
 interface PricingPageClientProps {
   currentPlan?: PlanName;
   subscriptionStatus?: SubscriptionStatus;
-  mode?: "default" | "onboarding";
+  mode?: "default" | "onboarding" | "post-onboarding";
 }
 
 const PLAN_ICONS: Record<"basic" | "pro" | "max", React.ReactNode> = {
@@ -125,6 +126,8 @@ export function PricingPageClient({
   const [loadingPortal, setLoadingPortal] = useState(false);
 
   const isOnboarding = mode === "onboarding";
+  const isPostOnboarding = mode === "post-onboarding";
+  const isFocusedPricing = isOnboarding || isPostOnboarding;
   const effectivePlan = currentPlan;
   const hasCurrentSubscription = hasActiveSubscription(subscriptionStatus);
   const currentPlanIndex =
@@ -233,9 +236,9 @@ export function PricingPageClient({
   }
 
   return (
-    <div className={cn(isOnboarding ? "" : "min-h-screen bg-background")}>
+    <div className={cn(isFocusedPricing ? "" : "min-h-screen bg-background")}>
       {/* Nav — hidden in onboarding */}
-      {!isOnboarding && (
+      {!isFocusedPricing && (
         <nav className="flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
           <Button
             variant="ghost"
@@ -250,7 +253,7 @@ export function PricingPageClient({
       )}
 
       {/* Hero — hidden in onboarding (parent provides title) */}
-      {!isOnboarding && (
+      {!isFocusedPricing && (
         <div className="text-center pt-10 pb-10 px-6">
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-foreground">
             Fuel Your Personal Brand
@@ -263,11 +266,23 @@ export function PricingPageClient({
         </div>
       )}
 
+      {isPostOnboarding && (
+        <div className="text-center pt-12 pb-4 px-6">
+          <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-foreground">
+            Start to use Commeta
+          </h1>
+          <p className="text-muted-foreground mt-4 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
+            Choose a plan and start with a free trial. Your onboarding setup is
+            ready to use as soon as the trial starts.
+          </p>
+        </div>
+      )}
+
       {/* Interval toggle */}
       <div
         className={cn(
           "flex items-center justify-center",
-          isOnboarding ? "mt-8 mb-8" : "mt-8 text-center pb-10 px-6",
+          isFocusedPricing ? "mt-8 mb-8" : "mt-8 text-center pb-10 px-6",
         )}
       >
         <div className="flex flex-col items-center gap-4">
@@ -314,11 +329,13 @@ export function PricingPageClient({
           const icon = PLAN_ICONS[p];
           const features = PLAN_FEATURES[p];
           const isCurrent =
-            !isOnboarding && hasCurrentSubscription && p === effectivePlan;
+            !isFocusedPricing && hasCurrentSubscription && p === effectivePlan;
           const isDowngrade =
-            !isOnboarding && hasCurrentSubscription && index < currentPlanIndex;
+            !isFocusedPricing &&
+            hasCurrentSubscription &&
+            index < currentPlanIndex;
           const isTrialChooseBasic =
-            !isOnboarding &&
+            !isFocusedPricing &&
             subscriptionStatus === "trialing" &&
             p === "basic" &&
             !isCurrent;
@@ -507,29 +524,28 @@ export function PricingPageClient({
                     )}
                   </Button>
                   {canStartTrial && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="mt-2 block w-full">
-                          <Button
-                            variant="ghost"
-                            className="w-full text-sm text-muted-foreground hover:text-foreground"
-                            disabled={
-                              isCurrent ||
-                              loadingPlan !== null ||
-                              loadingTrialPlan !== null ||
-                              loadingPortal
-                            }
-                            onClick={() => handleStartTrial(p)}
-                          >
-                            {loadingTrialPlan === p ? (
-                              <Loader className="h-4 w-4" />
-                            ) : (
-                              "Try for Free"
-                            )}
-                          </Button>
-                        </span>
-                      </TooltipTrigger>
-                    </Tooltip>
+                    <span className="mt-2 block w-full">
+                      {p === "pro" ? (
+                        <RainbowButton
+                          type="button"
+                          variant="outline"
+                          className="h-11 w-full rounded-lg text-sm font-semibold"
+                          disabled={
+                            isCurrent ||
+                            loadingPlan !== null ||
+                            loadingTrialPlan !== null ||
+                            loadingPortal
+                          }
+                          onClick={() => handleStartTrial(p)}
+                        >
+                          {loadingTrialPlan === p ? (
+                            <Loader className="h-4 w-4" />
+                          ) : (
+                            "Try for Free"
+                          )}
+                        </RainbowButton>
+                      ) : null}
+                    </span>
                   )}
                 </div>
               </div>
@@ -542,7 +558,7 @@ export function PricingPageClient({
       <div
         className={cn(
           "text-center text-xs text-muted-foreground max-w-5xl mx-auto px-6",
-          isOnboarding ? "pt-4" : "pb-8 border-t border-border pt-6",
+          isFocusedPricing ? "pt-4" : "pb-8 border-t border-border pt-6",
         )}
       >
         <p>

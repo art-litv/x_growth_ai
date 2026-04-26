@@ -24,7 +24,7 @@ vi.mock("@/lib/organization/access", () => ({
 
 vi.mock("@/lib/organization/server", () => ({
   getOrganizationContextForUser: vi.fn().mockResolvedValue({
-    capabilities: {},
+    capabilities: {} as never,
   }),
 }));
 
@@ -33,7 +33,9 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@/lib/organization/service", () => ({
-  ensureUserAndOrganizationAccess: vi.fn().mockResolvedValue(undefined),
+  ensureUserAndOrganizationAccess: vi.fn().mockResolvedValue({
+    isNewUser: false,
+  }),
 }));
 
 type UserRow = {
@@ -78,12 +80,14 @@ describe("updateSession onboarding gating", () => {
     vi.mocked(getDefaultDashboardPath).mockReturnValue("/reply-guy/new-posts");
     vi.mocked(getOrganizationContextForUser).mockResolvedValue({
       capabilities: {},
-    });
+    } as never);
     vi.mocked(createServiceClient).mockResolvedValue({} as never);
-    vi.mocked(ensureUserAndOrganizationAccess).mockResolvedValue(undefined);
+    vi.mocked(ensureUserAndOrganizationAccess).mockResolvedValue({
+      isNewUser: false,
+    });
   });
 
-  it("redirects first-login users without a paid subscription to pricing before onboarding", async () => {
+  it("redirects first-login users without a paid subscription to onboarding", async () => {
     vi.mocked(createServerClient).mockReturnValue(
       createSupabaseForUser({
         onboarding_completed: false,
@@ -97,12 +101,10 @@ describe("updateSession onboarding gating", () => {
       new NextRequest("http://localhost/"),
     );
 
-    expect(response.headers.get("location")).toBe(
-      "http://localhost/pricing?onboarding=1",
-    );
+    expect(response.headers.get("location")).toBe("http://localhost/onboarding");
   });
 
-  it("does not allow unfinished unpaid users to enter onboarding before subscribing", async () => {
+  it("allows unfinished unpaid users to enter onboarding before subscribing", async () => {
     vi.mocked(createServerClient).mockReturnValue(
       createSupabaseForUser({
         onboarding_completed: false,
@@ -116,9 +118,7 @@ describe("updateSession onboarding gating", () => {
       new NextRequest("http://localhost/onboarding"),
     );
 
-    expect(response.headers.get("location")).toBe(
-      "http://localhost/pricing?onboarding=1",
-    );
+    expect(response.headers.get("location")).toBeNull();
   });
 
   it("allows paid basic users to continue into onboarding", async () => {
@@ -172,7 +172,26 @@ describe("updateSession onboarding gating", () => {
       new NextRequest("http://localhost/reply-guy/new-posts"),
     );
 
-    expect(response.headers.get("location")).toBe("http://localhost/pricing");
+    expect(response.headers.get("location")).toBe(
+      "http://localhost/pricing?onboarding=complete",
+    );
+  });
+
+  it("allows unfinished unpaid users to call onboarding APIs", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: false,
+        is_admin: false,
+        subscription_status: "inactive",
+      }) as never,
+    );
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/api/twitter/lists"),
+    );
+
+    expect(response.status).toBe(200);
   });
 
   it("allows cron requests authorized with Vercel's bearer token", async () => {

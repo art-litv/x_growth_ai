@@ -40,6 +40,22 @@ describe("PricingPageClient", () => {
     expect(html).not.toContain("Test Business");
   });
 
+  it("keeps plan CTAs and adds a Pro-only trial CTA after onboarding", () => {
+    const html = renderToStaticMarkup(
+      <PricingPageClient
+        currentPlan="basic"
+        subscriptionStatus="inactive"
+        mode="post-onboarding"
+      />,
+    );
+
+    expect(html).toContain("Start to use Commeta");
+    expect(html.match(/Try for Free/g)).toHaveLength(1);
+    expect(html).toContain("Choose Basic");
+    expect(html).toContain("Choose Pro");
+    expect(html).toContain("Choose Business");
+  });
+
   it("shows Choose Basic instead of Downgrade while the user is trialing", () => {
     const html = renderToStaticMarkup(
       <PricingPageClient

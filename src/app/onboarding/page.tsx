@@ -230,7 +230,7 @@ export default function OnboardingPage() {
 
       toast.success("Onboarding completed!");
       // Force a fresh navigation so middleware sees the updated onboarding state.
-      window.location.replace("/");
+      window.location.replace("/pricing?onboarding=complete");
     } catch (error) {
       toast.error("Failed to complete onboarding");
       console.error(error);

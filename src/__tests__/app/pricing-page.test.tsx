@@ -38,7 +38,7 @@ describe("PricingPage", () => {
           error: null,
         }),
       },
-    });
+    } as never);
   });
 
   it("passes the latest plan data through after a mocked plan switch", async () => {
@@ -109,6 +109,33 @@ describe("PricingPage", () => {
       currentPlan: "basic",
       subscriptionStatus: "active",
       mode: "onboarding",
+    });
+  });
+
+  it("renders post-onboarding pricing mode after onboarding completion", async () => {
+    vi.mocked(getUserPlan).mockResolvedValue({
+      plan: "basic",
+      isAdmin: false,
+      subscriptionStatus: "inactive",
+      subscriptionPeriodEnd: null,
+      usageResetAt: "2026-05-01T00:00:00.000Z",
+      monthlyPostCount: 0,
+      planLimitsOverride: null,
+    });
+
+    const { default: PricingPage } = await import("@/app/pricing/page");
+    const render = (await PricingPage({
+      searchParams: { onboarding: "complete" },
+    })) as ReactElement<{
+      currentPlan: string;
+      subscriptionStatus: string;
+      mode: string;
+    }>;
+
+    expect(render.props).toMatchObject({
+      currentPlan: "basic",
+      subscriptionStatus: "inactive",
+      mode: "post-onboarding",
     });
   });
 });
