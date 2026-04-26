@@ -1,6 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import {
+  useState,
+  useEffect,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { Check, List, Users, Eye, Import } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,24 +14,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getClientOrganizationContext } from "@/lib/organization/client";
 import { type Topic } from "./topics-step";
 
 import { Loader } from "@/components/ui/loader";
-
-interface ListMember {
-  id: string;
-  username: string;
-  name: string;
-  avatar_url: string | null;
-  description: string | null;
-  followers_count: number;
-  profile_url: string;
-}
 
 interface RecommendedList {
   id: string;
@@ -62,6 +55,10 @@ function formatMemberCount(count: number): string {
   return `${count}`;
 }
 
+function getTwitterListUrl(listId: string) {
+  return `https://x.com/i/lists/${encodeURIComponent(listId)}`;
+}
+
 export function TwitterListsStep({
   onNext,
   selectedTopics,
@@ -74,6 +71,7 @@ export function TwitterListsStep({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
+  const effectiveMaxAuthorGroups = Math.max(1, maxAuthorGroups);
 
   useEffect(() => {
     getClientOrganizationContext()
@@ -143,8 +141,8 @@ export function TwitterListsStep({
     if (newSelected.has(listId)) {
       newSelected.delete(listId);
     } else {
-      if (newSelected.size >= maxAuthorGroups) {
-        toast.error(`You can select up to ${maxAuthorGroups} lists`);
+      if (newSelected.size >= effectiveMaxAuthorGroups) {
+        toast.error(`You can select up to ${effectiveMaxAuthorGroups} lists`);
         return;
       }
       newSelected.add(listId);
@@ -160,7 +158,7 @@ export function TwitterListsStep({
 
     setIsSaving(true);
     const toastId = toast.loading(
-      `Adding ${selectedIds.size} public list(s)...`,
+      `Linking ${selectedIds.size} public list(s)...`,
     );
 
     try {
@@ -171,7 +169,6 @@ export function TwitterListsStep({
       );
 
       let added = 0;
-      let totalAuthors = 0;
 
       for (const list of selectedLists) {
         const res = await fetch(
@@ -188,9 +185,8 @@ export function TwitterListsStep({
         );
 
         if (res.ok) {
-          const result = await res.json();
+          await res.json();
           added++;
-          totalAuthors += result.authorsAdded || 0;
         } else {
           const err = await res.json().catch(() => ({}));
           // Skip duplicates silently
@@ -202,7 +198,7 @@ export function TwitterListsStep({
       }
 
       toast.success(
-        `Added ${added} list(s) with ${totalAuthors} authors`,
+        `Linked ${added} public list(s)`,
         { id: toastId },
       );
       onNext(Array.from(selectedIds));
@@ -282,12 +278,10 @@ export function TwitterListsStep({
     if (selectedImportLists.size === 0) return;
     setIsImporting(true);
     const toastId = toast.loading(
-      `Importing ${selectedImportLists.size} list(s)...`,
+      `Linking ${selectedImportLists.size} list(s)...`,
     );
 
     try {
-      let totalAuthors = 0;
-
       for (const listId of selectedImportLists) {
         const list = userTwitterLists.find((l) => l.id === listId);
         if (!list) continue;
@@ -306,9 +300,7 @@ export function TwitterListsStep({
         );
 
         if (res.ok) {
-          const result = await res.json();
-          console.log(`[import-list] ${list.name}: fetched=${result.membersFetched}, added=${result.authorsAdded}`);
-          totalAuthors += result.authorsAdded || 0;
+          await res.json();
           setImportedListIds((prev) => new Set([...prev, list.id]));
         } else {
           const err = await res.json().catch(() => ({}));
@@ -318,7 +310,7 @@ export function TwitterListsStep({
       }
 
       toast.success(
-        `Imported ${totalAuthors} authors from ${selectedImportLists.size} list(s)`,
+        `Linked ${selectedImportLists.size} list(s)`,
         { id: toastId },
       );
       setImportDialogOpen(false);
@@ -330,32 +322,16 @@ export function TwitterListsStep({
     }
   };
 
-  const [membersDialogList, setMembersDialogList] =
-    useState<RecommendedList | null>(null);
-  const [members, setMembers] = useState<ListMember[]>([]);
-  const [membersLoading, setMembersLoading] = useState(false);
-
-  const openMembersDialog = async (
-    e: React.MouseEvent,
+  const openListOnX = (
+    e: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
     list: RecommendedList,
   ) => {
     e.stopPropagation();
-    setMembersDialogList(list);
-    setMembers([]);
-    setMembersLoading(true);
-    try {
-      const res = await fetch(
-        `/api/twitter/lists/${list.twitter_list_id}/members`,
-      );
-      if (res.ok) {
-        const data = await res.json();
-        setMembers(data.members || []);
-      }
-    } catch {
-      toast.error("Failed to load list members");
-    } finally {
-      setMembersLoading(false);
-    }
+    window.open(
+      getTwitterListUrl(list.twitter_list_id),
+      "_blank",
+      "noopener,noreferrer",
+    );
   };
 
   const allLists = Object.values(listsByTopic).flat();
@@ -419,7 +395,7 @@ export function TwitterListsStep({
       {isSaving && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader className="h-4 w-4" />
-          Adding public lists...
+          Linking public lists...
         </div>
       )}
 
@@ -443,18 +419,38 @@ export function TwitterListsStep({
               <div className="flex flex-col gap-2.5">
                 {listsByTopic[topic.id].map((list) => {
                   const isSelected = selectedIds.has(list.twitter_list_id);
+                  const isSelectionDisabled =
+                    isSaving ||
+                    (!isSelected &&
+                      selectedIds.size >= effectiveMaxAuthorGroups);
 
                   return (
-                    <button
+                    <div
                       key={list.twitter_list_id}
-                      onClick={() => toggleList(list.twitter_list_id)}
-                      disabled={isSaving || (!isSelected && selectedIds.size >= maxAuthorGroups)}
+                      onClick={() => {
+                        if (!isSelectionDisabled) {
+                          toggleList(list.twitter_list_id);
+                        }
+                      }}
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      aria-disabled={isSelectionDisabled}
+                      tabIndex={isSelectionDisabled ? -1 : 0}
+                      onKeyDown={(e) => {
+                        if (
+                          !isSelectionDisabled &&
+                          (e.key === "Enter" || e.key === " ")
+                        ) {
+                          e.preventDefault();
+                          toggleList(list.twitter_list_id);
+                        }
+                      }}
                       className={cn(
                         "group relative flex flex-col rounded-xl border p-3.5 transition-all text-left w-full cursor-pointer",
                         isSelected
                           ? "border-primary bg-primary/5 ring-2 ring-primary/20"
                           : "border-border hover:border-primary/40 hover:shadow-sm",
-                        isSaving && "opacity-50 cursor-not-allowed",
+                        isSelectionDisabled && "opacity-50 cursor-not-allowed",
                       )}
                     >
                       {/* Selected checkmark */}
@@ -483,7 +479,7 @@ export function TwitterListsStep({
                             <Users className="h-3 w-3" />
                             {list.member_count > 0
                               ? `${formatMemberCount(list.member_count)} members`
-                              : "View members"}
+                              : "Open list"}
                           </span>
                           {list.curator_username && (
                             <span>@{list.curator_username}</span>
@@ -492,22 +488,19 @@ export function TwitterListsStep({
                         <div
                           role="button"
                           tabIndex={0}
-                          onClick={(e) => openMembersDialog(e, list)}
+                          onClick={(e) => openListOnX(e, list)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter")
-                              openMembersDialog(
-                                e as unknown as React.MouseEvent,
-                                list,
-                              );
+                              openListOnX(e, list);
                           }}
                           className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-primary px-1.5 py-0.5 rounded-md hover:bg-primary/10 transition-colors cursor-pointer opacity-0 group-hover:opacity-100"
-                          title="View list members"
+                          title="Open list on X"
                         >
                           <Eye className="h-3 w-3" />
-                          <span>View</span>
+                          <span>Open</span>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -518,64 +511,9 @@ export function TwitterListsStep({
 
       {hasLists && (
         <p className="text-xs text-muted-foreground text-center">
-          Selected lists will be linked as public references (max {maxAuthorGroups}). No author limit applies. You can skip this step if you prefer.
+          Selected lists will be linked as public references (max {effectiveMaxAuthorGroups}). No author limit applies. You can skip this step if you prefer.
         </p>
       )}
-
-      {/* List Members Dialog */}
-      <Dialog
-        open={!!membersDialogList}
-        onOpenChange={(open) => {
-          if (!open) setMembersDialogList(null);
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{membersDialogList?.name}</DialogTitle>
-          </DialogHeader>
-          {membersLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader className="h-6 w-6 text-muted-foreground" />
-            </div>
-          ) : members.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              No members found
-            </p>
-          ) : (
-            <ScrollArea className="max-h-[400px]">
-              <div className="space-y-1">
-                {members.map((m) => (
-                  <a
-                    key={m.id}
-                    href={m.profile_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted transition-colors"
-                  >
-                    <Avatar className="h-8 w-8 shrink-0">
-                      <AvatarImage src={m.avatar_url || undefined} />
-                      <AvatarFallback>
-                        {(m.name || m.username || "?").charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium truncate">{m.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        @{m.username}
-                        {m.followers_count > 0 && (
-                          <span className="ml-2">
-                            {formatMemberCount(m.followers_count)} followers
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  </a>
-                ))}
-              </div>
-            </ScrollArea>
-          )}
-        </DialogContent>
-      </Dialog>
 
       {/* Import User's Own Lists Dialog */}
       <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
@@ -657,7 +595,7 @@ export function TwitterListsStep({
               {isImporting && (
                 <Loader className="h-4 w-4 mr-2" />
               )}
-              Import
+              Import Lists
             </Button>
           </div>
         </DialogContent>

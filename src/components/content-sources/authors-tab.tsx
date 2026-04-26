@@ -18,7 +18,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, UserPlus, Users, Check, Import, Trash2, Globe, ChevronDown, ChevronRight } from "lucide-react";
+import {
+  Plus,
+  Search,
+  UserPlus,
+  Users,
+  Check,
+  Import,
+  Trash2,
+  Globe,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+} from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
@@ -131,18 +143,12 @@ function formatFollowerCount(count: number): string {
   return `${count}`;
 }
 
-function formatResetDate(resetDate: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(resetDate));
+function getTwitterListUrl(listId: string) {
+  return `https://x.com/i/lists/${encodeURIComponent(listId)}`;
 }
 
 export function AuthorsTab({
   userAuthors,
-  authorImportQuota,
   onAuthorsChange,
 }: AuthorsTabProps) {
   const advancedOnboarding = useAdvancedOnboarding();
@@ -174,12 +180,6 @@ export function AuthorsTab({
   const [loadingLists, setLoadingLists] = useState(false);
   const [selectedLists, setSelectedLists] = useState<Set<string>>(new Set());
   const [isImporting, setIsImporting] = useState(false);
-  const [remainingPrivateImports, setRemainingPrivateImports] = useState(
-    authorImportQuota.remainingPrivate,
-  );
-  const [remainingPublicImports, setRemainingPublicImports] = useState(
-    authorImportQuota.remainingPublic,
-  );
 
   // Groups state
   const [groups, setGroups] = useState<AuthorGroup[]>([]);
@@ -229,16 +229,9 @@ export function AuthorsTab({
   const followedTwitterIds = new Set(userAuthors.map((a) => a.twitter_user_id));
   const privateImportQuotaLabel = limitedFreeTrial
     ? "Private list imports are unavailable during the free trial"
-    : `${remainingPrivateImports} / ${authorImportQuota.privateMonthlyLimit} authors from private groups can be added this month`;
-  const publicImportQuotaLabel = `${remainingPublicImports} / ${authorImportQuota.publicMonthlyLimit} authors from public groups can be added this month`;
-
-  useEffect(() => {
-    setRemainingPrivateImports(authorImportQuota.remainingPrivate);
-  }, [authorImportQuota.remainingPrivate]);
-
-  useEffect(() => {
-    setRemainingPublicImports(authorImportQuota.remainingPublic);
-  }, [authorImportQuota.remainingPublic]);
+    : "Private lists are linked without importing members";
+  const publicImportQuotaLabel =
+    "Public lists are linked without importing members";
 
   useEffect(() => {
     loadGroups();
@@ -483,22 +476,8 @@ export function AuthorsTab({
       );
 
       if (res.ok) {
-        const { authorsAdded, group } = await res.json();
+        const { group } = await res.json();
         setGroups([...groups, group]);
-        setRemainingPublicImports((current) =>
-          Math.max(0, current - authorsAdded),
-        );
-
-        // Fetch the newly stored authors for this group
-        const { data: newAuthors } = await supabase
-          .from("user_content_authors")
-          .select("*")
-          .eq("user_id", (await getClientOrganizationContext()).accountUserId)
-          .eq("group_id", group.id);
-
-        if (newAuthors && newAuthors.length > 0) {
-          onAuthorsChange([...userAuthors, ...(newAuthors as ContentAuthor[])]);
-        }
 
         if (autoIncludeInSources && hasAuthorsSource && group.id) {
           fetch("/api/content-sources/priorities", {
@@ -513,7 +492,7 @@ export function AuthorsTab({
 
         setPublicListDialogOpen(false);
         advancedOnboarding.completeActionStep("authors-public-list-dialog");
-        toast.success(`Added "${list.name}" with its members`);
+        toast.success(`Linked "${list.name}"`);
       } else {
         const err = await res.json().catch(() => ({}));
         toast.error(err?.error || "Failed to add public list");
@@ -902,37 +881,22 @@ export function AuthorsTab({
           }).catch(console.error);
         }
 
-        toast.success(
-          `Imported ${data.authorsAdded} authors from "${list.name}"`,
-        );
-        setRemainingPrivateImports((current) =>
-          Math.max(0, current - list.member_count),
-        );
+        toast.success(`Linked "${list.name}"`);
       }
 
       // Refresh groups and authors
       await loadGroups();
-      const { data: refreshedAuthors } = await supabase
-        .from("user_content_authors")
-        .select("*")
-        .eq("user_id", (await getClientOrganizationContext()).accountUserId)
-        .order("created_at", { ascending: false });
-      if (refreshedAuthors) {
-        onAuthorsChange(refreshedAuthors as ContentAuthor[]);
-      }
 
       setImportDialogOpen(false);
     } catch (error) {
       console.error(error);
       toast.error(
-        error instanceof Error ? error.message : "Failed to import list members",
+        error instanceof Error ? error.message : "Failed to import lists",
       );
     } finally {
       setIsImporting(false);
     }
   };
-
-  const totalAuthors = Object.values(groupedAuthors).flat().length;
 
   return (
     <>
@@ -977,7 +941,7 @@ export function AuthorsTab({
               <p className="text-xs">
                 {limitedFreeTrial
                   ? "Free trials allow one public list total. Private list imports unlock after the trial ends."
-                  : `Private list imports reset on ${formatResetDate(authorImportQuota.resetDate)}.`}
+                  : "Imported X lists are saved as list links. Their members are not copied into your author database."}
               </p>
             </TooltipContent>
           </Tooltip>
@@ -991,7 +955,7 @@ export function AuthorsTab({
               <p className="text-xs">
                 {limitedFreeTrial
                   ? "Free trials allow one public list total."
-                  : `Private list imports reset on ${formatResetDate(authorImportQuota.resetDate)}.`}
+                  : "Imported X lists are saved as list links. Their members are not copied into your author database."}
               </p>
             </TooltipContent>
           </Tooltip>
@@ -1003,8 +967,8 @@ export function AuthorsTab({
             </TooltipTrigger>
             <TooltipContent side="bottom" className="max-w-[260px]">
               <p className="text-xs">
-                Public list imports reset on{" "}
-                {formatResetDate(authorImportQuota.resetDate)}.
+                Public X lists are saved as list links. Their members are not
+                copied into your author database.
               </p>
             </TooltipContent>
           </Tooltip>
@@ -1043,8 +1007,14 @@ export function AuthorsTab({
         {/* Groups Display */}
         <div className="space-y-4">
           {groups.map((group) => {
-            const canAddAuthors = !group.is_public_reference;
             const groupAuthors = groupedAuthors[group.id] || [];
+            const isListReference = Boolean(
+              group.is_public_reference ||
+                (group.twitter_list_id &&
+                  (group.twitter_list_is_own === false ||
+                    groupAuthors.length === 0)),
+            );
+            const canAddAuthors = !isListReference;
             const isExpanded = expandedGroups[group.id] ?? false;
             const groupSelected = selectedAuthors[group.id] || new Set();
 
@@ -1067,11 +1037,13 @@ export function AuthorsTab({
                   canAddAuthors ? () => openDialog(group.id) : undefined
                 }
                 isPublicReference={group.is_public_reference}
+                isListReference={isListReference}
+                twitterListId={group.twitter_list_id ?? null}
               />
             );
           })}
 
-          {totalAuthors === 0 && (
+          {groups.length === 0 && (
             <div className="text-center py-8 text-muted-foreground">
               No authors added yet. Click &apos;Add Authors&apos; to get
               started.
@@ -1241,7 +1213,8 @@ export function AuthorsTab({
               </TooltipTrigger>
               <TooltipContent side="bottom" className="max-w-[260px]">
                 <p className="text-xs">
-                  Resets on {formatResetDate(authorImportQuota.resetDate)}.
+                  Imported X lists are saved as list links. Their members are
+                  not copied into your author database.
                 </p>
               </TooltipContent>
             </Tooltip>
@@ -1351,7 +1324,7 @@ export function AuthorsTab({
                 {isImporting && (
                   <Loader className="h-4 w-4 mr-2" />
                 )}
-                Import Members
+                Import Lists
               </Button>
             </div>
           </DialogFooter>
@@ -1586,6 +1559,8 @@ interface AuthorGroupSectionProps {
   onDeleteGroup?: () => void;
   onAddAuthors?: () => void;
   isPublicReference?: boolean;
+  isListReference?: boolean;
+  twitterListId?: string | null;
 }
 
 function AuthorGroupSection({
@@ -1600,31 +1575,50 @@ function AuthorGroupSection({
   onDeleteGroup,
   onAddAuthors,
   isPublicReference,
+  isListReference,
+  twitterListId,
 }: AuthorGroupSectionProps) {
   const allSelected =
     authors.length > 0 && authors.every((a) => selectedIds.has(a.id));
   const someSelected =
     authors.some((a) => selectedIds.has(a.id)) && !allSelected;
+  const openTwitterList = () => {
+    if (!twitterListId) return;
+    window.open(
+      getTwitterListUrl(twitterListId),
+      "_blank",
+      "noopener,noreferrer",
+    );
+  };
+  const handleHeaderAction = () => {
+    if (isListReference && twitterListId) {
+      openTwitterList();
+      return;
+    }
+    onToggleExpanded();
+  };
 
   return (
     <div className="border rounded-xl transition-all border-border overflow-hidden">
       {/* Collapsible header */}
       <div
         className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-muted/30 transition-colors"
-        onClick={onToggleExpanded}
+        onClick={handleHeaderAction}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === "Enter" && onToggleExpanded()}
+        onKeyDown={(e) => e.key === "Enter" && handleHeaderAction()}
       >
         <div className="flex items-center gap-2">
-          {isExpanded ? (
+          {isListReference && twitterListId ? (
+            <ExternalLink className="h-4 w-4 text-muted-foreground shrink-0" />
+          ) : isExpanded ? (
             <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
           ) : (
             <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
           )}
           <h3 className="font-semibold">{groupName}</h3>
           <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-            {authors.length}
+            {isListReference ? "X List" : authors.length}
           </span>
         </div>
         <div
@@ -1640,8 +1634,8 @@ function AuthorGroupSection({
                 </span>
               </TooltipTrigger>
               <TooltipContent side="left" className="max-w-[200px]">
-                Public lists are read-only references. Members cannot be added,
-                removed, or modified.
+                Opens the source list on X. Members are not copied into your
+                author database.
               </TooltipContent>
             </Tooltip>
           )}
@@ -1670,7 +1664,7 @@ function AuthorGroupSection({
       </div>
 
       {/* Table body — shown when expanded */}
-      {isExpanded && (
+      {!isListReference && isExpanded && (
         <>
           {authors.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4 border-t">
