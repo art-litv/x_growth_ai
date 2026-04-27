@@ -340,9 +340,11 @@ export function PricingPageClient({
             p === "basic" &&
             !isCurrent;
           const isPopular = p === "pro";
-          const canStartTrial = !hasCurrentSubscription && p === "pro";
+          const canStartTrial = !hasCurrentSubscription;
           const price =
             interval === "annual" ? display.annualPrice : display.monthlyPrice;
+          const showAnnualComparePrice =
+            interval === "annual" && display.monthlyPrice > display.annualPrice;
 
           return (
             <div key={p} className="relative">
@@ -386,6 +388,14 @@ export function PricingPageClient({
 
                 {/* Price */}
                 <div className="mt-6 mb-8">
+                  {showAnnualComparePrice && (
+                    <div className="mb-1.5 flex items-baseline gap-1.5 text-muted-foreground">
+                      <span className="text-sm font-semibold line-through decoration-muted-foreground/70">
+                        ${display.monthlyPrice}
+                      </span>
+                      <span className="text-xs font-medium">/mo</span>
+                    </div>
+                  )}
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-4xl md:text-5xl font-bold text-foreground tracking-tight">
                       ${price}
@@ -525,26 +535,24 @@ export function PricingPageClient({
                   </Button>
                   {canStartTrial && (
                     <span className="mt-2 block w-full">
-                      {p === "pro" ? (
-                        <RainbowButton
-                          type="button"
-                          variant="outline"
-                          className="h-11 w-full rounded-lg text-sm font-semibold"
-                          disabled={
-                            isCurrent ||
-                            loadingPlan !== null ||
-                            loadingTrialPlan !== null ||
-                            loadingPortal
-                          }
-                          onClick={() => handleStartTrial(p)}
-                        >
-                          {loadingTrialPlan === p ? (
-                            <Loader className="h-4 w-4" />
-                          ) : (
-                            "Try for Free"
-                          )}
-                        </RainbowButton>
-                      ) : null}
+                      <RainbowButton
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full rounded-lg text-sm font-semibold"
+                        disabled={
+                          isCurrent ||
+                          loadingPlan !== null ||
+                          loadingTrialPlan !== null ||
+                          loadingPortal
+                        }
+                        onClick={() => handleStartTrial(p)}
+                      >
+                        {loadingTrialPlan === p ? (
+                          <Loader className="h-4 w-4" />
+                        ) : (
+                          "Try for Free"
+                        )}
+                      </RainbowButton>
                     </span>
                   )}
                 </div>

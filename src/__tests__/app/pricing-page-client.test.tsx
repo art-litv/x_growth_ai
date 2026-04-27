@@ -26,7 +26,7 @@ describe("PricingPageClient", () => {
     expect(html).toContain("$195");
   });
 
-  it("renders the free trial CTA only for the Pro plan when there is no current subscription", () => {
+  it("renders a free trial CTA for every plan when there is no current subscription", () => {
     const html = renderToStaticMarkup(
       <PricingPageClient
         currentPlan="basic"
@@ -34,13 +34,13 @@ describe("PricingPageClient", () => {
       />,
     );
 
-    expect(html.match(/Try for Free/g)).toHaveLength(1);
+    expect(html.match(/Try for Free/g)).toHaveLength(3);
     expect(html).not.toContain("Test Basic");
     expect(html).not.toContain("Test Pro");
     expect(html).not.toContain("Test Business");
   });
 
-  it("keeps plan CTAs and adds a Pro-only trial CTA after onboarding", () => {
+  it("keeps plan CTAs and adds trial CTAs after onboarding", () => {
     const html = renderToStaticMarkup(
       <PricingPageClient
         currentPlan="basic"
@@ -50,7 +50,7 @@ describe("PricingPageClient", () => {
     );
 
     expect(html).toContain("Start to use Commeta");
-    expect(html.match(/Try for Free/g)).toHaveLength(1);
+    expect(html.match(/Try for Free/g)).toHaveLength(3);
     expect(html).toContain("Choose Basic");
     expect(html).toContain("Choose Pro");
     expect(html).toContain("Choose Business");
