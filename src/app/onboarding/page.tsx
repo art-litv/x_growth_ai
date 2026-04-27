@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { ChevronLeft } from "lucide-react";
 import { ThemeLogo } from "@/components/ui/theme-logo";
 import {
+  FREE_TRIAL_LIMITS_OVERRIDE,
   type PlanName,
   getEffectiveLimits,
   getDailyGoalLimits,
@@ -62,6 +63,10 @@ const STEPS = [
 
 const STORAGE_KEY = "onboarding_step";
 const PROFILE_STORAGE_KEY = "onboarding_profile";
+const ONBOARDING_MAX_COMMUNITIES =
+  FREE_TRIAL_LIMITS_OVERRIDE.maxCommunities ?? 1;
+const ONBOARDING_MAX_TWITTER_LISTS =
+  FREE_TRIAL_LIMITS_OVERRIDE.maxAuthorGroups ?? 1;
 
 export default function OnboardingPage() {
   const [currentStep, setCurrentStep] = useState(0);
@@ -263,19 +268,16 @@ export default function OnboardingPage() {
           <TwitterListsStep
             onNext={handleNext}
             selectedTopics={selectedTopics}
+            maxLists={ONBOARDING_MAX_TWITTER_LISTS}
           />
         );
       case "communities":
-        const effectiveLimits = getEffectiveLimits(
-          userPlan,
-          planLimitsOverride as never,
-        );
         return (
           <CommunitiesStep
             onNext={handleNext}
             selectedTopics={selectedTopics}
             onSelectionChange={setCommunitiesSelected}
-            maxCommunities={effectiveLimits.maxCommunities}
+            maxCommunities={ONBOARDING_MAX_COMMUNITIES}
           />
         );
       case "keywords":

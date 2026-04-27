@@ -43,6 +43,7 @@ interface TwitterListsStepProps {
   onNext: (selectedListIds: string[]) => void;
   selectedTopics: Topic[];
   onSelectionChange?: (count: number) => void;
+  maxLists?: number;
 }
 
 function formatMemberCount(count: number): string {
@@ -63,6 +64,7 @@ export function TwitterListsStep({
   onNext,
   selectedTopics,
   onSelectionChange,
+  maxLists,
 }: TwitterListsStepProps) {
   const [listsByTopic, setListsByTopic] = useState<
     Record<string, RecommendedList[]>
@@ -70,7 +72,7 @@ export function TwitterListsStep({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [maxAuthorGroups, setMaxAuthorGroups] = useState(5);
+  const [maxAuthorGroups, setMaxAuthorGroups] = useState(maxLists ?? 5);
   const effectiveMaxAuthorGroups = Math.max(1, maxAuthorGroups);
 
   useEffect(() => {
@@ -86,6 +88,10 @@ export function TwitterListsStep({
 
   useEffect(() => {
     loadRecommendedLists();
+    if (typeof maxLists === "number") {
+      setMaxAuthorGroups(maxLists);
+      return;
+    }
     fetch("/api/plans/check?feature=maxAuthorGroups")
       .then((r) => r.json())
       .then((d) => {
@@ -93,7 +99,7 @@ export function TwitterListsStep({
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedTopics]);
+  }, [selectedTopics, maxLists]);
 
   useEffect(() => {
     onSelectionChange?.(selectedIds.size);

@@ -80,6 +80,8 @@ export function CommunitiesStep({
   const [isLoading, setIsLoading] = useState(true);
   const [showSelectedOnly, setShowSelectedOnly] = useState(false);
   const supabase = createClient();
+  const selectionLimit =
+    typeof maxCommunities === "number" ? Math.max(0, maxCommunities) : null;
 
   useEffect(() => {
     loadData(selectedTopics);
@@ -192,7 +194,14 @@ export function CommunitiesStep({
             .filter((c) => c.id && selectedDbIds.has(c.id))
             .map((c) => c.twitter_community_id),
         );
-        setSelectedIds(selectedTwitterIds);
+        setSelectedIds(
+          new Set(
+            Array.from(selectedTwitterIds).slice(
+              0,
+              selectionLimit ?? selectedTwitterIds.size,
+            ),
+          ),
+        );
       }
     } finally {
       setIsLoading(false);
@@ -210,9 +219,11 @@ export function CommunitiesStep({
     // Optimistic update - immediately update UI
     if (isSelected) {
       newSelected.delete(community.twitter_community_id);
-    } else if (maxCommunities && newSelected.size >= maxCommunities) {
+    } else if (selectionLimit !== null && newSelected.size >= selectionLimit) {
       toast.info(
-        `You can select up to ${maxCommunities} communities on your plan.`,
+        `You can select up to ${selectionLimit} ${
+          selectionLimit === 1 ? "community" : "communities"
+        } during onboarding.`,
       );
       return;
     } else {
@@ -264,9 +275,9 @@ export function CommunitiesStep({
       await supabase.from("user_communities").delete().eq("user_id", user.id);
 
       // Get selected communities with valid database IDs
-      const selectedCommunities = allCommunities.filter(
-        (c) => selectedIds.has(c.twitter_community_id) && c.id,
-      );
+      const selectedCommunities = allCommunities
+        .filter((c) => selectedIds.has(c.twitter_community_id) && c.id)
+        .slice(0, selectionLimit ?? selectedIds.size);
 
       // Insert user community selections
       if (selectedCommunities.length > 0) {
@@ -414,7 +425,7 @@ export function CommunitiesStep({
         </h3>
         <span className="text-sm text-primary font-medium">
           {selectedIds.size}
-          {maxCommunities ? `/${maxCommunities}` : ""} selected
+          {selectionLimit !== null ? `/${selectionLimit}` : ""} selected
         </span>
       </div>
 
