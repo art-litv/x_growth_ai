@@ -21,6 +21,7 @@ import {
 } from "@/lib/plans/limits";
 import {
   DEFAULT_BILLING_INTERVAL,
+  MONTHLY_DISCOUNT_LABEL,
   PLAN_DISPLAY,
   YEARLY_DISCOUNT_LABEL,
   type BillingInterval,
@@ -286,6 +287,16 @@ export function PricingPageClient({
       >
         <div className="flex flex-col items-center gap-4">
           <div className="relative flex items-center gap-3">
+            <Badge
+              className={cn(
+                "absolute right-full top-1/2 mr-3 -translate-y-1/2 border text-[10px] uppercase tracking-wider font-semibold transition-colors",
+                interval === "monthly"
+                  ? "bg-primary/15 text-primary border-primary/30"
+                  : "bg-muted text-muted-foreground border-border",
+              )}
+            >
+              {MONTHLY_DISCOUNT_LABEL}
+            </Badge>
             <span
               className={cn(
                 "text-sm font-medium transition-colors",
@@ -312,11 +323,16 @@ export function PricingPageClient({
             >
               Annual
             </span>
-            {interval === "annual" && (
-              <Badge className="absolute left-full top-1/2 ml-3 -translate-y-1/2 bg-primary/15 text-primary border-primary/30 text-[10px] uppercase tracking-wider font-semibold">
-                {YEARLY_DISCOUNT_LABEL}
-              </Badge>
-            )}
+            <Badge
+              className={cn(
+                "absolute left-full top-1/2 ml-3 -translate-y-1/2 border text-[10px] uppercase tracking-wider font-semibold transition-colors",
+                interval === "annual"
+                  ? "bg-primary/15 text-primary border-primary/30"
+                  : "bg-muted text-muted-foreground border-border",
+              )}
+            >
+              {YEARLY_DISCOUNT_LABEL}
+            </Badge>
           </div>
         </div>
       </div>
@@ -403,7 +419,9 @@ export function PricingPageClient({
                       /mo
                     </span>
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">
-                      {interval === "annual" ? "-35%" : "-25%"}
+                      {interval === "annual"
+                        ? YEARLY_DISCOUNT_LABEL
+                        : MONTHLY_DISCOUNT_LABEL}
                     </span>
                   </div>
                   {interval === "annual" && (

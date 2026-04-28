@@ -3,6 +3,7 @@ import type { PlanName } from "@/lib/plans/limits";
 export type BillingInterval = "monthly" | "annual";
 
 export const DEFAULT_BILLING_INTERVAL: BillingInterval = "annual";
+export const MONTHLY_DISCOUNT_LABEL = "-25%";
 export const YEARLY_DISCOUNT_LABEL = "-35%";
 
 type PlanDisplay = {
