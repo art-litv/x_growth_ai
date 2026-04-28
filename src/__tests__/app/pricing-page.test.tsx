@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/lib/supabase/server";
 import { getUserPlan } from "@/lib/plans/limits";
@@ -26,6 +26,33 @@ vi.mock("next/navigation", () => ({
     throw new Error(`redirect:${path}`);
   }),
 }));
+
+type PricingClientProps = {
+  currentPlan: string;
+  subscriptionStatus: string;
+  mode: string;
+};
+
+function getPricingClientProps(render: ReactElement): PricingClientProps {
+  const children =
+    render.props && typeof render.props === "object" && "children" in render.props
+      ? render.props.children
+      : render;
+  const candidates = Array.isArray(children) ? children : [children];
+  const client = candidates.find(
+    (child): child is ReactElement<PricingClientProps> =>
+      isValidElement(child) &&
+      typeof child.props === "object" &&
+      child.props !== null &&
+      "currentPlan" in child.props,
+  );
+
+  if (!client) {
+    throw new Error("Expected rendered PricingPageClient element");
+  }
+
+  return client.props;
+}
 
 describe("PricingPage", () => {
   beforeEach(() => {
@@ -64,21 +91,15 @@ describe("PricingPage", () => {
 
     const { default: PricingPage } = await import("@/app/pricing/page");
 
-    const firstRender = (await PricingPage()) as ReactElement<{
-      currentPlan: string;
-      subscriptionStatus: string;
-    }>;
-    const secondRender = (await PricingPage()) as ReactElement<{
-      currentPlan: string;
-      subscriptionStatus: string;
-    }>;
+    const firstRender = (await PricingPage()) as ReactElement;
+    const secondRender = (await PricingPage()) as ReactElement;
 
-    expect(firstRender.props).toMatchObject({
+    expect(getPricingClientProps(firstRender)).toMatchObject({
       currentPlan: "pro",
       subscriptionStatus: "active",
       mode: "default",
     });
-    expect(secondRender.props).toMatchObject({
+    expect(getPricingClientProps(secondRender)).toMatchObject({
       currentPlan: "max",
       subscriptionStatus: "trialing",
       mode: "default",
@@ -99,13 +120,9 @@ describe("PricingPage", () => {
     const { default: PricingPage } = await import("@/app/pricing/page");
     const render = (await PricingPage({
       searchParams: { onboarding: "1" },
-    })) as ReactElement<{
-      currentPlan: string;
-      subscriptionStatus: string;
-      mode: string;
-    }>;
+    })) as ReactElement;
 
-    expect(render.props).toMatchObject({
+    expect(getPricingClientProps(render)).toMatchObject({
       currentPlan: "basic",
       subscriptionStatus: "active",
       mode: "onboarding",
@@ -126,13 +143,9 @@ describe("PricingPage", () => {
     const { default: PricingPage } = await import("@/app/pricing/page");
     const render = (await PricingPage({
       searchParams: { onboarding: "complete" },
-    })) as ReactElement<{
-      currentPlan: string;
-      subscriptionStatus: string;
-      mode: string;
-    }>;
+    })) as ReactElement;
 
-    expect(render.props).toMatchObject({
+    expect(getPricingClientProps(render)).toMatchObject({
       currentPlan: "basic",
       subscriptionStatus: "inactive",
       mode: "post-onboarding",

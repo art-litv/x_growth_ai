@@ -25,7 +25,6 @@ import {
   YEARLY_DISCOUNT_LABEL,
   type BillingInterval,
 } from "@/lib/plans/display";
-
 import { Loader } from "@/components/ui/loader";
 
 interface PricingPageClientProps {
@@ -343,8 +342,10 @@ export function PricingPageClient({
           const canStartTrial = !hasCurrentSubscription;
           const price =
             interval === "annual" ? display.annualPrice : display.monthlyPrice;
-          const showAnnualComparePrice =
-            interval === "annual" && display.monthlyPrice > display.annualPrice;
+          const oldPrice =
+            interval === "annual"
+              ? display.oldAnnualPrice
+              : display.oldMonthlyPrice;
 
           return (
             <div key={p} className="relative">
@@ -388,28 +389,26 @@ export function PricingPageClient({
 
                 {/* Price */}
                 <div className="mt-6 mb-8">
-                  {showAnnualComparePrice && (
-                    <div className="flex items-baseline gap-1.5 text-muted-foreground">
-                      <span className="text-2xl font-semibold line-through decoration-muted-foreground/70">
-                        ${display.monthlyPrice}
-                      </span>
-                      <span className="text-xs font-medium">/mo</span>
-                    </div>
-                  )}
-                  <div className="flex items-baseline gap-1.5">
+                  <div className="flex items-baseline gap-1.5 text-muted-foreground">
+                    <span className="text-2xl font-semibold line-through decoration-muted-foreground/70">
+                      ${oldPrice}
+                    </span>
+                    <span className="text-xs font-medium">/mo</span>
+                  </div>
+                  <div className="flex items-baseline gap-2 flex-wrap mt-1">
                     <span className="text-4xl md:text-5xl font-bold text-foreground tracking-tight">
                       ${price}
                     </span>
                     <span className="text-muted-foreground text-sm font-medium">
                       /mo
                     </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">
+                      {interval === "annual" ? "-35%" : "-25%"}
+                    </span>
                   </div>
                   {interval === "annual" && (
                     <p className="text-xs text-muted-foreground mt-1.5">
-                      ${display.annualPrice * 12}/year &middot;{" "}
-                      <span className="text-primary">
-                        Yearly discount: {YEARLY_DISCOUNT_LABEL}
-                      </span>
+                      ${display.annualPrice * 12}/year
                     </p>
                   )}
                 </div>
