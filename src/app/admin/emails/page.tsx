@@ -27,6 +27,18 @@ const templates = [
     description:
       "Evening reminder about scheduled posts for tomorrow. Uses mock data: 2 posts.",
   },
+  {
+    id: "onboarding-reminder-15m",
+    name: "Onboarding Reminder (15 minutes)",
+    description:
+      "Sent to registered users who have not completed onboarding after 15 minutes.",
+  },
+  {
+    id: "onboarding-reminder-1d",
+    name: "Onboarding Reminder (1 day)",
+    description:
+      "Follow-up sent to registered users who still have not completed onboarding after 1 day.",
+  },
 ];
 
 export default function AdminEmailsPage() {

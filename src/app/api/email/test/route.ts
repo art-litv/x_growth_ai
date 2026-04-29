@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Resend } from "resend";
 import { PendingRepliesEmail } from "@/lib/email/pending-replies";
 import { ScheduledPostsReminderEmail } from "@/lib/email/scheduled-posts-reminder";
+import { OnboardingReminderEmail } from "@/lib/email/onboarding-reminder";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -34,6 +35,26 @@ function getTemplateConfig(template: string) {
           postCount: 2,
           categoriesUrl: `${appUrl}/categories`,
           isEvening: true,
+        }),
+      };
+    case "onboarding-reminder-15m":
+      return {
+        subject: "Your Commeta account is ready",
+        react: OnboardingReminderEmail({
+          firstName: "Alex",
+          setupUrl: `${appUrl}/onboarding`,
+          blogUrl: `${appUrl}/blog`,
+          variant: "first",
+        }),
+      };
+    case "onboarding-reminder-1d":
+      return {
+        subject: "Your Commeta Setup Is Waiting",
+        react: OnboardingReminderEmail({
+          firstName: "Alex",
+          setupUrl: `${appUrl}/onboarding`,
+          blogUrl: `${appUrl}/blog`,
+          variant: "follow-up",
         }),
       };
     default:

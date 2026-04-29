@@ -35,3 +35,7 @@ vi.mock("@/lib/email/pending-replies", () => ({
 vi.mock("@/lib/email/scheduled-posts-reminder", () => ({
   ScheduledPostsReminderEmail: vi.fn().mockReturnValue(null),
 }));
+
+vi.mock("@/lib/email/onboarding-reminder", () => ({
+  OnboardingReminderEmail: vi.fn().mockReturnValue(null),
+}));
