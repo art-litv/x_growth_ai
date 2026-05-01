@@ -24,12 +24,19 @@ export default async function PricingPage({
 
   const userPlan = await getUserPlan(supabase, user.id);
 
+  const promoParam = resolvedSearchParams.promo;
+  const promoCode =
+    typeof promoParam === "string" && promoParam.trim().length > 0
+      ? promoParam.trim().slice(0, 64)
+      : null;
+
   return (
     <>
       <DiscountCountdownBanner />
       <PricingPageClient
         currentPlan={userPlan.plan}
         subscriptionStatus={userPlan.subscriptionStatus}
+        promoCode={promoCode}
         mode={
           resolvedSearchParams.onboarding === "complete"
             ? "post-onboarding"

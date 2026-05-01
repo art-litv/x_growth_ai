@@ -7,7 +7,15 @@ import { RainbowButton } from "@/components/ui/rainbow-button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Check, ArrowLeft, ArrowUp, Zap, Crown, Rocket } from "lucide-react";
+import {
+  Check,
+  ArrowLeft,
+  ArrowUp,
+  Zap,
+  Crown,
+  Rocket,
+  Tag,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -31,6 +39,7 @@ import { Loader } from "@/components/ui/loader";
 interface PricingPageClientProps {
   currentPlan?: PlanName;
   subscriptionStatus?: SubscriptionStatus;
+  promoCode?: string | null;
   mode?: "default" | "onboarding" | "post-onboarding";
 }
 
@@ -115,6 +124,7 @@ const TRIAL_INTERVAL: BillingInterval = "monthly";
 export function PricingPageClient({
   currentPlan,
   subscriptionStatus,
+  promoCode = null,
   mode = "default",
 }: PricingPageClientProps) {
   const router = useRouter();
@@ -148,7 +158,12 @@ export function PricingPageClient({
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: targetPlan, interval, trial: false }),
+        body: JSON.stringify({
+          plan: targetPlan,
+          interval,
+          trial: false,
+          promotionCode: promoCode,
+        }),
       });
       const data = await res.json();
       if (data.url) {
@@ -174,6 +189,7 @@ export function PricingPageClient({
           interval,
           trial: false,
           replaceExistingSubscription: true,
+          promotionCode: promoCode,
         }),
       });
       const data = await res.json();
@@ -203,6 +219,7 @@ export function PricingPageClient({
           plan: targetPlan,
           interval: TRIAL_INTERVAL,
           trial: true,
+          promotionCode: promoCode,
         }),
       });
       const data = await res.json();
@@ -237,6 +254,19 @@ export function PricingPageClient({
 
   return (
     <div className={cn(isFocusedPricing ? "" : "min-h-screen bg-background")}>
+      {promoCode ? (
+        <div className="w-full bg-primary/10 border-b border-primary/30">
+          <div className="max-w-6xl mx-auto px-6 py-2.5 flex items-center justify-center gap-2 text-sm">
+            <Tag className="h-4 w-4 text-primary" />
+            <span className="text-foreground">
+              Promo code{" "}
+              <span className="font-semibold text-primary">{promoCode}</span>{" "}
+              will be applied at checkout.
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {/* Nav — hidden in onboarding */}
       {!isFocusedPricing && (
         <nav className="flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
@@ -362,6 +392,10 @@ export function PricingPageClient({
             interval === "annual"
               ? display.oldAnnualPrice
               : display.oldMonthlyPrice;
+          const discountLabel =
+            interval === "annual"
+              ? YEARLY_DISCOUNT_LABEL
+              : MONTHLY_DISCOUNT_LABEL;
 
           return (
             <div key={p} className="relative">
@@ -405,24 +439,34 @@ export function PricingPageClient({
 
                 {/* Price */}
                 <div className="mt-6 mb-8">
-                  <div className="flex items-baseline gap-1.5 text-muted-foreground">
-                    <span className="text-2xl font-semibold line-through decoration-muted-foreground/70">
+                  <div className="flex items-baseline gap-2 text-muted-foreground">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      Was
+                    </span>
+                    <span className="text-xl font-semibold line-through decoration-2 decoration-muted-foreground/70">
                       ${oldPrice}
                     </span>
                     <span className="text-xs font-medium">/mo</span>
                   </div>
-                  <div className="flex items-baseline gap-2 flex-wrap mt-1">
-                    <span className="text-4xl md:text-5xl font-bold text-foreground tracking-tight">
-                      ${price}
-                    </span>
-                    <span className="text-muted-foreground text-sm font-medium">
-                      /mo
-                    </span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">
-                      {interval === "annual"
-                        ? YEARLY_DISCOUNT_LABEL
-                        : MONTHLY_DISCOUNT_LABEL}
-                    </span>
+                  <div className="mt-2 rounded-lg border border-primary/25 bg-primary/[0.07] px-3 py-2.5 shadow-[0_18px_45px_-32px] shadow-primary/70">
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                          Now
+                        </span>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-4xl md:text-5xl font-bold text-primary tracking-tight">
+                            ${price}
+                          </span>
+                          <span className="text-sm font-semibold text-primary/80">
+                            /mo
+                          </span>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-primary/30 bg-background px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary shadow-sm">
+                        {discountLabel}
+                      </span>
+                    </div>
                   </div>
                   {interval === "annual" && (
                     <p className="text-xs text-muted-foreground mt-1.5">

@@ -5,6 +5,7 @@ import {
   PLAN_TO_STRIPE_PRICE,
   isCheckoutPlanName,
 } from "@/lib/stripe/config";
+import { resolveKnownPromotionCodeId } from "@/lib/stripe/promotion-codes";
 import { getStripeTrialEnd } from "@/lib/stripe/subscription-sync";
 
 export async function POST(request: Request) {
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
       interval = "monthly",
       trial = false,
       replaceExistingSubscription = false,
+      promotionCode,
     } = body;
 
     if (!plan || !isCheckoutPlanName(plan)) {
@@ -54,6 +56,18 @@ export async function POST(request: Request) {
           error:
             "Cannot start a free trial while replacing an existing subscription",
         },
+        { status: 400 },
+      );
+    }
+
+    const normalizedPromotionCode =
+      typeof promotionCode === "string" && promotionCode.trim().length > 0
+        ? promotionCode.trim()
+        : null;
+
+    if (normalizedPromotionCode && normalizedPromotionCode.length > 64) {
+      return NextResponse.json(
+        { error: "Invalid promotion code" },
         { status: 400 },
       );
     }
@@ -186,6 +200,34 @@ export async function POST(request: Request) {
         userData.stripe_subscription_id;
     }
 
+    let resolvedPromotionCodeId: string | null = null;
+
+    if (normalizedPromotionCode) {
+      resolvedPromotionCodeId = resolveKnownPromotionCodeId(
+        normalizedPromotionCode,
+      );
+
+      if (!resolvedPromotionCodeId) {
+        const lookup = await stripe.promotionCodes.list({
+          code: normalizedPromotionCode,
+          active: true,
+          limit: 1,
+        });
+        const promotion = lookup.data[0];
+
+        if (!promotion) {
+          return NextResponse.json(
+            { error: "Promotion code is invalid or expired" },
+            { status: 400 },
+          );
+        }
+
+        resolvedPromotionCodeId = promotion.id;
+      }
+
+      sessionMetadata.promotion_code = normalizedPromotionCode;
+    }
+
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       mode: "subscription",
@@ -197,6 +239,9 @@ export async function POST(request: Request) {
         ...(trial ? { trial_end: getStripeTrialEnd() } : {}),
       },
       metadata: sessionMetadata,
+      ...(resolvedPromotionCodeId
+        ? { discounts: [{ promotion_code: resolvedPromotionCodeId }] }
+        : {}),
     });
 
     return NextResponse.json({ url: session.url });

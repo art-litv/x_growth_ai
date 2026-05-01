@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { sendFeedbackNotification } from "@/lib/resend/client";
+import {
+  getFirstName,
+  getReactivateUrl,
+  sendCancellationOfferEmail,
+} from "@/lib/email/cancellation-offer-send";
 import { resolveWorkspaceAccountUserId } from "@/lib/organization/workspace";
 import { getStripeSubscriptionPeriodEnd } from "@/lib/stripe/subscription-sync";
 import { stripe } from "@/lib/stripe/client";
@@ -111,7 +116,7 @@ export async function POST(request: Request) {
     const accountUserId = await resolveWorkspaceAccountUserId(supabase, user.id);
     const { data: userData } = await supabase
       .from("users")
-      .select("stripe_subscription_id")
+      .select("stripe_subscription_id, email, full_name")
       .eq("id", accountUserId)
       .single();
 
@@ -142,6 +147,7 @@ export async function POST(request: Request) {
       });
     }
 
+    const wasFreshCancellation = !currentSubscription.cancel_at_period_end;
     const updatedSubscription = currentSubscription.cancel_at_period_end
       ? currentSubscription
       : await stripe.subscriptions.update(currentSubscription.id, {
@@ -158,6 +164,41 @@ export async function POST(request: Request) {
         subscription_period_end: currentPeriodEnd,
       })
       .eq("id", accountUserId);
+
+    if (wasFreshCancellation && userData?.email) {
+      try {
+        const baseUrl =
+          process.env.NEXT_PUBLIC_APP_URL || "https://x-growth-ai.vercel.app";
+        await sendCancellationOfferEmail({
+          to: userData.email,
+          userId: accountUserId,
+          firstName: getFirstName(userData.full_name, userData.email),
+          reactivateUrl: getReactivateUrl(baseUrl),
+          variant: "initial",
+        });
+
+        const sentAt = new Date().toISOString();
+        const { error: trackError } = await supabase
+          .from("users")
+          .update({
+            subscription_cancellation_offer_sent_at: sentAt,
+            subscription_cancellation_followup_sent_at: null,
+          })
+          .eq("id", accountUserId);
+
+        if (trackError) {
+          console.error(
+            `[stripe/cancel-subscription] Failed to mark cancellation offer sent for user ${accountUserId}:`,
+            trackError,
+          );
+        }
+      } catch (emailError) {
+        console.error(
+          `[stripe/cancel-subscription] Failed to send cancellation offer to ${userData.email}:`,
+          emailError,
+        );
+      }
+    }
 
     if (feedback) {
       await persistCancellationFeedback({
