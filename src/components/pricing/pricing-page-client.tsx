@@ -392,10 +392,6 @@ export function PricingPageClient({
             interval === "annual"
               ? display.oldAnnualPrice
               : display.oldMonthlyPrice;
-          const discountLabel =
-            interval === "annual"
-              ? YEARLY_DISCOUNT_LABEL
-              : MONTHLY_DISCOUNT_LABEL;
 
           return (
             <div key={p} className="relative">
@@ -439,34 +435,24 @@ export function PricingPageClient({
 
                 {/* Price */}
                 <div className="mt-6 mb-8">
-                  <div className="flex items-baseline gap-2 text-muted-foreground">
-                    <span className="text-[11px] font-bold uppercase tracking-wider">
-                      Was
-                    </span>
-                    <span className="text-xl font-semibold line-through decoration-2 decoration-muted-foreground/70">
+                  <div className="flex items-baseline gap-1.5 text-muted-foreground">
+                    <span className="text-2xl font-semibold line-through decoration-muted-foreground/70">
                       ${oldPrice}
                     </span>
                     <span className="text-xs font-medium">/mo</span>
                   </div>
-                  <div className="mt-2 rounded-lg border border-primary/25 bg-primary/[0.07] px-3 py-2.5 shadow-[0_18px_45px_-32px] shadow-primary/70">
-                    <div className="flex items-end justify-between gap-3">
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-primary">
-                          Now
-                        </span>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-4xl md:text-5xl font-bold text-primary tracking-tight">
-                            ${price}
-                          </span>
-                          <span className="text-sm font-semibold text-primary/80">
-                            /mo
-                          </span>
-                        </div>
-                      </div>
-                      <span className="shrink-0 rounded-full border border-primary/30 bg-background px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary shadow-sm">
-                        {discountLabel}
-                      </span>
-                    </div>
+                  <div className="flex items-baseline gap-2 flex-wrap mt-1">
+                    <span className="text-4xl md:text-5xl font-bold text-primary tracking-tight">
+                      ${price}
+                    </span>
+                    <span className="text-muted-foreground text-sm font-medium">
+                      /mo
+                    </span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/30">
+                      {interval === "annual"
+                        ? YEARLY_DISCOUNT_LABEL
+                        : MONTHLY_DISCOUNT_LABEL}
+                    </span>
                   </div>
                   {interval === "annual" && (
                     <p className="text-xs text-muted-foreground mt-1.5">
