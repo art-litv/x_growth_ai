@@ -39,6 +39,24 @@ const templates = [
     description:
       "Follow-up sent to registered users who still have not completed onboarding after 1 day.",
   },
+  {
+    id: "paywall-reminder-30m",
+    name: "Paywall Reminder (30 minutes)",
+    description:
+      "Sent 30 minutes after a user reaches the paywall without starting a trial or subscribing.",
+  },
+  {
+    id: "paywall-reminder-1d",
+    name: "Paywall Reminder (Day 1)",
+    description:
+      "Follow-up sent 1 day after the paywall was reached and no trial was started.",
+  },
+  {
+    id: "paywall-reminder-2d",
+    name: "Paywall Reminder (Day 2)",
+    description:
+      "Final reminder sent 2 days after the paywall was reached and no trial was started.",
+  },
 ];
 
 export default function AdminEmailsPage() {

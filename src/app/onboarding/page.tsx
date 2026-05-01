@@ -225,7 +225,10 @@ export default function OnboardingPage() {
 
       const { error } = await supabase
         .from("users")
-        .update({ onboarding_completed: true })
+        .update({
+          onboarding_completed: true,
+          paywall_reached_at: new Date().toISOString(),
+        })
         .eq("id", user.id);
       if (error) throw error;
 

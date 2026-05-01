@@ -33,6 +33,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/paywall-reminder",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/fetch-communities",
       "schedule": "0 3 * * 1"
     },

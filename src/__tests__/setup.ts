@@ -39,3 +39,7 @@ vi.mock("@/lib/email/scheduled-posts-reminder", () => ({
 vi.mock("@/lib/email/onboarding-reminder", () => ({
   OnboardingReminderEmail: vi.fn().mockReturnValue(null),
 }));
+
+vi.mock("@/lib/email/paywall-reminder", () => ({
+  PaywallReminderEmail: vi.fn().mockReturnValue(null),
+}));

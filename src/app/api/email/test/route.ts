@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import { PendingRepliesEmail } from "@/lib/email/pending-replies";
 import { ScheduledPostsReminderEmail } from "@/lib/email/scheduled-posts-reminder";
 import { OnboardingReminderEmail } from "@/lib/email/onboarding-reminder";
+import { PaywallReminderEmail } from "@/lib/email/paywall-reminder";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -55,6 +56,33 @@ function getTemplateConfig(template: string) {
           setupUrl: `${appUrl}/onboarding`,
           blogUrl: `${appUrl}/blog`,
           variant: "follow-up",
+        }),
+      };
+    case "paywall-reminder-30m":
+      return {
+        subject: "Start Your 3-day Free Trial",
+        react: PaywallReminderEmail({
+          firstName: "Alex",
+          trialUrl: `${appUrl}/pricing?onboarding=complete`,
+          variant: "first",
+        }),
+      };
+    case "paywall-reminder-1d":
+      return {
+        subject: "Still Thinking About Commeta?",
+        react: PaywallReminderEmail({
+          firstName: "Alex",
+          trialUrl: `${appUrl}/pricing?onboarding=complete`,
+          variant: "day-1",
+        }),
+      };
+    case "paywall-reminder-2d":
+      return {
+        subject: "Your Account Is Ready. Your Audience Isn't.",
+        react: PaywallReminderEmail({
+          firstName: "Alex",
+          trialUrl: `${appUrl}/pricing?onboarding=complete`,
+          variant: "day-2",
         }),
       };
     default:
