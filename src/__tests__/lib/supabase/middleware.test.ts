@@ -241,4 +241,61 @@ describe("updateSession onboarding gating", () => {
 
     expect(response.status).toBe(200);
   });
+
+  it("rejects cron requests from signed-in non-admin users without the secret", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: true,
+        is_admin: false,
+        subscription_status: "active",
+      }) as never,
+    );
+    process.env.CRON_SECRET = "test-cron-secret";
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/api/cron/generate-posts"),
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects cron requests without a session or secret", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({
+            data: { user: null },
+            error: null,
+          }),
+        },
+      } as never,
+    );
+    process.env.CRON_SECRET = "test-cron-secret";
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/api/cron/generate-posts"),
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("allows admins to trigger cron routes from the admin panel", async () => {
+    vi.mocked(createServerClient).mockReturnValue(
+      createSupabaseForUser({
+        onboarding_completed: true,
+        is_admin: true,
+        subscription_status: "active",
+      }) as never,
+    );
+    process.env.CRON_SECRET = "test-cron-secret";
+
+    const { updateSession } = await import("@/lib/supabase/middleware");
+    const response = await updateSession(
+      new NextRequest("http://localhost/api/cron/generate-posts"),
+    );
+
+    expect(response.status).toBe(200);
+  });
 });

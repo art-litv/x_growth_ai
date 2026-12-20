@@ -63,6 +63,40 @@ export async function updateSession(request: NextRequest) {
   // API routes handle their own authentication
   const isApiRoute = pathname.startsWith("/api");
 
+  // Cron routes require the shared secret. This runs before the signed-in
+  // user branch below, so a session alone never grants access; the only
+  // session-based exception is an admin triggering a job from /admin/cron-jobs.
+  const isCronRoute = pathname.startsWith("/api/cron");
+  if (isCronRoute) {
+    const cronSecret = request.headers.get("x-cron-secret");
+    const authorization = request.headers.get("authorization");
+    const expectedAuthorization = process.env.CRON_SECRET
+      ? `Bearer ${process.env.CRON_SECRET}`
+      : null;
+    const hasCronSecret =
+      !!process.env.CRON_SECRET &&
+      (cronSecret === process.env.CRON_SECRET ||
+        authorization === expectedAuthorization);
+
+    if (hasCronSecret) {
+      return supabaseResponse;
+    }
+
+    if (user) {
+      const { data: cronUserData } = await supabase
+        .from("users")
+        .select("is_admin, is_suspended")
+        .eq("id", user.id)
+        .single();
+
+      if (cronUserData?.is_admin && !cronUserData.is_suspended) {
+        return supabaseResponse;
+      }
+    }
+
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   // Block suspended users from all API routes
   if (isApiRoute && user) {
     const organizationContext = await getOrganizationContextForUser(user.id);
@@ -108,25 +142,6 @@ export async function updateSession(request: NextRequest) {
     }
 
     // API routes handle their own auth beyond suspension check
-    return supabaseResponse;
-  }
-
-  // Cron routes require a shared secret
-  const isCronRoute = pathname.startsWith("/api/cron");
-  if (isCronRoute) {
-    const cronSecret = request.headers.get("x-cron-secret");
-    const authorization = request.headers.get("authorization");
-    const expectedAuthorization = process.env.CRON_SECRET
-      ? `Bearer ${process.env.CRON_SECRET}`
-      : null;
-    const isAuthorized =
-      !!process.env.CRON_SECRET &&
-      (cronSecret === process.env.CRON_SECRET ||
-        authorization === expectedAuthorization);
-
-    if (!isAuthorized) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
     return supabaseResponse;
   }
 
